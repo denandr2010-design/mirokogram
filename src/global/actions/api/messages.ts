@@ -81,6 +81,7 @@ import { decodeSpeechAudio } from '../../../util/speech/speechAudio';
 import { joinWords, transcribeAudio as transcribeSpeech } from '../../../util/speech/speechRecognition';
 import { cancelVideoAttachmentProcessing, processVideoAttachment } from '../../../util/videoProcessingQueue';
 import { callApi, cancelApiProgress } from '../../../api/gramjs';
+import { markOwnDeletion } from '../../../plugins/deletedMessages';
 import { getIsFeatureOn } from '../../../plugins/features';
 import { applyOutgoingFeatures } from '../../../plugins/messageFeatures';
 import { processOutgoingMessage } from '../../../plugins/pluginHost';
@@ -1414,6 +1415,7 @@ addActionHandler('deleteMessages', (global, actions, payload): ActionReturnType 
     return;
   }
 
+  markOwnDeletion(messageIdsToDelete);
   void callApi('deleteMessages', { chat, messageIds: messageIdsToDelete, shouldDeleteForAll });
 
   const editingId = selectEditingId(global, chatId, threadId);

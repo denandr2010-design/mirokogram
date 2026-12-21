@@ -1,0 +1,80 @@
+// Liquid glass of iOS: clear rather than frosted, with light on the rim. The blur is small on purpose: it is what the
+// real glass looks like, and its cost on every scrolled frame grows with the radius.
+// Safari can't bend the page behind an element: it ignores SVG filters in `backdrop-filter` (WebKit bug 245510), and
+// bending copies of the page is done by the processor, which ruins scrolling. So the rim is only lit.
+
+// Slightly overshoots, as the system springs do
+$spring: linear(
+  0,
+0.009,
+0.035 2.1%,
+0.141,
+0.281 6.7%,
+0.723 12.9%,
+0.938 16.7%,
+1.017,
+1.077,
+1.121,
+1.149 24.3%,
+1.159,
+1.163,
+  1.161,
+1.154 29.9%,
+1.129 32.8%,
+1.051 39.6%,
+1.017 43.1%,
+0.991,
+0.977 51%,
+0.974 53.8%,
+0.975 57.1%,
+0.997 69.8%,
+  1.003 76.9%,
+1.004 83.8%,
+1
+);
+
+@mixin variables-light {
+  --ios-glass-fill: rgba(255, 255, 255, 0.6);
+  --ios-glass-filter: blur(3px) saturate(170%) brightness(1.04);
+  --ios-glass-selected: rgb(226, 227, 231);
+  --ios-glass-lifted: rgb(244, 245, 248);
+  --ios-glass-rim:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.7),
+    inset 1px 1px 1px 0px rgba(255, 255, 255, 0.95),
+    inset -1px -1px 1px 0px rgba(255, 255, 255, 0.75);
+  --ios-glass-shadow: 0 0.375rem 1.5rem -0.25rem rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(0, 0, 0, 0.06);
+}
+
+@mixin variables-dark {
+  --ios-glass-fill: rgba(58, 58, 62, 0.58);
+  --ios-glass-filter: blur(3px) saturate(160%);
+  --ios-glass-selected: rgb(25, 25, 27);
+  --ios-glass-lifted: rgb(62, 62, 67);
+  --ios-glass-rim:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+    inset 1px 1px 1px 0px rgba(255, 255, 255, 0.38),
+    inset -1px -1px 1px 0px rgba(255, 255, 255, 0.24);
+  --ios-glass-shadow: 0 0.375rem 1.25rem -0.25rem rgba(0, 0, 0, 0.5);
+}
+
+// With the Glass Effect setting off
+@mixin variables-off {
+  --ios-glass-fill: color-mix(in srgb, var(--color-text) 11%, var(--color-background));
+  --ios-glass-filter: none;
+}
+
+@mixin surface {
+  background-color: var(--ios-glass-fill);
+  backdrop-filter: var(--ios-glass-filter);
+  box-shadow: var(--ios-glass-rim), var(--ios-glass-shadow);
+}
+
+// Controls swell under a finger and spring back
+@mixin pressable($scale: 1.1) {
+  transition: scale 0.5s $spring, background-color 0.2s;
+
+  &:active {
+    scale: $scale;
+    transition-duration: 0.18s, 0.05s;
+  }
+}

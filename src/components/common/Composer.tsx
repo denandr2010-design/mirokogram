@@ -3098,18 +3098,6 @@ const Composer = ({
   const mainButtonAriaLabel = isAiRewriteActive ? lang('AiAlwaysUseStopRewriting')
     : mainButtonState === MainButtonState.Stop ? lang('BotDraftStop') : sendButtonLabel;
 
-  const fullClassName = buildClassName(
-    'Composer',
-    isInMessageList && 'is-chat-composer',
-    isInStoryViewer && 'is-story-composer',
-    isInStoryViewer && isComposerEngaged && 'is-story-composer-focused',
-    !isSelectModeActive && 'shown',
-    isHoverDisabled && 'hover-disabled',
-    isMounted && 'mounted',
-    isEmbeddedMessageOpen && 'with-embedded',
-    isAiRewriteActive && 'is-ai-rewriting',
-    className,
-  );
   const handleToggleReaction = useLastCallback((reaction: ApiReaction) => {
     let text: string | undefined;
     let entities: ApiMessageEntity[] | undefined;
@@ -3381,6 +3369,21 @@ const Composer = ({
       });
     });
   }, [shouldRenderPaidStars, starsForAllMessages, paidStarsRef, mainButtonRef]);
+
+  const fullClassName = buildClassName(
+    'Composer',
+    isInMessageList && 'is-chat-composer',
+    !withBotMenuButton && !withBotCommands && !(canShowSendAs && sendAsPeer) && !isRichInputExpansionActive
+    && !activeRecording && 'ios-split',
+    isInStoryViewer && 'is-story-composer',
+    isInStoryViewer && isComposerEngaged && 'is-story-composer-focused',
+    !isSelectModeActive && 'shown',
+    isHoverDisabled && 'hover-disabled',
+    isMounted && 'mounted',
+    isEmbeddedMessageOpen && 'with-embedded',
+    isAiRewriteActive && 'is-ai-rewriting',
+    className,
+  );
 
   const composer = (
     <div ref={composerRef} className={fullClassName}>

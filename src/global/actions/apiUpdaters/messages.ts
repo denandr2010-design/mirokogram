@@ -25,6 +25,7 @@ import { notifyAboutMessage } from '../../../util/notifications';
 import { onTickEnd } from '../../../util/schedulers';
 import { getServerTime } from '../../../util/serverTime';
 import { callApi } from '../../../api/gramjs';
+import { keepDeletedMessages } from '../../../plugins/deletedMessages';
 import { dispatchIncomingMessage } from '../../../plugins/pluginHost';
 import {
   addPaidReaction,
@@ -1005,7 +1006,12 @@ addActionHandler('apiUpdate', (global, actions, update): ActionReturnType => {
     case 'deleteMessages': {
       const { ids, chatId } = update;
 
-      deleteMessages(global, chatId, ids, actions);
+      const result = keepDeletedMessages(global, chatId, ids);
+      if (result.global !== global) {
+        global = result.global;
+        setGlobal(global);
+      }
+      if (result.removedIds.length) deleteMessages(global, chatId, result.removedIds, actions);
       break;
     }
 

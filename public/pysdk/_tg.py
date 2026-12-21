@@ -16,8 +16,45 @@ FILES_DIR = "/files"
 REQUEST_TIMEOUT = 20
 
 state = {"visible": True, "chatId": None, "draft": ""}
-tl_users = {}
-tl_chats = {}
+
+
+class LazyEntities(dict):
+    """Users and chats come by the thousand, and plugins look at a few: JSON turns into objects on first access."""
+
+    def _unpack(self, key, value):
+        if isinstance(value, dict):
+            value = to_tl(value)
+            super().__setitem__(key, value)
+        return value
+
+    def __getitem__(self, key):
+        return self._unpack(key, super().__getitem__(key))
+
+    def get(self, key, default=None):
+        value = super().get(key, default)
+        return self._unpack(key, value) if key in self else value
+
+    def values(self):
+        return [self[key] for key in list(self)]
+
+    def items(self):
+        return [(key, self[key]) for key in list(self)]
+
+    def put(self, entity):
+        is_raw = isinstance(entity, dict)
+        entity_id = entity.get("id") if is_raw else entity.id
+        if isinstance(entity_id, dict):
+            entity_id = int(entity_id["$n"])
+        # "Min" objects come without the contact flag and the name of the user in the address book
+        if entity.get("min") if is_raw else entity.min:
+            known = super().get(entity_id)
+            if known is not None and not (known.get("min") if isinstance(known, dict) else known.min):
+                return
+        self[entity_id] = entity
+
+
+tl_users = LazyEntities()
+tl_chats = LazyEntities()
 dialogs = LongSparseArray()
 dialogs_read_inbox_max = HashMap()
 recent_messages = OrderedDict()
@@ -75,18 +112,9 @@ def is_basic_group(chat_id):
 
 def remember(users=None, chats=None):
     for user in users or []:
-        obj = to_tl(user) if isinstance(user, dict) else user
-        known = tl_users.get(obj.id)
-        # "Min" objects come without the contact flag and the name of the user in the address book
-        if obj.min and known is not None and not known.min:
-            continue
-        tl_users[obj.id] = obj
+        tl_users.put(user)
     for chat in chats or []:
-        obj = to_tl(chat) if isinstance(chat, dict) else chat
-        known = tl_chats.get(obj.id)
-        if obj.min and known is not None and not known.min:
-            continue
-        tl_chats[obj.id] = obj
+        tl_chats.put(chat)
 
 
 def prepare_message(message):

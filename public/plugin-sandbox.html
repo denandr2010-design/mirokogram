@@ -123,12 +123,11 @@ function invoke(callable, ...args) {
 
 async function init(sdkBase) {
   const { loadPyodide } = await import(`${PYODIDE_URL}pyodide.mjs`);
-  const pyodide = await loadPyodide({ indexURL: PYODIDE_URL });
-  const files = await (await fetch(`${sdkBase}files.json`, { cache: 'no-cache' })).json();
-  const sources = await Promise.all(files.map(async (file) => {
-    const response = await fetch(`${sdkBase}${file}`, { cache: 'no-cache' });
-    return [file, await response.text()];
-  }));
+  const [pyodide, bundle] = await Promise.all([
+    loadPyodide({ indexURL: PYODIDE_URL }),
+    fetch(`${sdkBase}bundle.json`, { cache: 'no-cache' }).then((response) => response.json()),
+  ]);
+  const sources = Object.entries(bundle);
   sources.forEach(([file, source]) => {
     const dir = `/sdk/${file}`.split('/').slice(0, -1).join('/');
     pyodide.FS.mkdirTree(dir);
@@ -164,7 +163,7 @@ async function handle(data) {
       break;
     }
     case 'tl':
-      await invoke(web.handle_tl, JSON.stringify(data.payload));
+      await invoke(web.handle_tl, data.payload);
       break;
     case 'sent':
       await invoke(web.handle_sent, JSON.stringify(data.message));
@@ -506,6 +505,7 @@ self.onmessage = async (e) => {
           commands: [],
           hasSendHooks: Boolean(data.hasSendHooks),
           hasSettings: Boolean(data.hasSettings),
+          hooks: data.hooks,
         });
         break;
       case 'log':

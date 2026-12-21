@@ -1122,9 +1122,8 @@ export type PluginTlObject = {
 
 export type ApiUpdatePluginTl = {
   '@type': 'pluginTlUpdate';
-  update?: PluginTlObject;
-  users?: PluginTlObject[];
-  chats?: PluginTlObject[];
+  // `{ update, users, chats }`: a string crosses the worker and frame borders far cheaper than an object tree
+  json: string;
 };
 
 export type ApiUpdate = (

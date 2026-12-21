@@ -382,7 +382,7 @@
   }
 
   @media (max-width: 600px) {
-    top: 0.5rem;
+    top: max(0.5rem, env(safe-area-inset-top));
     right: 0.5rem;
     left: 0.5rem;
     width: auto;

@@ -34,6 +34,16 @@ const VIRTUAL_FIELDS = new Set(['CONSTRUCTOR_ID', 'SUBCLASS_OF_ID', 'className',
 // Not needed by plugins and too heavy to copy with every update
 const SKIPPED_ENTITY_FIELDS = new Set(['photo', 'emojiStatus', 'color', 'profileColor', 'restrictionReason']);
 
+// These arrive many times per minute, so plugins get them only after hooking them by name
+const NOISY_UPDATES = new Set([
+  'UpdateUserStatus', 'UpdateUserTyping', 'UpdateChatUserTyping', 'UpdateChannelUserTyping',
+  'UpdateChannelMessageViews',
+  'UpdateChannelMessageForwards', 'UpdateMessageReactions', 'UpdateGroupCall', 'UpdateGroupCallParticipants',
+  'UpdateReadHistoryOutbox', 'UpdateReadChannelOutbox', 'UpdateWebPage', 'UpdateMessagePoll', 'UpdateDraftMessage',
+  'UpdateMessageID', 'UpdateChannelWebPage', 'UpdateConnectionState', 'UpdateServerTimeOffset',
+]);
+
+let hookNames: string[] = [];
 let areUpdatesEnabled = false;
 let pendingEntities = new Map<string, GramJs.TypeUser | GramJs.TypeChat>();
 
@@ -43,28 +53,40 @@ export function togglePluginUpdates(isEnabled: boolean) {
   if (!isEnabled) pendingEntities.clear();
 }
 
+export function setPluginHookNames(names: string[]) {
+  hookNames = names;
+}
+
 export function getPluginEntities() {
-  return {
+  return JSON.stringify({
     users: Object.values(localDb.users).slice(-MAX_INITIAL_ENTITIES).map(serializeEntity),
     chats: Object.values(localDb.chats).slice(-MAX_INITIAL_ENTITIES).map(serializeEntity),
-  };
+  });
 }
 
 export function forwardUpdateToPlugins(update: AnyLiteral) {
   if (!areUpdatesEnabled || !update?.className) return;
+  if (NOISY_UPDATES.has(update.className)) {
+    const androidName = toAndroidName(update.className);
+    const isHooked = hookNames.some((name) => name !== 'TL_updates' && androidName.includes(name));
+    if (!isHooked) return;
+  }
 
   const { message, peerId, userId } = update;
   // Login codes arrive from this chat, plugins never see it
-  const isServiceUpdate = update instanceof GramJs.UpdateServiceNotification || getIsServicePeer(message?.peerId) || getIsServicePeer(peerId)
+  const isServiceUpdate = update instanceof GramJs.UpdateServiceNotification
+    || getIsServicePeer(message?.peerId) || getIsServicePeer(peerId)
     || String(userId) === SERVICE_NOTIFICATIONS_USER_ID;
   if (isServiceUpdate) return;
 
   flushEntities();
   sendImmediateApiUpdate({
     '@type': 'pluginTlUpdate',
-    update: serializeTl(update) as PluginTlObject,
-    users: update._entities?.filter((entity: AnyLiteral) => entity instanceof GramJs.User).map(serializeEntity),
-    chats: update._entities?.filter((entity: AnyLiteral) => !(entity instanceof GramJs.User)).map(serializeEntity),
+    json: JSON.stringify({
+      update: serializeTl(update) as PluginTlObject,
+      users: update._entities?.filter((entity: AnyLiteral) => entity instanceof GramJs.User).map(serializeEntity),
+      chats: update._entities?.filter((entity: AnyLiteral) => !(entity instanceof GramJs.User)).map(serializeEntity),
+    }),
   });
 }
 
@@ -82,8 +104,10 @@ function flushEntities() {
   pendingEntities = new Map();
   sendImmediateApiUpdate({
     '@type': 'pluginTlUpdate',
-    users: entities.filter((entity) => entity instanceof GramJs.User).map(serializeEntity),
-    chats: entities.filter((entity) => !(entity instanceof GramJs.User)).map(serializeEntity),
+    json: JSON.stringify({
+      users: entities.filter((entity) => entity instanceof GramJs.User).map(serializeEntity),
+      chats: entities.filter((entity) => !(entity instanceof GramJs.User)).map(serializeEntity),
+    }),
   });
 }
 
@@ -191,10 +215,10 @@ function buildInputEntity(source: PluginTlObject, expectedType?: string) {
   }
   if ((!isUser && !isChannel) || rawId === undefined) return undefined;
 
-  // Otherwise a plugin could forward a login code to another chat
-  if (isUser && String(rawId) === SERVICE_NOTIFICATIONS_USER_ID) throw new Error('PEER_ID_INVALID');
-
   const id = BigInt(rawId as string);
+  // Otherwise a plugin could forward a login code to another chat
+  if (isUser && id === BigInt(SERVICE_NOTIFICATIONS_USER_ID)) throw new Error('PEER_ID_INVALID');
+
   const entity = isUser
     ? localDb.users[buildApiPeerId(id, 'user')]
     : localDb.chats[buildApiPeerId(id, 'channel')] as GramJs.Channel | undefined;

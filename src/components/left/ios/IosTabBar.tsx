@@ -1,4 +1,4 @@
-import { memo } from '../../../lib/teact/teact';
+import { memo, useRef } from '../../../lib/teact/teact';
 import { getActions, withGlobal } from '../../../global';
 
 import type { IconName } from '../../../types/icons';
@@ -9,11 +9,14 @@ import { selectIsNewsFeedAvailable } from '../../../global/selectors/feed';
 import buildClassName from '../../../util/buildClassName';
 import { getIsFeatureOn } from '../../../plugins/features';
 import useFeatures from './useFeatures';
+import useGlassLens from './useGlassLens';
 
 import Icon from '../../common/icons/Icon';
 import UnreadCounter from '../../common/UnreadCounter';
 
 import styles from './IosTabBar.module.scss';
+
+type Tab = [icon: IconName, title: string, isActive: boolean, onClick: NoneToVoidFunction];
 
 type StateProps = {
   contentKey?: LeftColumnContent;
@@ -28,10 +31,14 @@ const IosTabBar = ({
 }: StateProps) => {
   const { openLeftColumnContent, openSettingsScreen } = getActions();
 
+  const rootRef = useRef<HTMLElement>();
+  const rowRef = useRef<HTMLDivElement>();
+  const lensRef = useRef<HTMLDivElement>();
+  const innerRef = useRef<HTMLDivElement>();
+
   useFeatures();
 
-  if (!getIsFeatureOn('iosUi')) return undefined;
-
+  const isEnabled = getIsFeatureOn('iosUi');
   const isSettings = contentKey === LeftColumnContent.Settings;
   const isChats = contentKey === LeftColumnContent.ChatList || contentKey === undefined;
   const isRootScreen = isChats || contentKey === LeftColumnContent.Calls || contentKey === LeftColumnContent.News
@@ -48,7 +55,7 @@ const IosTabBar = ({
     openLeftColumnContent({ contentKey: undefined });
   }
 
-  const tabs: [icon: IconName, title: string, isActive: boolean, onClick: NoneToVoidFunction][] = [
+  const tabs: Tab[] = [
     ['phone-filled', 'Звонки', contentKey === LeftColumnContent.Calls, () => {
       openLeftColumnContent({ contentKey: LeftColumnContent.Calls });
     }],
@@ -61,24 +68,50 @@ const IosTabBar = ({
     }]);
   }
 
+  const activeIndex = tabs.findIndex(([, , isActive]) => isActive);
+
+  useGlassLens({
+    rootRef, rowRef, lensRef, innerRef, count: tabs.length, activeIndex, isDisabled: !isEnabled,
+    onSelect: (index) => tabs[index][3](),
+  });
+
+  if (!isEnabled) return undefined;
+
+  function renderTab([icon, title]: Tab) {
+    return (
+      <>
+        <span className={styles.icon}>
+          <Icon name={icon} />
+          {icon === 'chat-badge' && <UnreadCounter />}
+        </span>
+        <span className={styles.title}>{title}</span>
+      </>
+    );
+  }
+
   return (
-    <nav className={buildClassName(styles.root, isShown && styles.shown)} aria-hidden={!isShown}>
-      {tabs.map(([icon, title, isActive, onClick]) => (
-        <button
-          key={title}
-          type="button"
-          className={buildClassName(styles.tab, isActive && styles.active)}
-          tabIndex={isShown ? 0 : -1}
-          aria-current={isActive ? 'page' : undefined}
-          onClick={onClick}
-        >
-          <span className={styles.icon}>
-            <Icon name={icon} />
-            {title === 'Чаты' && <UnreadCounter />}
-          </span>
-          <span className={styles.title}>{title}</span>
-        </button>
-      ))}
+    <nav ref={rootRef} className={buildClassName(styles.root, isShown && styles.shown)} aria-hidden={!isShown}>
+      <div className={styles.glass} />
+      <div ref={rowRef} className={styles.row}>
+        {tabs.map((tab, index) => (
+          <button
+            key={tab[1]}
+            type="button"
+            className={styles.tab}
+            tabIndex={isShown ? 0 : -1}
+            aria-current={index === activeIndex ? 'page' : undefined}
+            // Fingers and the mouse are served by the lens, this is for the keyboard and screen readers
+            onClick={(e) => { if (!e.detail) tab[3](); }}
+          >
+            {renderTab(tab)}
+          </button>
+        ))}
+      </div>
+      <div ref={lensRef} className={styles.lens} style={`width: ${100 / tabs.length}%`} aria-hidden>
+        <div ref={innerRef} className={styles.lensInner} style={`width: ${tabs.length * 100}%`}>
+          {tabs.map((tab) => <span key={tab[1]} className={styles.tab}>{renderTab(tab)}</span>)}
+        </div>
+      </div>
     </nav>
   );
 };

@@ -46,6 +46,7 @@ export type PluginRuntimeState = {
   commands: PluginCommand[];
   hasSendHooks: boolean;
   hasSettings?: boolean;
+  hooks?: string[];
   error?: string;
   logs: string[];
 };
@@ -132,6 +133,10 @@ type CommandHintsResult = {
 };
 
 const STORAGE_KEY = 'tt-plugins';
+const DATA_KEY_PREFIX = 'tt-plugin-data:';
+const DATA_SAVE_DELAY = 700;
+const SANDBOX_START_DELAY = 1200;
+const LOADING_TIMEOUT = 20000;
 const SANDBOX_URL = './plugin-sandbox.html';
 const PYSDK_PATH = './pysdk/';
 const OUTGOING_TIMEOUT = 20000;
@@ -148,6 +153,7 @@ const HINTS_TIMEOUT = 1500;
 let plugins: PluginInfo[] = readPlugins();
 const runtime = new Map<string, PluginRuntimeState>();
 const listeners = new Set<NoneToVoidFunction>();
+const dirtyDataIds = new Set<string>();
 const pendingOutgoing = new Map<number, (result: OutgoingResult) => void>();
 const pendingRequests = new Map<number, (result: unknown) => void>();
 let menuItems: PluginMenuItem[] = [];
@@ -155,6 +161,11 @@ let menuItems: PluginMenuItem[] = [];
 let iframe: HTMLIFrameElement | undefined;
 let isSandboxReady = false;
 let requestSeq = 0;
+let isStartRequested = false;
+let dataSaveTimer: number | undefined;
+let sentHooks = '';
+let lastSyncedChats: GlobalState['chats'] | undefined;
+let lastSyncedMessages: GlobalState['messages'] | undefined;
 let stateSyncTimer: number | undefined;
 let sentDialogs = new Map<string, string>();
 let sentState: string | undefined;
@@ -165,15 +176,42 @@ let hintStyle: PluginHintStyle | undefined;
 function readPlugins(): PluginInfo[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) as PluginInfo[] : [];
+    const stored = raw ? JSON.parse(raw) as PluginInfo[] : [];
+    return stored.map((plugin) => {
+      const data = localStorage.getItem(`${DATA_KEY_PREFIX}${plugin.id}`);
+      return { ...plugin, storage: data ? JSON.parse(data) : plugin.storage || {} };
+    });
   } catch {
     return [];
   }
 }
 
+// Plugins save their settings often, and their code is large, so the two are stored apart
+function schedulePluginDataSave(id: string) {
+  dirtyDataIds.add(id);
+  dataSaveTimer ||= window.setTimeout(flushPluginData, DATA_SAVE_DELAY);
+}
+
+function flushPluginData() {
+  window.clearTimeout(dataSaveTimer);
+  dataSaveTimer = undefined;
+  dirtyDataIds.forEach((id) => {
+    const plugin = plugins.find((current) => current.id === id);
+    if (!plugin) return;
+    try {
+      localStorage.setItem(`${DATA_KEY_PREFIX}${id}`, JSON.stringify(plugin.storage));
+    } catch {
+      // Storage is full: settings stay until reload
+    }
+  });
+  dirtyDataIds.clear();
+}
+
 function savePlugins() {
+  plugins.forEach(({ id }) => dirtyDataIds.add(id));
+  flushPluginData();
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(plugins));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(plugins.map((plugin) => ({ ...plugin, storage: undefined }))));
   } catch {
     // Storage is full or unavailable: plugins stay installed until reload
   }
@@ -237,8 +275,14 @@ function unloadInSandbox(id: string) {
 }
 
 export function initPluginHost() {
-  if (iframe) return;
+  if (isStartRequested) return;
+  isStartRequested = true;
+  window.addEventListener('pagehide', flushPluginData);
+  // The chat list comes first: Python takes seconds of processor time to start
+  window.setTimeout(startSandbox, SANDBOX_START_DELAY);
+}
 
+function startSandbox() {
   iframe = document.createElement('iframe');
   iframe.setAttribute('sandbox', 'allow-scripts');
   iframe.setAttribute('aria-hidden', 'true');
@@ -269,6 +313,8 @@ function updateTlBridge() {
 
   sentDialogs = new Map();
   sentState = undefined;
+  lastSyncedChats = undefined;
+  sentHooks = '';
   stateSyncTimer = window.setInterval(syncState, STATE_SYNC_INTERVAL);
   document.addEventListener('visibilitychange', syncState);
   void invokeApi('setPluginUpdatesEnabled', { isEnabled: true }).then((entities) => {
@@ -290,13 +336,23 @@ function buildDialogState(global: GlobalState, id: string, folder: number) {
   };
 }
 
+function sendHookNames() {
+  const names = Array.from(new Set(Array.from(runtime.values()).flatMap(({ hooks }) => hooks || [])));
+  if (names.join() === sentHooks) return;
+  sentHooks = names.join();
+  void invokeApi('setPluginHooks', { names });
+}
+
 function syncState() {
   if (!stateSyncTimer) return;
   const global = getGlobal();
   const { active, archived } = global.chats.listIds;
   const dialogs: ReturnType<typeof buildDialogState>[] = [];
+  const hasChanges = global.chats !== lastSyncedChats || global.messages !== lastSyncedMessages;
+  lastSyncedChats = global.chats;
+  lastSyncedMessages = global.messages;
 
-  [active, archived].forEach((ids, folder) => {
+  (hasChanges ? [active, archived] : []).forEach((ids, folder) => {
     ids?.slice(0, MAX_SYNCED_DIALOGS).forEach((id) => {
       if (id === SERVICE_NOTIFICATIONS_USER_ID) return;
       const dialog = buildDialogState(global, id, folder);
@@ -327,9 +383,9 @@ export async function invokeRawRequest(request: PluginTlObject): Promise<PluginT
   return response.result;
 }
 
-export function forwardTlUpdate({ update, users, chats }: ApiUpdatePluginTl) {
+export function forwardTlUpdate({ json }: ApiUpdatePluginTl) {
   if (!stateSyncTimer || !isCurrentTabMaster()) return;
-  postToSandbox({ type: 'tl', payload: { update, users, chats } });
+  postToSandbox({ type: 'tl', payload: json });
 }
 
 export function dispatchSentMessage(message: ApiMessage) {
@@ -509,6 +565,7 @@ export function setPluginEnabled(id: string, isEnabled: boolean) {
 export function removePlugin(id: string) {
   plugins = plugins.filter((plugin) => plugin.id !== id);
   savePlugins();
+  localStorage.removeItem(`${DATA_KEY_PREFIX}${id}`);
   unloadInSandbox(id);
   updateTlBridge();
   notify();
@@ -547,13 +604,39 @@ export function clickPluginMenuItem(item: PluginMenuItem, context: { chatId?: st
   });
 }
 
-export function processOutgoingMessage(message: PluginOutgoingMessage): Promise<OutgoingResult> {
+function getIsAnyPluginLoading() {
+  return isStartRequested && plugins.some(({ id, isEnabled }) => {
+    const state = runtime.get(id);
+    return isEnabled && !state?.isLoaded && !state?.error;
+  });
+}
+
+// A command typed while plugins are starting must not leak into the chat as a plain message
+async function waitForPlugins() {
+  if (!getIsAnyPluginLoading()) return;
+  getActions().showNotification({ message: 'Плагины запускаются, команда выполнится через пару секунд' });
+  await new Promise<void>((resolve) => {
+    const timer = setTimeout(finish, LOADING_TIMEOUT);
+    const unsubscribe = subscribeToPlugins(() => {
+      if (!getIsAnyPluginLoading()) finish();
+    });
+    function finish() {
+      clearTimeout(timer);
+      unsubscribe();
+      resolve();
+    }
+  });
+}
+
+export async function processOutgoingMessage(message: PluginOutgoingMessage): Promise<OutgoingResult> {
+  if (/^\.\p{L}/u.test(message.text)) await waitForPlugins();
+
   const hasHandlers = plugins.some((plugin) => {
     const state = plugin.isEnabled ? runtime.get(plugin.id) : undefined;
     return state && (state.hasSendHooks || state.commands.length);
   });
   if (!hasHandlers || !isSandboxReady) {
-    return Promise.resolve({});
+    return {};
   }
 
   const reqId = ++requestSeq;
@@ -834,7 +917,7 @@ function callHostMethod(method: string, args: unknown[]): unknown {
     case 'setStorage': {
       const [id, storage] = args as [string, Record<string, unknown>];
       plugins = plugins.map((plugin) => (plugin.id === id ? { ...plugin, storage } : plugin));
-      savePlugins();
+      schedulePluginDataSave(id);
       return true;
     }
     default:
@@ -864,6 +947,8 @@ function handleSandboxMessage(e: MessageEvent) {
       state.commands = data.commands || [];
       state.hasSendHooks = Boolean(data.hasSendHooks);
       state.hasSettings = Boolean(data.hasSettings);
+      state.hooks = data.hooks || [];
+      sendHookNames();
       hintsCache = undefined;
       if (data.error) state.logs = [...state.logs, `error: ${data.error}`].slice(-MAX_LOGS);
       notify();

@@ -3,10 +3,12 @@ import { memo, useEffect, useState } from '../../../lib/teact/teact';
 import { getActions } from '../../../global';
 
 import { copyTextToClipboard } from '../../../util/clipboard';
+import { clearDeletedMessages, loadDeletedMessages } from '../../../plugins/deletedMessages';
 import {
   exportFeatures, type Feature, FEATURE_SECTIONS, getFeatureNumber, getFeatureText, getIsFeatureOn, importFeatures,
   resetFeatures, setFeature, subscribeToFeatures,
 } from '../../../plugins/features';
+import { showPluginDialog } from '../../../plugins/pluginHost';
 
 import useForceUpdate from '../../../hooks/useForceUpdate';
 import useHistoryBack from '../../../hooks/useHistoryBack';
@@ -58,6 +60,23 @@ const SettingsFeatures = ({ isActive, onReset }: OwnProps) => {
 
   const handleReset = useLastCallback(() => {
     if (window.confirm('Выключить все функции и сбросить их настройки?')) resetFeatures();
+  });
+
+  const handleShowDeleted = useLastCallback(async () => {
+    const messages = await loadDeletedMessages();
+    const text = messages.map(({
+      chat, sender, date, text: messageText,
+    }) => {
+      const title = chat && chat !== sender ? `${sender}, ${chat}` : sender;
+      return `${title}, ${new Date(date * 1000).toLocaleString()}\n${messageText}`;
+    }).join('\n\n');
+    const { button } = await showPluginDialog({
+      title: 'Удалённые сообщения',
+      message: text || 'Пока пусто',
+      positive: 'Закрыть',
+      neutral: messages.length ? 'Очистить' : undefined,
+    });
+    if (button === -3) await clearDeletedMessages();
   });
 
   function renderFeature(feature: Feature) {
@@ -148,6 +167,12 @@ const SettingsFeatures = ({ isActive, onReset }: OwnProps) => {
         </>
       ))}
       {!sections.length && <IslandDescription>Такой функции пока нет</IslandDescription>}
+
+      {getIsFeatureOn('keepDeleted') && !lowerQuery && (
+        <Island>
+          <Row title="Удалённые сообщения" dividerInset={RowDividerInset.Edge} onClick={handleShowDeleted} />
+        </Island>
+      )}
 
       <IslandTitle>Настройки функций</IslandTitle>
       <Island>

@@ -1,10 +1,12 @@
 // The iPhone look, see the `iosUi` feature in `src/plugins/features.ts`
 
-@use "mixins";
+@use "ios-glass";
 
 body.mg-iosUi {
   --color-primary: #007aff;
   --color-links: #007aff;
+
+  @include ios-glass.variables-light;
 }
 
 html.theme-dark body.mg-iosUi {
@@ -25,13 +27,70 @@ html.theme-dark body.mg-iosUi {
   #LeftColumn,
   #RightColumn {
     --color-primary: #3e88f7;
+    --color-active: #3e88f7;
     --color-island: #1c1c1e;
     --shadow-island: none;
   }
+
+  @include ios-glass.variables-dark;
+}
+
+html body.mg-iosUi.no-glass-effect {
+  @include ios-glass.variables-off;
 }
 
 @media (max-width: 600px) {
   body.mg-iosUi {
+    // The page goes under the status bar, so every header makes room for it
+    --column-header-height: calc(4rem + env(safe-area-inset-top));
+    --middle-header-height: calc(3rem + env(safe-area-inset-top));
+
+    #Main {
+      top: var(--ios-page-shift, 0);
+      bottom: calc(-1 * var(--ios-page-shift, 0px));
+    }
+
+    #LeftColumn,
+    #RightColumn {
+      top: var(--ios-page-shift, 0);
+      bottom: calc(-1 * var(--ios-page-shift, 0px));
+    }
+
+    #MiddleColumn {
+      top: var(--ios-page-shift, 0);
+      bottom: calc(var(--ios-keyboard-height, 0px) - var(--ios-page-shift, 0px));
+      height: auto !important;
+    }
+
+    // The column itself ends at the keyboard
+    &.keyboard-visible .MessageList {
+      bottom: 0;
+    }
+
+    #MiddleSearch {
+      --middle-header-height: 3rem;
+
+      top: env(safe-area-inset-top);
+    }
+
+    #MediaViewer .media-viewer-head {
+      padding-top: calc(0.5rem + env(safe-area-inset-top));
+    }
+
+    #LeftColumn .chat-list,
+    #LeftColumn .custom-scroll {
+      scroll-padding-bottom: var(--ios-keyboard-height, 0);
+    }
+
+    .left-header:not(#LeftMainHeader),
+    .RightHeader {
+      padding-top: calc(0.5rem + env(safe-area-inset-top));
+    }
+
+    .LeftMainHeader:not(.ios-over-list) {
+      padding-top: env(safe-area-inset-top);
+    }
+
     // Chat list
 
     #LeftColumn-main {
@@ -42,6 +101,115 @@ html.theme-dark body.mg-iosUi {
 
       .chat-list {
         padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+      }
+    }
+
+    // The rows scroll under the title, the search field and the folders. While the list is at its top, all three show;
+    // further on, the field goes away and the folders take its place. The scroll itself drives it, without scripts.
+    #LeftColumn-main {
+      --ios-title-height: calc(3.5rem + env(safe-area-inset-top));
+      --ios-search-height: 3.25rem;
+      --ios-header-height: calc(var(--ios-title-height) + var(--ios-search-height));
+
+      timeline-scope: --ios-chats;
+
+      .LeftMainHeader.ios-over-list {
+        pointer-events: none;
+        position: absolute;
+        z-index: 13;
+        inset: 0 0 auto;
+
+        // Buttons stay legible over the rows
+        &::before {
+          content: "";
+
+          position: absolute;
+          z-index: -1;
+          inset: 0 0 auto;
+
+          height: calc(var(--ios-title-height) + 1.5rem);
+
+          background: linear-gradient(var(--color-background) max(1rem, env(safe-area-inset-top)), transparent);
+        }
+
+        > * {
+          pointer-events: auto;
+        }
+
+        > :first-child {
+          pointer-events: none;
+
+          > * {
+            pointer-events: auto;
+          }
+        }
+      }
+
+      .ios-over-list ~ .Transition .ChatFolders {
+        &.with-story-ribbon {
+          padding-top: var(--ios-header-height);
+        }
+
+        &:not(.with-story-ribbon) {
+          .ChatFolders-content > .Transition {
+            margin-top: 0;
+          }
+
+          .chat-list {
+            padding-top: var(--ios-header-height);
+          }
+
+          .with-tabs .chat-list {
+            padding-top: calc(var(--ios-header-height) + 3.5rem);
+          }
+
+          .mg-folder-tabs {
+            top: calc(var(--ios-header-height) + 0.125rem);
+          }
+
+          .tabs-placeholder {
+            height: 0;
+          }
+        }
+      }
+
+      @supports (animation-timeline: --ios-chats) {
+        .ChatFolders:not(.with-story-ribbon) .chat-list.Transition_slide-active {
+          scroll-timeline: --ios-chats block;
+        }
+
+        .ios-over-list #LeftMainHeader {
+          animation: ios-search-away linear both;
+          animation-timeline: --ios-chats;
+          animation-range: 0 3.25rem;
+        }
+
+        .ios-over-list ~ .Transition .ChatFolders:not(.with-story-ribbon) .mg-folder-tabs {
+          animation: ios-folders-up linear both;
+          animation-timeline: --ios-chats;
+          animation-range: 0 3.25rem;
+        }
+      }
+    }
+
+    .mg-folder-tabs .TabList {
+      --tab-radius: 1.0625rem;
+
+      padding-block: 0.1875rem;
+      border-radius: 1.25rem;
+
+      @include ios-glass.surface;
+
+      > :last-child {
+        background-color: var(--ios-glass-selected);
+        background-image: none;
+      }
+
+      > *,
+      > :last-child > * {
+        padding: 0.3125rem 0.9375rem;
+        font-size: 0.9375rem;
+        color: var(--color-text);
       }
     }
 
@@ -59,7 +227,7 @@ html.theme-dark body.mg-iosUi {
       }
     }
 
-    .LeftMainHeader:has(.ios-pill-button) #LeftMainHeader {
+    .LeftMainHeader.ios-over-list #LeftMainHeader {
       .main-menu,
       .DropdownMenu,
       .StatusButton,
@@ -89,12 +257,13 @@ html.theme-dark body.mg-iosUi {
       font-weight: var(--font-weight-medium);
       color: var(--color-text);
 
-      background-color: color-mix(in srgb, var(--color-text) 10%, var(--color-background));
+      @include ios-glass.surface;
+      @include ios-glass.pressable(1.08);
+    }
 
-      &:active,
-      &.active {
-        background-color: color-mix(in srgb, var(--color-text) 18%, var(--color-background));
-      }
+    // The field lies over the rows
+    .ios-over-list .SearchInput {
+      @include ios-glass.surface;
     }
 
     .Chat {
@@ -226,7 +395,9 @@ html.theme-dark body.mg-iosUi {
       width: 2.75rem;
       height: 2.75rem;
       color: var(--color-text);
-      background-color: color-mix(in srgb, var(--color-text) 10%, var(--color-background));
+
+      @include ios-glass.surface;
+      @include ios-glass.pressable;
 
       + .Button.round,
       + .DropdownMenu {
@@ -237,8 +408,11 @@ html.theme-dark body.mg-iosUi {
     // Chat
 
     .MiddleHeader {
+      top: env(safe-area-inset-top);
+
       height: 3rem;
       padding: 0;
+
       background: none;
       box-shadow: none;
 
@@ -257,7 +431,8 @@ html.theme-dark body.mg-iosUi {
         margin: 0;
         border-radius: 1.375rem;
 
-        @include mixins.glass-fill;
+        @include ios-glass.surface;
+        @include ios-glass.pressable(1.06);
 
         .Button {
           width: 2.75rem;
@@ -314,7 +489,8 @@ html.theme-dark body.mg-iosUi {
           padding: 0 1.125rem;
           border-radius: 1.375rem;
 
-          @include mixins.glass-fill;
+          @include ios-glass.surface;
+          @include ios-glass.pressable(1.06);
         }
 
         .title {
@@ -343,7 +519,8 @@ html.theme-dark body.mg-iosUi {
           height: 2.75rem;
           color: var(--color-text);
 
-          @include mixins.glass-fill;
+          @include ios-glass.surface;
+          @include ios-glass.pressable;
         }
       }
     }
@@ -354,8 +531,16 @@ html.theme-dark body.mg-iosUi {
 
     // The attachment and main buttons are separate circles around the input. With a bot button, in the expanded
     // editor and while recording there is one common capsule.
-    .Composer.is-chat-composer:not(:has(.bot-menu, .bot-commands, .send-as-button, .rich-input-expanded,
-    .is-voice-recording)) {
+    .Composer.is-chat-composer {
+      background: none;
+      box-shadow: none;
+
+      &::after {
+        @include ios-glass.surface;
+      }
+    }
+
+    .Composer.is-chat-composer.ios-split {
       padding-inline: 0;
 
       &::after {
@@ -365,10 +550,10 @@ html.theme-dark body.mg-iosUi {
       .AttachMenu--button,
       > .Button.record {
         color: var(--color-text) !important;
+        background-color: var(--ios-glass-fill) !important;
 
-        @include mixins.glass-fill;
-
-        background-color: color-mix(in srgb, var(--color-background) 75%, transparent) !important;
+        @include ios-glass.surface;
+        @include ios-glass.pressable;
 
         .icon,
         .main-button-microphone {
@@ -400,5 +585,23 @@ html.theme-dark body.mg-iosUi {
         margin-inline: 3.625rem;
       }
     }
+  }
+}
+
+@keyframes ios-search-away {
+  60% {
+    opacity: 0;
+  }
+
+  to {
+    transform: translateY(-3.25rem) scale(0.9, 0.6);
+    visibility: hidden;
+    opacity: 0;
+  }
+}
+
+@keyframes ios-folders-up {
+  to {
+    transform: translateY(-3.25rem);
   }
 }

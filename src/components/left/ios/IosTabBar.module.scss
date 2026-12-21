@@ -1,27 +1,28 @@
-@use "../../../styles/mixins";
+@use "../../../styles/ios-glass";
 
 .root {
+  touch-action: none;
+  user-select: none;
+
   position: fixed;
   z-index: 12;
   bottom: max(0.75rem, calc(env(safe-area-inset-bottom) - 0.375rem));
   left: 50%;
-  transform: translate(-50%, 6.5rem);
-
-  display: flex;
+  transform: translate(-50%, 0);
 
   width: calc(100% - 2.5rem);
   max-width: 24rem;
   padding: 0.1875rem;
-  border-radius: 2rem;
 
   visibility: hidden;
+  opacity: 0;
 
-  transition: transform 0.3s cubic-bezier(0.33, 1, 0.68, 1), visibility 0.3s;
+  transition: transform 0.35s cubic-bezier(0.33, 1, 0.68, 1), opacity 0.2s, visibility 0.35s;
 
-  @include mixins.glass-surface;
-
+  &:not(.shown),
   :global(body.keyboard-visible) & {
-    transform: translate(-50%, 6.5rem);
+    pointer-events: none;
+    transform: translate(-50%, 6.5rem) scale(0.92);
   }
 
   :global(body.no-page-transitions) & {
@@ -30,8 +31,29 @@
 }
 
 .shown {
-  transform: translate(-50%, 0);
   visibility: visible;
+  opacity: 1;
+}
+
+// The glass is a separate layer: the lifted drop reaches past its edges
+.glass {
+  position: absolute;
+  inset: 0;
+  border-radius: 1.875rem;
+
+  @include ios-glass.surface;
+
+  transition: transform 0.5s ios-glass.$spring;
+
+  // The bar itself gives a little under a finger
+  [data-held] > & {
+    transform: scale(1.015, 1.04);
+  }
+}
+
+.row {
+  position: relative;
+  display: flex;
 }
 
 .tab {
@@ -47,19 +69,50 @@
   height: 3.375rem;
   padding: 0;
   border: 0;
-  border-radius: 1.75rem;
 
   color: var(--color-text);
 
   background: none;
   outline: none;
 
-  transition: background-color 0.2s, color 0.2s;
+  &:focus-visible {
+    text-decoration: underline;
+  }
 }
 
-.active {
-  color: var(--color-primary);
-  background-color: color-mix(in srgb, var(--color-text) 9%, transparent);
+.lens {
+  pointer-events: none;
+  will-change: transform;
+
+  position: absolute;
+  top: 0.1875rem;
+  left: 0.1875rem;
+
+  overflow: hidden;
+
+  max-width: calc((100% - 0.375rem) / 2);
+  height: 3.375rem;
+  border-radius: 1.6875rem;
+
+  background-color: var(--ios-glass-selected);
+
+  transition: background-color 0.25s, box-shadow 0.25s;
+
+  [data-held] > & {
+    background-color: var(--ios-glass-lifted);
+    box-shadow: var(--ios-glass-rim), 0 0.25rem 1rem rgba(0, 0, 0, 0.25);
+  }
+}
+
+.lensInner {
+  will-change: transform;
+  transform-origin: 0 0;
+  display: flex;
+  height: 100%;
+
+  .tab {
+    color: var(--color-primary);
+  }
 }
 
 .icon {

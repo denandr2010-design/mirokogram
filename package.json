@@ -10,6 +10,7 @@
     "dev": "cross-env APP_ENV=development vite --mode development",
     "build:dev": "vite build --mode development",
     "build:staging": "cross-env APP_ENV=staging npm run build:dev",
+    "prebuild:production": "node dev/buildPluginSdk.mjs",
     "build:production": "cross-env APP_ENV=production vite build",
     "build:stats": "cross-env BUNDLE_STATS=1 vite build",
     "build:stats:visualizer": "cross-env BUNDLE_STATS_VISUALIZER=1 vite build",

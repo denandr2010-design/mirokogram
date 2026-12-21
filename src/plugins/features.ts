@@ -1,4 +1,5 @@
 import { IS_IOS } from '../util/browser/windowEnvironment';
+import { initIosViewport } from './iosViewport';
 
 // Optional extras in the spirit of exteraGram and other mods. They live in this browser and are off by default,
 // except for the iPhone look on iPhones.
@@ -97,6 +98,12 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
   title: 'Чаты',
   features: [
     {
+      key: 'keepDeleted',
+      type: 'switch',
+      title: 'Сохранять удалённые сообщения',
+      description: 'Останутся в чате с пометкой, если пришли при открытом сайте. Кроме исчезающих',
+    },
+    {
       key: 'doubleTap',
       type: 'select',
       title: 'Двойное нажатие на сообщение',
@@ -189,6 +196,7 @@ const DEFAULT_VALUES: Record<string, FeatureValue> = { iosUi: IS_IOS };
 
 let values: Record<string, FeatureValue> = readValues();
 const listeners = new Set<NoneToVoidFunction>();
+let hiddenWords: string[] = [];
 let styleElement: HTMLStyleElement | undefined;
 let wakeLock: { release: () => Promise<void> } | undefined;
 
@@ -261,11 +269,14 @@ function applyValues(newValues: Record<string, FeatureValue>) {
 }
 
 export function initFeatures() {
+  initIosViewport();
   applyFeatures();
   document.addEventListener('visibilitychange', updateWakeLock);
 }
 
 function applyFeatures() {
+  hiddenWords = getFeatureText('hiddenWords').toLowerCase().split(/[,\n]/).map((word) => word.trim()).filter(Boolean);
+
   getAllFeatures().forEach(({ key, type }) => {
     if (type !== 'switch') return;
     document.body.classList.toggle(`${BODY_CLASS_PREFIX}${key}`, getIsFeatureOn(key));
@@ -330,13 +341,9 @@ async function updateWakeLock() {
 }
 
 export function getIsHiddenByWords(text?: string) {
-  const raw = getFeatureText('hiddenWords');
-  if (!raw || !text) return false;
+  if (!hiddenWords.length || !text) return false;
   const lowerText = text.toLowerCase();
-  return raw.split(/[,\n]/).some((word) => {
-    const trimmed = word.trim().toLowerCase();
-    return Boolean(trimmed) && lowerText.includes(trimmed);
-  });
+  return hiddenWords.some((word) => lowerText.includes(word));
 }
 
 export function transformOutgoingText(text: string) {

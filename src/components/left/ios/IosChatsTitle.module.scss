@@ -1,11 +1,13 @@
+@use "../../../styles/ios-glass";
+
 .root {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   gap: 0.5rem;
   align-items: center;
 
-  height: 3.5rem;
-  padding: 0.375rem 1rem 0;
+  height: calc(3.5rem + env(safe-area-inset-top));
+  padding: calc(0.375rem + env(safe-area-inset-top)) 1rem 0;
 }
 
 .side {
@@ -21,6 +23,21 @@
   gap: 0.375rem;
   align-items: center;
   min-width: 0;
+
+  // The stack of stories sits in line with the title. Its circles fan out to the left of the last one.
+  > :global(#StoryToggler) {
+    position: static;
+    transform: none;
+    flex-shrink: 0;
+
+    &:has(> :nth-child(2)) {
+      margin-inline-start: 1.0625rem;
+    }
+
+    &:has(> :nth-child(3)) {
+      margin-inline-start: 2.125rem;
+    }
+  }
 }
 
 .title {
@@ -48,4 +65,7 @@
   color: #fff;
 
   background-color: var(--color-primary);
+  box-shadow: var(--ios-glass-rim), var(--ios-glass-shadow);
+
+  @include ios-glass.pressable;
 }

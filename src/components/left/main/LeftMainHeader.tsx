@@ -247,7 +247,7 @@ const LeftMainHeader = ({
   }, [globalSearchChatId, selectedSearchDate]);
 
   return (
-    <div className="LeftMainHeader">
+    <div className={buildClassName('LeftMainHeader', isIosTitleShown && 'ios-over-list')}>
       {isIosTitleShown && (
         <IosChatsTitle
           menu={(
@@ -292,9 +292,11 @@ const LeftMainHeader = ({
           onEnter={handleSearchEnter}
         >
           {searchContent}
-          <StoryToggler
-            canShow={withStoryToggler}
-          />
+          {!isIosTitleShown && (
+            <StoryToggler
+              canShow={withStoryToggler}
+            />
+          )}
         </SearchInput>
         {isCurrentUserPremium && <StatusButton />}
         {hasPasscode && (

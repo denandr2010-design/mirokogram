@@ -849,6 +849,7 @@ const Message = ({
   const containerClassName = buildClassName(
     'Message message-list-item',
     getIsHiddenByWords(message.content.text?.text) && 'mg-filtered',
+    message.isDeletedByOthers && 'mg-deleted',
     isFirstInGroup && 'first-in-group',
     isProtected && 'hide-on-print',
     isProtected ? 'is-protected' : 'allow-selection',

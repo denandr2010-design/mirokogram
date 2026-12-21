@@ -4,7 +4,7 @@ import type { Api as GramJs } from '../../../lib/gramjs';
 import type { PluginTlObject } from '../../types';
 
 import {
-  buildTlObject, getPluginEntities, serializeTl, togglePluginUpdates, type VirtualClassStatic,
+  buildTlObject, getPluginEntities, serializeTl, setPluginHookNames, togglePluginUpdates, type VirtualClassStatic,
 } from '../pluginBridge';
 import { invokeRequest } from './client';
 
@@ -24,6 +24,11 @@ const FORBIDDEN_REQUESTS = new Set([
   'messages.RequestEncryption', 'messages.SendPaidReaction', 'messages.DeletePhoneCallHistory',
   'channels.EditCreator', 'channels.DeleteChannel', 'contacts.ExportContactToken', 'contacts.ResetSaved',
 ]);
+
+export function setPluginHooks({ names }: { names: string[] }) {
+  setPluginHookNames(names);
+  return Promise.resolve(true);
+}
 
 export function setPluginUpdatesEnabled({ isEnabled }: { isEnabled: boolean }) {
   togglePluginUpdates(isEnabled);
