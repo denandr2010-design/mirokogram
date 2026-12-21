@@ -10,6 +10,7 @@ import type {
   ApiSticker,
   ApiUser,
 } from '../../../api/types';
+import type { PluginCommandHint } from '../../../plugins/pluginHost';
 import type {
   RichEditorFormatterState,
   RichEditorTooltipContext,
@@ -32,6 +33,7 @@ import CustomEmojiTooltip from './CustomEmojiTooltip.async';
 import EmojiTooltip from './EmojiTooltip.async';
 import InlineBotTooltip from './InlineBotTooltip.async';
 import MentionTooltip from './MentionTooltip.async';
+import PluginCommandTooltip from './PluginCommandTooltip';
 import RichEditorTooltipPanel from './RichEditorTooltipPanel';
 import StickerTooltip from './StickerTooltip.async';
 
@@ -108,6 +110,7 @@ const RichEditorTooltipContainer = ({
   const handleStackCustomEmojiSelect = useLastCallback((emoji: ApiSticker) => customEmojiSuggestion?.command(emoji));
   const handleCommandSelect = useLastCallback((command: ApiBotCommand) => suggestion?.command(command));
   const handleQuickReplySelect = useLastCallback((quickReply: ApiQuickReply) => suggestion?.command(quickReply));
+  const handlePluginCommandSelect = useLastCallback((hint: PluginCommandHint) => suggestion?.command(hint));
   const handleInlineBotLoadMore = useLastCallback(() => {
     if (!inlineBotState || !inlineBot) {
       return;
@@ -217,6 +220,19 @@ const RichEditorTooltipContainer = ({
             onCustomEmojiSelect={handleStackCustomEmojiSelect}
           />
         ) : undefined}
+      </div>
+    );
+  }
+
+  if (surface === 'command' && suggestion.items.some((item) => 'pluginCommand' in item)) {
+    return (
+      <div className={buildClassName(styles.root, styles.compact, styles.command)}>
+        <PluginCommandTooltip
+          isOpen={isOpen}
+          selectedIndex={selectedIndex}
+          hints={suggestion.items.filter((item): item is PluginCommandHint => 'pluginCommand' in item)}
+          onSelect={handlePluginCommandSelect}
+        />
       </div>
     );
   }

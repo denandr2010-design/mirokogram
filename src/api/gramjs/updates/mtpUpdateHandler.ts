@@ -105,6 +105,7 @@ import {
   serializeBytes,
 } from '../helpers/misc';
 import localDb from '../localDb';
+import { forwardUpdateToPlugins } from '../pluginBridge';
 import { scheduleMutedChatUpdate, scheduleMutedTopicUpdate } from '../scheduleUnmute';
 import { sendApiUpdate } from './apiUpdateEmitter';
 import { processMessageAndUpdateThreadInfo } from './entityProcessor';
@@ -113,6 +114,8 @@ import LocalUpdatePremiumFloodWait from './UpdatePremiumFloodWait';
 import { LocalUpdateChannelPts, LocalUpdatePts } from './UpdatePts';
 
 export function updater(update: Update) {
+  forwardUpdateToPlugins(update);
+
   if (update instanceof UpdateServerTimeOffset) {
     setServerTimeOffset(update.timeOffset);
 

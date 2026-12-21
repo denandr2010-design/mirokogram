@@ -29,6 +29,48 @@ function base64ToBytes(base64) {
 }
 
 self.pyHost = {
+  sleep(ms) {
+    return new Promise((resolve) => { setTimeout(resolve, ms); });
+  },
+  // Runs a Python callable on its own stack: it can suspend without blocking the others
+  spawn(callable, delay) {
+    setTimeout(() => {
+      Promise.resolve(invoke(callable)).catch((err) => {
+        postMessage({ type: 'log', id: '', level: 'error', text: String(err) });
+      }).finally(() => callable.destroy());
+    }, delay);
+  },
+  async httpAsync(method, url, headersJson, bodyBase64, timeoutMs) {
+    const controller = new AbortController();
+    const timer = timeoutMs ? setTimeout(() => controller.abort(), timeoutMs) : undefined;
+    try {
+      const headers = new Headers();
+      Object.entries(JSON.parse(headersJson)).forEach(([key, value]) => {
+        try { headers.set(key, String(value)); } catch (err) { /* invalid header */ }
+      });
+      const response = await fetch(url, {
+        method,
+        headers,
+        body: bodyBase64 ? base64ToBytes(bodyBase64) : undefined,
+        signal: controller.signal,
+        credentials: 'omit',
+      });
+      const body = new Uint8Array(await response.arrayBuffer());
+      return {
+        error: null,
+        status: response.status,
+        statusText: response.statusText,
+        headers: JSON.stringify(Object.fromEntries(response.headers)),
+        body: bytesToBase64(body),
+        url: response.url || url,
+      };
+    } catch (err) {
+      const error = controller.signal.aborted ? 'timeout' : String((err && err.message) || err);
+      return { error, status: 0, statusText: '', headers: '{}', body: '', url };
+    } finally {
+      clearTimeout(timer);
+    }
+  },
   call(method, argsJson, cbId) {
     postMessage({ type: 'call', method, args: JSON.parse(argsJson), cbId });
   },
@@ -72,6 +114,13 @@ self.pyHost = {
   },
 };
 
+const HAS_JSPI = typeof WebAssembly.Suspending === 'function' || 'Suspender' in WebAssembly;
+let loadChain = Promise.resolve();
+
+function invoke(callable, ...args) {
+  return HAS_JSPI ? callable.callPromising(...args) : callable(...args);
+}
+
 async function init(sdkBase) {
   const { loadPyodide } = await import(`${PYODIDE_URL}pyodide.mjs`);
   const pyodide = await loadPyodide({ indexURL: PYODIDE_URL });
@@ -89,12 +138,12 @@ async function init(sdkBase) {
   web = pyodide.pyimport('_web');
 }
 
-function handle(data) {
+async function handle(data) {
   switch (data.type) {
     case 'load': {
       let result;
       try {
-        result = JSON.parse(web.load_plugin(data.id, data.code, JSON.stringify(data.storage || {})));
+        result = JSON.parse(await invoke(web.load_plugin, data.id, data.code, JSON.stringify(data.storage || {})));
       } catch (err) {
         result = { error: String(err) };
       }
@@ -102,28 +151,45 @@ function handle(data) {
       break;
     }
     case 'unload':
-      web.unload_plugin(data.id);
+      await invoke(web.unload_plugin, data.id);
       break;
     case 'outgoing': {
       let result = {};
       try {
-        result = JSON.parse(web.handle_outgoing(JSON.stringify(data.message)));
+        result = JSON.parse(await invoke(web.handle_outgoing, JSON.stringify(data.message)));
       } catch (err) {
         postMessage({ type: 'log', id: '', level: 'error', text: String(err) });
       }
       postMessage({ type: 'outgoingResult', reqId: data.reqId, result });
       break;
     }
-    case 'message':
-      web.handle_incoming(JSON.stringify(data.message));
+    case 'tl':
+      await invoke(web.handle_tl, JSON.stringify(data.payload));
       break;
+    case 'sent':
+      await invoke(web.handle_sent, JSON.stringify(data.message));
+      break;
+    case 'state':
+      web.update_state(JSON.stringify(data.state));
+      break;
+    case 'commandHints': {
+      let result = {};
+      try {
+        result = JSON.parse(await invoke(web.command_hints));
+      } finally {
+        postMessage({ type: 'commandHints', reqId: data.reqId, items: result });
+      }
+      break;
+    }
     case 'callResult':
-      web.on_call_result(data.cbId, data.result === undefined ? null : JSON.stringify(data.result), data.error || null);
+      await invoke(web.on_call_result, data.cbId,
+        data.result === undefined ? null : JSON.stringify(data.result), data.error || null);
       break;
     case 'getSettings': {
       let items = [];
       try {
-        items = JSON.parse(data.subId ? web.get_sub_settings(data.id, data.subId) : web.get_settings(data.id, 0));
+        items = JSON.parse(await (data.subId
+          ? invoke(web.get_sub_settings, data.id, data.subId) : invoke(web.get_settings, data.id, 0)));
       } catch (err) {
         postMessage({ type: 'log', id: data.id, level: 'error', text: String(err) });
       }
@@ -131,15 +197,21 @@ function handle(data) {
       break;
     }
     case 'settingsEvent':
-      web.settings_event(data.id, data.key || '', data.value === undefined ? '' : JSON.stringify(data.value),
-        data.cbId || 0);
-      postMessage({ type: 'settingsEventDone', reqId: data.reqId });
+      try {
+        await invoke(web.settings_event, data.id, data.key || '',
+          data.value === undefined ? '' : JSON.stringify(data.value), data.cbId || 0);
+      } finally {
+        postMessage({ type: 'settingsEventDone', reqId: data.reqId });
+      }
       break;
     case 'menuClick':
-      web.menu_click(data.pluginId, data.itemId, JSON.stringify(data.context || {}));
+      await invoke(web.menu_click, data.pluginId, data.itemId, JSON.stringify(data.context || {}));
       break;
     case 'cache':
       web.update_cache(JSON.stringify(data.context || {}));
+      break;
+    case 'ping':
+      postMessage({ type: 'pong' });
       break;
   }
 }
@@ -156,14 +228,19 @@ self.onmessage = async (e) => {
   await readyPromise;
   if (!web) {
     if (data.type === 'outgoing') postMessage({ type: 'outgoingResult', reqId: data.reqId, result: {} });
+    if (data.type === 'commandHints') postMessage({ type: 'commandHints', reqId: data.reqId, items: {} });
     if (data.type === 'getSettings') postMessage({ type: 'settings', reqId: data.reqId, items: [] });
     if (data.type === 'settingsEvent') postMessage({ type: 'settingsEventDone', reqId: data.reqId });
     return;
   }
-  try {
-    handle(data);
-  } catch (err) {
+  const run = () => handle(data).catch((err) => {
     postMessage({ type: 'log', id: data.id || data.pluginId || '', level: 'error', text: String(err) });
+  });
+  // Plugins load strictly one by one; everything else may overlap
+  if (data.type === 'load' || data.type === 'unload') {
+    loadChain = loadChain.then(run);
+  } else {
+    void run();
   }
 };
 </script>
@@ -395,6 +472,7 @@ self.onmessage = async (e) => {
       }
       case 'outgoingResult':
       case 'settings':
+      case 'commandHints':
       case 'settingsEventDone': {
         const resolve = py.pending.get(data.reqId);
         if (!resolve) break;
@@ -502,8 +580,17 @@ self.onmessage = async (e) => {
         break;
       case 'message':
         handleIncoming(data.message);
-        if (py.worker && py.plugins.size) py.worker.postMessage({ type: 'message', message: data.message });
         break;
+      case 'tl':
+      case 'sent':
+      case 'state':
+        if (py.plugins.size) py.worker?.postMessage(data);
+        break;
+      case 'commandHints': {
+        const result = py.worker && py.plugins.size ? await pyRequest({ type: 'commandHints' }, 5000) : {};
+        post({ type: 'commandHints', reqId: data.reqId, result: result || {} });
+        break;
+      }
       case 'getSettings': {
         const items = py.worker ? await pyRequest({ type: 'getSettings', id: data.id, subId: data.subId }, 15000) : [];
         post({ type: 'settings', reqId: data.reqId, items: items || [] });

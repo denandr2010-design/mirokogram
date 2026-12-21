@@ -58,6 +58,8 @@ export * from './communities';
 export * from './misc';
 
 export * from './wallet';
+
+export * from './plugins';
 export * from './tonConnect';
 
 export * from './feed';

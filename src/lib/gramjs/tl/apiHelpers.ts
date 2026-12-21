@@ -196,6 +196,8 @@ function createClasses(classesType: 'constructor' | 'request', params: Generatio
 
             static classType = classesType;
 
+            static argsConfig = argsConfig;
+
             CONSTRUCTOR_ID = constructorId;
 
             SUBCLASS_OF_ID = subclassOfId;

@@ -2,13 +2,15 @@
 # The worker calls the functions at the bottom with JSON strings; plugins reach the client
 # through `pyHost` (set up by the worker) via host_call().
 
+import builtins
 import json
+import os
 import sys
 import traceback
 import types
 
 import js
-from pyodide.ffi import create_once_callable
+from pyodide.ffi import create_proxy
 
 import _javaemu
 from _javaemu import ArrayList, MessageObject, TLRPC, TLObject
@@ -29,15 +31,21 @@ _current_plugin = []
 # ---------------------------------------------------------------- bridge
 
 def current_plugin_id():
-    return _current_plugin[-1] if _current_plugin else None
+    return _current_plugin[-1][0] if _current_plugin else None
+
+
+def current_thread_object():
+    return _current_plugin[-1][1] if _current_plugin else None
 
 
 class plugin_scope:
-    def __init__(self, plugin_id):
-        self.plugin_id = plugin_id
+    """Marks which plugin (and which emulated thread) the running code belongs to."""
+
+    def __init__(self, plugin_id, thread=None):
+        self.entry = (plugin_id, thread if thread is not None else current_thread_object(), plugins.get(plugin_id))
 
     def __enter__(self):
-        _current_plugin.append(self.plugin_id)
+        _current_plugin.append(self.entry)
 
     def __exit__(self, *exc):
         _current_plugin.pop()
@@ -66,17 +74,27 @@ def emit(event_type, payload):
     js.pyHost.emit(event_type, json.dumps(payload, default=str, ensure_ascii=False))
 
 
-def schedule(fn, delay=0):
+def schedule(fn, delay=0, thread=None):
+    """Runs fn later on its own stack, so that it may sleep or wait without blocking anything else."""
     plugin_id = current_plugin_id()
+    record = plugins.get(plugin_id)
 
     def run(*args):
-        with plugin_scope(plugin_id):
-            try:
-                fn()
-            except Exception:
-                log_exception("", plugin_id)
+        try:
+            # Work queued by a plugin that has been turned off or reloaded since is dropped
+            if plugin_id is not None and plugins.get(plugin_id) is not record:
+                return
+            with plugin_scope(plugin_id, thread):
+                try:
+                    fn()
+                except Exception:
+                    log_exception("", plugin_id)
+                except _compat.ThreadsUnsupported:
+                    log("error", "Этому плагину нужны фоновые потоки: Safari 27 (iOS 27) или свежий Chrome")
+        except _compat.PluginStopped:
+            pass
 
-    js.setTimeout(create_once_callable(run), max(int(delay or 0), 0))
+    js.pyHost.spawn(create_proxy(run), max(int(delay or 0), 0))
 
 
 def toast(text):
@@ -100,7 +118,7 @@ def android_to_web(dialog_id):
         return str(dialog_id)
     basic = str(dialog_id)
     channel = str(-(CHANNEL_ID_BASE - dialog_id))
-    if basic in chats and chats[basic].get("type") == "basic":
+    if _tg.is_basic_group(-dialog_id) or chats.get(basic, {}).get("type") == "basic":
         return basic
     return channel
 
@@ -147,6 +165,8 @@ def android_id_from_input_peer(peer):
 def build_user(user):
     if not user:
         return None
+    if int(user["id"]) in _tg.tl_users:
+        return _tg.tl_users[int(user["id"])]
     return TLRPC.TL_user(
         id=int(user["id"]),
         first_name=user.get("firstName") or "",
@@ -162,6 +182,9 @@ def build_chat(chat):
     if not chat:
         return None
     web_id = int(chat["id"])
+    known = _tg.tl_chats.get(abs(web_to_android(web_id)))
+    if known is not None:
+        return known
     if web_id < -CHANNEL_ID_BASE:
         return TLRPC.TL_channel(id=-web_id - CHANNEL_ID_BASE, title=chat.get("title") or "",
                                 username=chat.get("username"), megagroup=chat.get("type") == "supergroup",
@@ -203,6 +226,10 @@ def remember(context):
 
 
 class UserConfigEmu:
+    @property
+    def clientUserId(self):
+        return self.getClientUserId()
+
     def getClientUserId(self):
         return int(me.get("id") or 0)
 
@@ -217,11 +244,35 @@ class UserConfigEmu:
 
 
 class MessagesControllerEmu:
+    @property
+    def dialogs_dict(self):
+        return _tg.dialogs
+
+    @property
+    def dialogs_read_inbox_max(self):
+        return _tg.dialogs_read_inbox_max
+
+    @property
+    def allDialogs(self):
+        return _tg.sorted_dialogs()
+
+    def getAllDialogs(self):
+        return _tg.sorted_dialogs()
+
+    def getDialogs(self, folder_id=0):
+        return _tg.sorted_dialogs(int(folder_id))
+
+    def getDialog(self, dialog_id):
+        return _tg.dialogs.get(int(dialog_id))
+
     def getUser(self, user_id):
-        return build_user(users.get(str(int(user_id))))
+        user_id = int(user_id)
+        return _tg.tl_users.get(user_id) or build_user(users.get(str(user_id)))
 
     def getChat(self, chat_id):
         chat_id = int(chat_id)
+        if chat_id in _tg.tl_chats:
+            return _tg.tl_chats[chat_id]
         for web_id in (str(-chat_id), str(-(CHANNEL_ID_BASE + chat_id))):
             if web_id in chats:
                 return build_chat(chats[web_id])
@@ -238,6 +289,12 @@ class MessagesControllerEmu:
 
     def getPeer(self, dialog_id):
         return peer_for_web(android_to_web(dialog_id))
+
+    def getInputUser(self, user):
+        return _tg.input_user(user)
+
+    def getInputChannel(self, channel):
+        return _tg.input_channel(channel if isinstance(channel, int) else channel.id)
 
     def __getattr__(self, name):
         return _javaemu.JavaStub()
@@ -411,6 +468,9 @@ def _find_plugin_class(module):
 def load_plugin(plugin_id, code, storage_json):
     unload_plugin(plugin_id)
     settings = json.loads(storage_json or "{}")
+    os.makedirs("/storage/plugins", exist_ok=True)
+    with open(f"/storage/plugins/{plugin_id}.plugin", "w", encoding="utf-8") as file:
+        file.write(code)
     module_name = f"_plugin_{plugin_id}"
     module = types.ModuleType(module_name)
     module.__file__ = f"{plugin_id}.plugin"
@@ -463,6 +523,9 @@ def unload_plugin(plugin_id):
     record = plugins.pop(plugin_id, None)
     if record is None:
         return
+    _tg.remove_plugin_observers(plugin_id)
+    if os.path.exists(f"/storage/plugins/{plugin_id}.plugin"):
+        os.remove(f"/storage/plugins/{plugin_id}.plugin")
     with plugin_scope(plugin_id):
         try:
             if record.instance is not None:
@@ -559,56 +622,53 @@ def handle_outgoing(message_json):
 
 # ---------------------------------------------------------------- incoming
 
-def handle_incoming(message_json):
+def handle_tl(payload_json):
+    payload = json.loads(payload_json)
+    _tg.remember(payload.get("users"), payload.get("chats"))
+    if payload.get("update"):
+        _tg.process_update(_tg.to_tl(payload["update"]))
+
+
+def handle_sent(message_json):
     message = json.loads(message_json)
     remember(message.get("context"))
-    chat_id = str(message["chatId"])
-    chat = chats.get(chat_id, {})
-    is_private = int(chat_id) > 0
-    is_channel = int(chat_id) < -CHANNEL_ID_BASE
-    tl_message = build_message(message)
-    tl_users = ArrayList([build_user(u) for u in (message.get("context") or {}).get("users") or []])
-    tl_chats = ArrayList([build_chat(c) for c in (message.get("context") or {}).get("chats") or []])
+    _tg.handle_sent(message)
 
-    update_name = "TL_updateNewChannelMessage" if is_channel else "TL_updateNewMessage"
-    update = getattr(TLRPC, update_name)(message=tl_message, pts=0, pts_count=0)
 
-    short_name = None
-    short_update = None
-    if is_private:
-        short_name = "TL_updateShortMessage"
-        short_update = TLRPC.TL_updateShortMessage(
-            id=tl_message.id, user_id=int(chat_id), message=tl_message.message, date=tl_message.date,
-            out=tl_message.out, entities=ArrayList(), reply_to=tl_message.reply_to, pts=0, pts_count=0,
-        )
-    elif not is_channel:
-        short_name = "TL_updateShortChatMessage"
-        short_update = TLRPC.TL_updateShortChatMessage(
-            id=tl_message.id, from_id=int(message.get("senderId") or 0), chat_id=-int(chat_id),
-            message=tl_message.message, date=tl_message.date, out=tl_message.out, entities=ArrayList(),
-            reply_to=tl_message.reply_to, pts=0, pts_count=0,
-        )
+def command_hints():
+    """Commands for the hint window above the input, in the order set by the "command_hints" plugin."""
+    record = plugins.get("command_hints")
+    instance = record.instance if record is not None else None
+    if instance is not None and hasattr(instance, "_matching"):
+        with plugin_scope(record.id):
+            try:
+                if not instance.get_setting("enabled", True):
+                    return json.dumps({"isDisabled": True})
+                pinned = instance._pinned()
+                _, row_height, max_rows, command_size, description_size = instance._size()
+                return json.dumps({
+                    "items": [{"command": command, "description": description, "isPinned": command in pinned}
+                              for command, description in instance._matching(".")],
+                    "hidden": sorted(set(instance._found_commands()) - set(instance._all_commands())),
+                    "style": {"rowHeight": row_height, "maxRows": max_rows, "commandSize": command_size,
+                              "descriptionSize": description_size},
+                }, ensure_ascii=False)
+            except Exception:
+                log_exception("command_hints: ")
 
-    container = TLRPC.TL_updates(updates=ArrayList([update]), users=tl_users, chats=tl_chats,
-                                 date=tl_message.date, seq=0)
+    items = {}
+    for source in dict(getattr(builtins, "EXTERA_COMMAND_HINTS", None) or {}).values():
+        try:
+            items.update(source() if callable(source) else source)
+        except Exception:
+            log_exception("EXTERA_COMMAND_HINTS: ")
+    return json.dumps({
+        "items": [{"command": str(command), "description": str(items[command] or "")} for command in sorted(items)],
+    }, ensure_ascii=False)
 
-    delivered = set()
 
-    def deliver(name, fn):
-        for record in _plugins_with_hook(name):
-            if record.id in delivered:
-                continue
-            delivered.add(record.id)
-            with plugin_scope(record.id):
-                try:
-                    fn(record.instance, name)
-                except Exception:
-                    log_exception(f"{name}: ")
-
-    if short_name:
-        deliver(short_name, lambda plugin, name: plugin.on_updates_hook(name, 0, short_update))
-    deliver(update_name, lambda plugin, name: plugin.on_update_hook(name, 0, update))
-    deliver("TL_updates", lambda plugin, name: plugin.on_updates_hook(name, 0, container))
+def update_state(state_json):
+    _tg.update_state(json.loads(state_json))
 
 
 # ---------------------------------------------------------------- callbacks from host
@@ -745,7 +805,8 @@ def menu_click(plugin_id, item_id, context_json):
         elif chat:
             menu_context["chat"] = build_chat(chat)
     if context.get("message"):
-        tl_message = build_message(context["message"])
+        message_id = context["message"]["id"]
+        tl_message = _tg.find_message(menu_context["dialog_id"], message_id) or build_message(context["message"])
         menu_context["message"] = MessageObject(0, tl_message)
     with plugin_scope(plugin_id):
         try:
@@ -755,3 +816,4 @@ def menu_click(plugin_id, item_id, context_json):
 
 
 import _compat  # noqa: E402,F401  (patches threading/urllib once the bridge exists)
+import _tg  # noqa: E402

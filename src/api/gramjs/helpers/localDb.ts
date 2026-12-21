@@ -214,6 +214,12 @@ export function addWebPageRepairInfo<T extends GramJs.TypeDocument | GramJs.Type
   return repairableMedia;
 }
 
+let entityListener: ((entity: GramJs.TypeUser | GramJs.TypeChat) => void) | undefined;
+
+export function setEntityListener(listener?: typeof entityListener) {
+  entityListener = listener;
+}
+
 export function addChatToLocalDb(
   chat: GramJs.Chat | GramJs.Channel | GramJs.Community,
 ) {
@@ -225,6 +231,7 @@ export function addChatToLocalDb(
   if (storedChat && !isStoredMin && isChatMin) return;
 
   localDb.chats[id] = chat;
+  entityListener?.(chat);
 }
 
 export function addUserToLocalDb(user: GramJs.TypeUser) {
@@ -239,6 +246,7 @@ export function addUserToLocalDb(user: GramJs.TypeUser) {
   if (storedUser && !storedUser.min && user.min) return;
 
   localDb.users[id] = user;
+  entityListener?.(user);
 }
 
 export function addWebDocumentToLocalDb(webDocument: GramJs.TypeWebDocument) {

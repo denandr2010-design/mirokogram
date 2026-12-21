@@ -12,6 +12,7 @@ import type {
   ApiUser,
 } from '../../../api/types';
 import type { GlobalActions } from '../../../global';
+import type { PluginCommandHint } from '../../../plugins/pluginHost';
 import type { InlineBotSettings, ThreadId } from '../../../types';
 import type { RichEditorTooltipsController } from './extensions/richEditorTooltips/controller';
 
@@ -52,6 +53,7 @@ export type RichEditorTooltipItem =
   | ApiUser
   | ApiBotCommand
   | ApiQuickReply
+  | PluginCommandHint
   | ApiBotInlineResult
   | ApiBotInlineMediaResult;
 
@@ -90,6 +92,7 @@ type RichEditorStickerTooltipConfig = RichEditorTooltipSurfaceConfig & {
 };
 
 type RichEditorCommandTooltipConfig = RichEditorTooltipSurfaceConfig & {
+  isPluginHintEnabled: () => boolean;
   onSelect: NoneToVoidFunction;
 };
 

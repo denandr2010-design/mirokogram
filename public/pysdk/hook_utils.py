@@ -5,7 +5,8 @@ from _javaemu import JavaStub
 
 
 def find_class(class_name):
-    return JavaStub()
+    from java import jclass
+    return jclass(class_name)
 
 
 def get_private_field(obj, field_name):

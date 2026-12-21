@@ -2607,6 +2607,9 @@ const Composer = ({
       || (hasQuickReplies && canSendQuickReplies && isCurrentUserPremium)
     ),
   ));
+  const getIsPluginHintEnabled = useLastCallback(() => Boolean(
+    isInMessageList && isReady && isForCurrentMessageList,
+  ));
   const getIsFormatterEnabled = useLastCallback(() => Boolean(
     isReady && isOnActiveTab && (isInStoryViewer || isForCurrentMessageList) && !hasAttachments,
   ));
@@ -2627,6 +2630,7 @@ const Composer = ({
     mention: isInMessageList ? { isEnabled: getIsMentionTooltipEnabled } : undefined,
     command: isInMessageList ? {
       isEnabled: getIsCommandTooltipEnabled,
+      isPluginHintEnabled: getIsPluginHintEnabled,
       onSelect: handleBotCommandSelect,
     } : undefined,
     inlineBot: isInMessageList ? {
@@ -2642,7 +2646,7 @@ const Composer = ({
   }), [
     addRecentCustomEmoji, addRecentEmoji, getIsCommandTooltipEnabled, getIsCustomEmojiTooltipEnabled,
     getIsEmojiTooltipEnabled, getIsFormatterEnabled, getIsInlineBotTooltipEnabled,
-    getIsMentionTooltipEnabled, getIsStickerTooltipEnabled, getRichEditorTooltipContext,
+    getIsMentionTooltipEnabled, getIsPluginHintEnabled, getIsStickerTooltipEnabled, getRichEditorTooltipContext,
     getTooltipBoundary, handleBotCommandSelect, handleInlineBotSelect, handleStickerSelect,
     isInMessageList,
   ]);

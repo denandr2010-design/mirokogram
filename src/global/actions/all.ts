@@ -59,3 +59,4 @@ import './apiUpdaters/calls';
 import './apiUpdaters/payments';
 import './apiUpdaters/wallet';
 import './apiUpdaters/feed';
+import './apiUpdaters/plugins';

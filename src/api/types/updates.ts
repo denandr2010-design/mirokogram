@@ -1114,7 +1114,21 @@ export type ApiUpdateNewsFeedSettings = {
   settings: ApiFeedSettings;
 };
 
+// A raw Telegram object for plugins: `_` is the Android class name, fields are in snake_case
+export type PluginTlObject = {
+  _: string;
+  [key: string]: unknown;
+};
+
+export type ApiUpdatePluginTl = {
+  '@type': 'pluginTlUpdate';
+  update?: PluginTlObject;
+  users?: PluginTlObject[];
+  chats?: PluginTlObject[];
+};
+
 export type ApiUpdate = (
+  ApiUpdatePluginTl |
   ApiUpdateReady | ApiUpdateSession | ApiUpdateWebAuthTokenFailed | ApiUpdateRequestUserUpdate |
   ApiUpdateAuthorizationState | ApiUpdateAuthorizationError | ApiUpdateConnectionState | ApiUpdateCurrentUser |
   ApiUpdateChat | ApiUpdateChatTypingStatus | ApiUpdateChatFullInfo | ApiUpdatePinnedChatIds |

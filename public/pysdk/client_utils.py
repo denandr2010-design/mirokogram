@@ -1,9 +1,13 @@
 # Web emulation of the exteraGram plugins SDK `client_utils` module.
 # The public API follows exteraGram's SDK (GPL-3.0-or-later, https://github.com/exteraSquad/exteraGram).
 
+import base64
 import contextlib
+import mimetypes
+import os
 from typing import Any, Optional
 
+import _tg
 import _web
 from _javaemu import ArrayList, JavaStub, MessageObject, TLRPC
 
@@ -40,46 +44,19 @@ def run_on_queue(fn, queue_name: str = PLUGINS_QUEUE, delay: int = 0):
 
 # ---------------------------------------------------------------- requests
 
-def _messages_response(result, chat_web_id):
-    _web.remember(result.get("context"))
-    messages = ArrayList([_web.build_message(message) for message in result.get("messages") or []])
-    users = ArrayList([_web.build_user(user) for user in (result.get("context") or {}).get("users") or []])
-    chats = ArrayList([_web.build_chat(chat) for chat in (result.get("context") or {}).get("chats") or []])
-    return TLRPC.TL_messages_messages(messages=messages, users=users, chats=chats, count=len(messages))
-
-
 def send_request(request: Any, fn, *, account: Optional[int] = None) -> int:
-    name = type(request).__name__
+    fn = getattr(fn, "run", fn)
 
-    if name in ("TL_messages_getHistory", "TL_messages_search"):
+    # Texts go through the client itself: this way the message appears in the chat at once
+    if type(request).__name__ == "TL_messages_sendMessage":
         dialog_id = _web.android_id_from_input_peer(request.peer)
-        chat_id = _web.android_to_web(dialog_id)
-
-        def done(result, error):
-            if error:
-                fn(None, TLRPC.TL_error(code=400, text=str(error)))
-            else:
-                fn(_messages_response(result or {}, chat_id), None)
-
-        _web.host_call("fetchHistory", [chat_id, int(request.limit or 20), int(request.offset_id or 0)], done)
-        return 1
-
-    if name == "TL_messages_sendMessage":
-        dialog_id = _web.android_id_from_input_peer(request.peer)
-        _send(dialog_id, request.message or "", reply_to=getattr(request.reply_to, "reply_to_msg_id", None))
+        _send(dialog_id, request.message or "", reply_to=getattr(request.reply_to, "reply_to_msg_id", None),
+              entities=request.entities, silent=request.silent)
         _web.schedule(lambda: fn(TLRPC.TL_updates(updates=ArrayList()), None))
         return 1
 
-    if name == "TL_users_getFullUser":
-        user_id = _web.android_id_from_input_peer(getattr(request, "id", None))
-        user = _web.build_user(_web.users.get(str(user_id)))
-        _web.schedule(lambda: fn(TLRPC.TL_users_userFull(users=ArrayList([user] if user else []),
-                                                          full_user=TLRPC.TL_userFull(id=user_id)), None))
-        return 1
-
-    _web.log("warn", f"send_request: запрос {name} не поддерживается в веб-версии")
-    _web.schedule(lambda: fn(None, TLRPC.TL_error(code=400, text=f"{name}_UNSUPPORTED")))
-    return 0
+    _tg.request(request, fn)
+    return 1
 
 
 # ---------------------------------------------------------------- sending
@@ -129,8 +106,8 @@ def _send(dialog_id, text, *, reply_to=None, parse_mode=None, silent=False, enti
 
 
 def _reply_id(reply_to_msg):
-    if reply_to_msg is None:
-        return None
+    if reply_to_msg is None or isinstance(reply_to_msg, int):
+        return reply_to_msg or None
     if isinstance(reply_to_msg, MessageObject):
         return reply_to_msg.getId()
     owner = getattr(reply_to_msg, "messageOwner", None)
@@ -143,8 +120,10 @@ def _send_params(params):
     get = params.get if isinstance(params, dict) else (lambda key, default=None: getattr(params, key, default))
     text = get("message") or get("caption")
     if not text:
-        if any(get(key) for key in ("photo", "document", "path", "poll", "location")):
-            _web.log("warn", "send_message: отправка медиа не поддерживается в веб-версии")
+        if get("path"):
+            _send_file(get("peer") or 0, get("path"), "", reply_to=_reply_id(get("replyToMsg")))
+        elif any(get(key) for key in ("photo", "document", "poll", "location")):
+            _web.log("warn", "send_message: такое вложение в веб-версии не отправить")
         return
     _send(get("peer") or 0, text, reply_to=_reply_id(get("replyToMsg")), silent=get("notify", True) is False,
           entities=get("entities"))
@@ -162,24 +141,33 @@ def send_text(peer: int, text: str, *, account: Optional[int] = None, parse_mode
     _send(peer, text, reply_to=_reply_id(kwargs.get("replyToMsg")), parse_mode=parse_mode)
 
 
-def _unsupported_media(kind):
-    _web.log("warn", f"{kind}: отправка файлов не поддерживается в веб-версии")
+def _send_file(peer, file_path, caption, *, reply_to=None, parse_mode=None, as_file=False):
+    path = str(file_path)
+    with open(path, "rb") as file:
+        data = base64.b64encode(file.read()).decode("ascii")
+    options = {"replyTo": int(reply_to) if reply_to else None, "asFile": as_file}
+    if parse_mode and caption:
+        options["html"] = caption if parse_mode.lower() == "html" else _markdown_to_html(caption)
+    mime_type = mimetypes.guess_type(path)[0] or "application/octet-stream"
+    _web.host_call("sendFile", [_web.android_to_web(peer), os.path.basename(path), mime_type, data,
+                                str(caption or ""), options])
 
 
 def send_photo(peer, file_path, caption="", high_quality=False, *, account=None, parse_mode=None, **kwargs):
-    _unsupported_media("send_photo")
+    _send_file(peer, file_path, caption, reply_to=_reply_id(kwargs.get("replyToMsg")), parse_mode=parse_mode)
 
 
 def send_document(peer, file_path, caption="", *, account=None, parse_mode=None, **kwargs):
-    _unsupported_media("send_document")
+    _send_file(peer, file_path, caption, reply_to=_reply_id(kwargs.get("replyToMsg")), parse_mode=parse_mode,
+               as_file=True)
 
 
 def send_video(peer, file_path, caption="", *, account=None, parse_mode=None, **kwargs):
-    _unsupported_media("send_video")
+    _send_file(peer, file_path, caption, reply_to=_reply_id(kwargs.get("replyToMsg")), parse_mode=parse_mode)
 
 
 def send_audio(peer, file_path, caption="", *, account=None, parse_mode=None, **kwargs):
-    _unsupported_media("send_audio")
+    _send_file(peer, file_path, caption, reply_to=_reply_id(kwargs.get("replyToMsg")), parse_mode=parse_mode)
 
 
 def edit_message(message_obj: Any, text: Optional[str] = None, file_path: Optional[str] = None,
@@ -198,7 +186,7 @@ def edit_message(message_obj: Any, text: Optional[str] = None, file_path: Option
 # ---------------------------------------------------------------- controllers
 
 def get_last_fragment():
-    return JavaStub()
+    return _tg.last_fragment()
 
 
 def get_account_instance(account: Optional[int] = None):
@@ -222,16 +210,28 @@ def _stub_getter(account: Optional[int] = None):
 
 
 get_contacts_controller = _stub_getter
-get_media_data_controller = _stub_getter
-get_connections_manager = _stub_getter
 get_location_controller = _stub_getter
 get_notifications_controller = _stub_getter
 get_messages_storage = _stub_getter
-get_file_loader = _stub_getter
 get_secret_chat_helper = _stub_getter
 get_download_controller = _stub_getter
 get_notifications_settings = _stub_getter
-get_notification_center = _stub_getter
+
+
+def get_media_data_controller(account: Optional[int] = None):
+    return _tg.MediaDataController()
+
+
+def get_connections_manager(account: Optional[int] = None):
+    return _tg.ConnectionsManager()
+
+
+def get_file_loader(account: Optional[int] = None):
+    return _tg.FileLoader()
+
+
+def get_notification_center(account: Optional[int] = None):
+    return _tg.NotificationCenter.getInstance(account or 0)
 
 
 def get_media_controller():
@@ -279,7 +279,7 @@ class AccountClient:
         return edit_message(*args, **kwargs)
 
     def __getattr__(self, name):
-        return _stub_getter
+        return globals().get(name, _stub_getter)
 
 
 def get_client(account: Optional[int] = None) -> AccountClient:
@@ -294,6 +294,4 @@ class RequestCallback:
         self.fn(response, error)
 
 
-class NotificationCenterDelegate:
-    def didReceivedNotification(self, id, account, args):
-        pass
+NotificationCenterDelegate = _tg.NotificationCenter.NotificationCenterDelegate

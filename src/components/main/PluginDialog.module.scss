@@ -1,0 +1,38 @@
+.content {
+  overflow-y: auto;
+  max-height: 60vh;
+}
+
+.message,
+.text {
+  user-select: text;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.text {
+  margin: 0.5rem 0;
+  font-size: 0.875rem;
+  color: var(--color-text-secondary);
+}
+
+.input {
+  resize: vertical;
+
+  width: 100%;
+  margin-top: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--color-borders-input);
+  border-radius: 0.75rem;
+
+  font: inherit;
+  font-size: 1rem;
+  color: var(--color-text);
+
+  background: var(--color-background);
+  outline: none;
+
+  &:focus {
+    border-color: var(--color-primary);
+  }
+}

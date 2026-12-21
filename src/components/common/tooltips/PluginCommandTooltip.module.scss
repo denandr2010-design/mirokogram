@@ -1,0 +1,61 @@
+.list {
+  --hint-row-height: 44px;
+  --hint-max-rows: 5;
+  --hint-command-size: 14px;
+  --hint-description-size: 13px;
+
+  max-height: calc(var(--hint-row-height) * var(--hint-max-rows) + 1rem);
+}
+
+.row {
+  display: flex;
+  gap: 0.625rem;
+  align-items: center;
+
+  width: 100%;
+  height: var(--hint-row-height);
+  padding: 0 0.625rem;
+  border: 0;
+  border-radius: 0.75rem;
+
+  text-align: start;
+
+  background: none;
+
+  &:active,
+  &.focused {
+    background-color: var(--color-chat-hover);
+  }
+}
+
+.command {
+  overflow: hidden;
+  flex-shrink: 0;
+
+  max-width: 9.5rem;
+  padding: 0.1875rem 0.5625rem;
+  border-radius: 0.5625rem;
+
+  font-size: var(--hint-command-size);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  background-color: color-mix(in srgb, var(--color-primary) 15%, transparent);
+}
+
+.pinned {
+  color: var(--color-white);
+  background-color: var(--color-primary);
+}
+
+.description {
+  overflow: hidden;
+  flex: 1;
+
+  font-size: var(--hint-description-size);
+  color: var(--color-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

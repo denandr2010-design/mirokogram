@@ -1,17 +1,22 @@
 import { getActions, getGlobal } from '../global';
 
 import type {
-  ApiChat, ApiMessage, ApiMessageEntity, ApiUser,
+  ApiChat, ApiMessage, ApiMessageEntity, ApiUpdatePluginTl, ApiUser, PluginTlObject,
 } from '../api/types';
-import { MAIN_THREAD_ID } from '../api/types';
+import type { GlobalState } from '../global/types';
+import { ApiMediaFormat, MAIN_THREAD_ID } from '../api/types';
 
+import { EDITABLE_INPUT_CSS_SELECTOR, SERVICE_NOTIFICATIONS_USER_ID } from '../config';
 import {
-  selectChat, selectChatLastMessageId, selectChatMessage, selectChatMessages, selectUser,
+  selectChat, selectChatLastMessage, selectChatLastMessageId, selectChatMessage, selectChatMessages,
+  selectCurrentMessageList, selectUser,
 } from '../global/selectors';
+import { selectThreadReadState } from '../global/selectors/threads';
 import { copyTextToClipboard } from '../util/clipboard';
 import { isCurrentTabMaster } from '../util/establishMultitabRole';
 import parseHtmlAsFormattedText from '../util/text/parseHtmlAsFormattedText';
 import { callApi } from '../api/gramjs';
+import buildAttachment from '../components/middle/composer/helpers/buildAttachment';
 
 // A loose signature keeps these few calls from instantiating the typed API map
 const invokeApi = callApi as unknown as (name: string, args: AnyLiteral) => Promise<any>;
@@ -80,13 +85,50 @@ type OutgoingResult = {
   cancel?: boolean;
 };
 
-type AlertPayload = {
+export type PluginDialogField = {
+  kind: 'text' | 'input' | 'check';
+  id: number;
+  text?: string;
+  value?: string | boolean;
+  hint?: string;
+  label?: string;
+  sublabel?: string;
+};
+
+export type PluginDialog = {
   title?: string;
   message?: string;
+  fields?: PluginDialogField[];
   items?: string[];
   positive?: string;
   negative?: string;
   neutral?: string;
+};
+
+export type PluginDialogResult = {
+  button?: number;
+  item?: number;
+  values?: Record<number, string | boolean>;
+};
+
+export type PluginCommandHint = {
+  pluginCommand: string;
+  description: string;
+  isPinned?: boolean;
+};
+
+export type PluginHintStyle = {
+  rowHeight: number;
+  maxRows: number;
+  commandSize: number;
+  descriptionSize: number;
+};
+
+type CommandHintsResult = {
+  isDisabled?: boolean;
+  items?: { command: string; description: string; isPinned?: boolean }[];
+  hidden?: string[];
+  style?: PluginHintStyle;
 };
 
 const STORAGE_KEY = 'tt-plugins';
@@ -97,6 +139,11 @@ const SANDBOX_REQUEST_TIMEOUT = 20000;
 const MAX_LOGS = 50;
 const MAX_HISTORY = 100;
 const CHANNEL_ID_BASE = 10n ** 12n;
+const STATE_SYNC_INTERVAL = 1000;
+const MAX_SYNCED_DIALOGS = 1000;
+const MAX_DRAFT_LENGTH = 4096;
+const HINTS_TTL = 10000;
+const HINTS_TIMEOUT = 1500;
 
 let plugins: PluginInfo[] = readPlugins();
 const runtime = new Map<string, PluginRuntimeState>();
@@ -108,6 +155,12 @@ let menuItems: PluginMenuItem[] = [];
 let iframe: HTMLIFrameElement | undefined;
 let isSandboxReady = false;
 let requestSeq = 0;
+let stateSyncTimer: number | undefined;
+let sentDialogs = new Map<string, string>();
+let sentState: string | undefined;
+let dialogQueue: { dialog: PluginDialog; resolve: (result: PluginDialogResult) => void }[] = [];
+let hintsCache: { promise: Promise<CommandHintsResult>; time: number } | undefined;
+let hintStyle: PluginHintStyle | undefined;
 
 function readPlugins(): PluginInfo[] {
   try {
@@ -196,6 +249,139 @@ export function initPluginHost() {
   document.body.appendChild(iframe);
 }
 
+function getHasPythonPlugins() {
+  return plugins.some((plugin) => plugin.isEnabled && plugin.lang === 'python');
+}
+
+// Python plugins work with raw Telegram objects, which are forwarded only while such plugins are enabled
+function updateTlBridge() {
+  hintsCache = undefined;
+  const isNeeded = isSandboxReady && getHasPythonPlugins();
+  if (isNeeded === Boolean(stateSyncTimer)) return;
+
+  if (!isNeeded) {
+    window.clearInterval(stateSyncTimer);
+    stateSyncTimer = undefined;
+    document.removeEventListener('visibilitychange', syncState);
+    void invokeApi('setPluginUpdatesEnabled', { isEnabled: false });
+    return;
+  }
+
+  sentDialogs = new Map();
+  sentState = undefined;
+  stateSyncTimer = window.setInterval(syncState, STATE_SYNC_INTERVAL);
+  document.addEventListener('visibilitychange', syncState);
+  void invokeApi('setPluginUpdatesEnabled', { isEnabled: true }).then((entities) => {
+    if (entities) postToSandbox({ type: 'tl', payload: entities });
+  });
+}
+
+function buildDialogState(global: GlobalState, id: string, folder: number) {
+  const readState = selectThreadReadState(global, id, MAIN_THREAD_ID);
+  return {
+    id,
+    unread: readState?.unreadCount || 0,
+    readInbox: readState?.lastReadInboxMessageId || 0,
+    readOutbox: readState?.lastReadOutboxMessageId || 0,
+    top: selectChatLastMessageId(global, id) || 0,
+    date: selectChatLastMessage(global, id)?.date || 0,
+    folder,
+    pinned: Boolean(global.chats.orderedPinnedIds[folder ? 'archived' : 'active']?.includes(id)),
+  };
+}
+
+function syncState() {
+  if (!stateSyncTimer) return;
+  const global = getGlobal();
+  const { active, archived } = global.chats.listIds;
+  const dialogs: ReturnType<typeof buildDialogState>[] = [];
+
+  [active, archived].forEach((ids, folder) => {
+    ids?.slice(0, MAX_SYNCED_DIALOGS).forEach((id) => {
+      if (id === SERVICE_NOTIFICATIONS_USER_ID) return;
+      const dialog = buildDialogState(global, id, folder);
+      const signature = Object.values(dialog).join();
+      if (sentDialogs.get(id) === signature) return;
+      sentDialogs.set(id, signature);
+      dialogs.push(dialog);
+    });
+  });
+
+  const chatId = selectCurrentMessageList(global)?.chatId;
+  const input = document.querySelector<HTMLElement>(EDITABLE_INPUT_CSS_SELECTOR);
+  const state = {
+    visible: !document.hidden && document.hasFocus(),
+    chatId: chatId && chatId !== SERVICE_NOTIFICATIONS_USER_ID ? chatId : '',
+    draft: (input?.textContent || '').trim().slice(0, MAX_DRAFT_LENGTH),
+  };
+  const stateSignature = JSON.stringify(state);
+  if (!dialogs.length && stateSignature === sentState) return;
+  sentState = stateSignature;
+  postToSandbox({ type: 'state', state: { ...state, dialogs } });
+}
+
+export function forwardTlUpdate({ update, users, chats }: ApiUpdatePluginTl) {
+  if (!stateSyncTimer || !isCurrentTabMaster()) return;
+  postToSandbox({ type: 'tl', payload: { update, users, chats } });
+}
+
+export function dispatchSentMessage(message: ApiMessage) {
+  if (!stateSyncTimer || !isCurrentTabMaster() || message.chatId === SERVICE_NOTIFICATIONS_USER_ID) return;
+  postToSandbox({
+    type: 'sent',
+    message: { ...buildPluginMessage(message), context: buildContext(message.chatId, message.senderId) },
+  });
+}
+
+export function getCurrentPluginDialog() {
+  return dialogQueue[0]?.dialog;
+}
+
+export function closePluginDialog(result: PluginDialogResult) {
+  const [current, ...rest] = dialogQueue;
+  dialogQueue = rest;
+  current?.resolve(result);
+  notify();
+}
+
+export function getPluginHintStyle() {
+  return hintStyle;
+}
+
+function requestCommandHints() {
+  if (!hintsCache || Date.now() - hintsCache.time > HINTS_TTL) {
+    hintsCache = {
+      promise: getHasPythonPlugins()
+        ? requestSandbox<CommandHintsResult>({ type: 'commandHints' }, {}) : Promise.resolve({}),
+      time: Date.now(),
+    };
+  }
+  return Promise.race([
+    hintsCache.promise,
+    new Promise<CommandHintsResult>((resolve) => {
+      setTimeout(() => resolve({}), HINTS_TIMEOUT);
+    }),
+  ]);
+}
+
+export async function getPluginCommandHints(query: string): Promise<PluginCommandHint[]> {
+  const result = await requestCommandHints();
+  if (result.isDisabled) return [];
+  hintStyle = result.style;
+
+  const hidden = new Set(result.hidden);
+  const hints: PluginCommandHint[] = (result.items || []).map(({ command, description, isPinned }) => (
+    { pluginCommand: command, description, isPinned }
+  ));
+  const known = new Set(hints.map(({ pluginCommand }) => pluginCommand));
+  getPluginCommands().forEach(({ name, description }) => {
+    const pluginCommand = `.${name}`;
+    if (!known.has(pluginCommand) && !hidden.has(pluginCommand)) hints.push({ pluginCommand, description });
+  });
+
+  return hints.filter(({ pluginCommand }) => pluginCommand.toLowerCase().startsWith(query.toLowerCase()));
+}
+
 export function getPlugins() {
   return plugins;
 }
@@ -276,6 +462,7 @@ export function installPlugin(code: string, sourceUrl?: string): PluginInfo {
   savePlugins();
 
   unloadInSandbox(id);
+  updateTlBridge();
   loadInSandbox(plugin);
   notify();
 
@@ -295,6 +482,7 @@ export function setPluginEnabled(id: string, isEnabled: boolean) {
   plugins = plugins.map((plugin) => (plugin.id === id ? { ...plugin, isEnabled } : plugin));
   savePlugins();
 
+  updateTlBridge();
   const plugin = plugins.find((current) => current.id === id);
   if (isEnabled && plugin) {
     loadInSandbox(plugin);
@@ -308,6 +496,7 @@ export function removePlugin(id: string) {
   plugins = plugins.filter((plugin) => plugin.id !== id);
   savePlugins();
   unloadInSandbox(id);
+  updateTlBridge();
   notify();
 }
 
@@ -368,6 +557,8 @@ export function processOutgoingMessage(message: PluginOutgoingMessage): Promise<
 
 export function dispatchIncomingMessage(message: ApiMessage) {
   if (!isSandboxReady || !isCurrentTabMaster() || !plugins.some((plugin) => plugin.isEnabled)) return;
+  // Login codes arrive from this chat, plugins never see it
+  if (message.chatId === SERVICE_NOTIFICATIONS_USER_ID) return;
 
   postToSandbox({
     type: 'message',
@@ -448,6 +639,7 @@ function buildContext(chatId?: string, senderId?: string) {
 }
 
 function resolveChat(chatId: string) {
+  if (chatId === SERVICE_NOTIFICATIONS_USER_ID) return undefined;
   const global = getGlobal();
   const chat = selectChat(global, chatId);
   if (chat || !chatId.startsWith('-')) return chat;
@@ -488,21 +680,44 @@ async function fetchPluginHistory(chatId: string, limit: number, offsetId?: numb
   };
 }
 
-function showPluginAlert({
-  title, message, items, negative, neutral,
-}: AlertPayload) {
-  const text = [title, message].filter(Boolean).join('\n\n');
-  if (items?.length) {
-    const answer = window.prompt(`${text}\n\n${items.map((item, i) => `${i + 1}. ${item}`).join('\n')}`, '1');
-    const index = Number(answer) - 1;
-    return index >= 0 && index < items.length ? { item: index } : {};
-  }
-  if (negative || neutral) {
-    return { button: window.confirm(text) ? -1 : -2 };
-  }
+async function downloadPluginFile(url: string) {
+  if (!/^(photo\d+\?size=\w|document\d+)$/.test(url)) throw new Error('Неизвестный файл');
+  const result = await invokeApi('downloadMedia', { url, mediaFormat: ApiMediaFormat.BlobUrl });
+  const { dataBlob } = result || {};
+  if (!dataBlob) throw new Error('Файл не скачался');
+  const blob: Blob = typeof dataBlob === 'string' ? await (await fetch(dataBlob)).blob() : dataBlob;
 
-  window.alert(text);
-  return { button: -1 };
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve((reader.result as string).split(',')[1] || '');
+    reader.onerror = () => reject(new Error('Файл не прочитался'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function sendPluginFile(
+  chatId: string, filename: string, mimeType: string, base64: string, caption: string,
+  options?: { replyTo?: number; asFile?: boolean; html?: string },
+) {
+  const chat = resolveChat(chatId);
+  if (!chat) throw new Error(`Чат ${chatId} не найден`);
+
+  const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+  const attachment = await buildAttachment(filename, new Blob([bytes], { type: mimeType }), {
+    shouldSendAsFile: options?.asFile || undefined,
+  });
+  const { text, entities } = buildFormattedText(caption, options);
+  getActions().sendMessages({
+    sendParams: [{
+      chat,
+      text,
+      entities,
+      attachments: [attachment],
+      lastMessageId: selectChatLastMessageId(getGlobal(), chat.id),
+      replyInfo: options?.replyTo ? { type: 'message', replyToMsgId: options.replyTo } : undefined,
+    }],
+  });
+  return true;
 }
 
 function callHostMethod(method: string, args: unknown[]): unknown {
@@ -551,8 +766,28 @@ function callHostMethod(method: string, args: unknown[]): unknown {
       return copyTextToClipboard(text);
     }
     case 'alert': {
-      const [payload] = args as [AlertPayload];
-      return showPluginAlert(payload);
+      const [dialog] = args as [PluginDialog];
+      return new Promise<PluginDialogResult>((resolve) => {
+        dialogQueue = [...dialogQueue, { dialog, resolve }];
+        notify();
+      });
+    }
+    case 'invokeTl': {
+      const [request] = args as [PluginTlObject];
+      return invokeApi('invokePluginRequest', { request });
+    }
+    case 'downloadFile': {
+      const [url] = args as [string];
+      return downloadPluginFile(url);
+    }
+    case 'sendFile': {
+      return sendPluginFile(...args as Parameters<typeof sendPluginFile>);
+    }
+    case 'setDraft': {
+      const [text] = args as [string];
+      const chatId = selectCurrentMessageList(global)?.chatId;
+      if (chatId) getActions().openChatWithDraft({ chatId, text: { text } });
+      return true;
     }
     case 'getMe': {
       const me = global.currentUserId ? selectUser(global, global.currentUserId) : undefined;
@@ -573,7 +808,7 @@ function callHostMethod(method: string, args: unknown[]): unknown {
     }
     case 'getHistory': {
       const [chatId, limit] = args as [string, number];
-      const byId = selectChatMessages(global, chatId);
+      const byId = chatId === SERVICE_NOTIFICATIONS_USER_ID ? undefined : selectChatMessages(global, chatId);
       if (!byId) return [];
       return Object.values(byId)
         .sort((a, b) => b.id - a.id)
@@ -606,6 +841,7 @@ function handleSandboxMessage(e: MessageEvent) {
       isSandboxReady = true;
       runtime.clear();
       menuItems = [];
+      updateTlBridge();
       plugins.filter((plugin) => plugin.isEnabled).forEach(loadInSandbox);
       notify();
       break;
@@ -617,6 +853,7 @@ function handleSandboxMessage(e: MessageEvent) {
       state.commands = data.commands || [];
       state.hasSendHooks = Boolean(data.hasSendHooks);
       state.hasSettings = Boolean(data.hasSettings);
+      hintsCache = undefined;
       if (data.error) state.logs = [...state.logs, `error: ${data.error}`].slice(-MAX_LOGS);
       notify();
       break;
@@ -639,12 +876,13 @@ function handleSandboxMessage(e: MessageEvent) {
       resolve(data.result || {});
       break;
     }
+    case 'commandHints':
     case 'settings':
     case 'settingsEventDone': {
       const resolve = pendingRequests.get(data.reqId);
       if (!resolve) break;
       pendingRequests.delete(data.reqId);
-      resolve(data.type === 'settings' ? data.items : undefined);
+      resolve(data.type === 'settings' ? data.items : data.result);
       break;
     }
     case 'call': {

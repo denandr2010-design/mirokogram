@@ -1,11 +1,16 @@
-# Minimal `requests` replacement for plugins running in the browser. Requests go through a synchronous
-# XMLHttpRequest in the plugin worker, so the target server must allow CORS.
+# Minimal `requests` replacement for plugins running in the browser. Requests are made by the plugin
+# worker, so the target server must allow CORS.
 
 import base64
+import io
 import json as _json
+import mimetypes
+import os
+import uuid
 from urllib.parse import urlencode
 
 import js
+from pyodide.ffi import can_run_sync
 
 __version__ = "2.32.0-web"
 
@@ -75,6 +80,13 @@ class CaseInsensitiveDict(dict):
         return super().__contains__(key.lower())
 
 
+class _RawBody(io.BytesIO):
+    """`response.raw`: the body arrives whole, so `stream=True` only changes how it is read."""
+
+    def read(self, amt=-1, decode_content=None):
+        return super().read(-1 if amt is None else amt)
+
+
 class Response:
     def __init__(self, status_code, reason, headers, content, url):
         self.status_code = status_code
@@ -84,6 +96,7 @@ class Response:
         self.url = url
         self.encoding = "utf-8"
         self.history = []
+        self.raw = _RawBody(content)
 
     @property
     def ok(self):
@@ -122,13 +135,49 @@ class Response:
         return f"<Response [{self.status_code}]>"
 
 
+def _encode_multipart(fields, files):
+    boundary = uuid.uuid4().hex
+    chunks = []
+
+    def add(name, body, filename=None, content_type=None):
+        disposition = f'form-data; name="{name}"' + (f'; filename="{filename}"' if filename else "")
+        header = f"--{boundary}\r\nContent-Disposition: {disposition}\r\n"
+        if content_type:
+            header += f"Content-Type: {content_type}\r\n"
+        chunks.extend([header.encode("utf-8"), b"\r\n", body, b"\r\n"])
+
+    for name, value in (fields.items() if isinstance(fields, dict) else fields or []):
+        for item in value if isinstance(value, (list, tuple)) else [value]:
+            if item is not None:
+                add(name, item if isinstance(item, bytes) else str(item).encode("utf-8"))
+
+    for name, value in files.items() if isinstance(files, dict) else files:
+        filename, content, content_type = name, value, None
+        if isinstance(value, (tuple, list)):
+            filename, content = value[0], value[1]
+            content_type = value[2] if len(value) > 2 else None
+        elif hasattr(value, "name"):
+            filename = os.path.basename(str(value.name))
+        if hasattr(content, "read"):
+            content = content.read()
+        if isinstance(content, str):
+            content = content.encode("utf-8")
+        add(name, bytes(content), filename,
+            content_type or mimetypes.guess_type(filename or "")[0] or "application/octet-stream")
+
+    chunks.append(f"--{boundary}--\r\n".encode("ascii"))
+    return b"".join(chunks), f"multipart/form-data; boundary={boundary}"
+
+
 def request(method, url, params=None, data=None, json=None, headers=None, timeout=None, files=None, **kwargs):
     headers = dict(headers or {})
     if params:
         url += ("&" if "?" in url else "?") + urlencode(params, doseq=True)
 
     body = None
-    if json is not None:
+    if files:
+        body, headers["Content-Type"] = _encode_multipart(data, files)
+    elif json is not None:
         body = _json.dumps(json, ensure_ascii=False).encode("utf-8")
         headers.setdefault("Content-Type", "application/json")
     elif isinstance(data, dict):
@@ -138,8 +187,6 @@ def request(method, url, params=None, data=None, json=None, headers=None, timeou
         body = data.encode("utf-8")
     elif isinstance(data, (bytes, bytearray)):
         body = bytes(data)
-    if files:
-        raise RequestException("Загрузка файлов не поддерживается в веб-версии")
 
     timeout_ms = 0
     if isinstance(timeout, (int, float)):
@@ -147,11 +194,13 @@ def request(method, url, params=None, data=None, json=None, headers=None, timeou
     elif isinstance(timeout, tuple) and timeout:
         timeout_ms = int(sum(t for t in timeout if t) * 1000)
 
-    result = js.pyHost.http(
-        method.upper(), url, _json.dumps(headers),
-        base64.b64encode(body).decode("ascii") if body is not None else None,
-        timeout_ms,
-    )
+    import _compat
+    encoded = base64.b64encode(body).decode("ascii") if body is not None else None
+    if can_run_sync():
+        result = _compat.wait_promise(
+            js.pyHost.httpAsync(method.upper(), url, _json.dumps(headers), encoded, timeout_ms))
+    else:
+        result = js.pyHost.http(method.upper(), url, _json.dumps(headers), encoded, timeout_ms)
     if result.error:
         message = str(result.error)
         if "timeout" in message.lower():
