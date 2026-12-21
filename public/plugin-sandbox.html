@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; connect-src https: wss:; img-src https: data: blob:">
+  <title>Plugin sandbox</title>
+</head>
+<body>
+<script>
+// Runs user plugins in an opaque-origin iframe (sandbox="allow-scripts"):
+// plugin code can't read the app's storage, cookies or session.
+(() => {
+  'use strict';
+
+  const CALL_TIMEOUT = 60000;
+  const plugins = new Map();
+  const pendingCalls = new Map();
+  let callSeq = 0;
+
+  function post(message) {
+    window.parent.postMessage(message, '*');
+  }
+
+  function format(value) {
+    if (value instanceof Error) return `${value.name}: ${value.message}`;
+    if (typeof value === 'string') return value;
+    try {
+      return JSON.stringify(value);
+    } catch (err) {
+      return String(value);
+    }
+  }
+
+  function log(pluginId, level, args) {
+    post({ type: 'log', id: pluginId, level, text: args.map(format).join(' ') });
+  }
+
+  function callHost(method, args) {
+    const reqId = ++callSeq;
+    post({ type: 'call', reqId, method, args });
+    return new Promise((resolve, reject) => {
+      pendingCalls.set(reqId, { resolve, reject });
+      setTimeout(() => {
+        if (pendingCalls.delete(reqId)) reject(new Error(`${method}: timeout`));
+      }, CALL_TIMEOUT);
+    });
+  }
+
+  function createApi(id, storage) {
+    const plugin = {
+      id,
+      onMessage: [],
+      onSend: [],
+      onUnload: [],
+      commands: new Map(),
+    };
+
+    const pluginConsole = {
+      log: (...args) => log(id, 'info', args),
+      info: (...args) => log(id, 'info', args),
+      warn: (...args) => log(id, 'warn', args),
+      error: (...args) => log(id, 'error', args),
+    };
+
+    const tg = {
+      id,
+      onMessage(handler) {
+        plugin.onMessage.push(handler);
+      },
+      onSend(handler) {
+        plugin.onSend.push(handler);
+      },
+      onUnload(handler) {
+        plugin.onUnload.push(handler);
+      },
+      command(name, description, handler) {
+        if (typeof description === 'function') {
+          handler = description;
+          description = '';
+        }
+        plugin.commands.set(String(name).replace(/^\./, '').toLowerCase(), {
+          name: String(name).replace(/^\./, ''),
+          description: description || '',
+          handler,
+        });
+      },
+      sendMessage(chatId, text, options) {
+        return callHost('sendMessage', [String(chatId), String(text), options || {}]);
+      },
+      toast(text) {
+        return callHost('toast', [String(text)]);
+      },
+      getMe() {
+        return callHost('getMe', []);
+      },
+      getChat(chatId) {
+        return callHost('getChat', [String(chatId)]);
+      },
+      getUser(userId) {
+        return callHost('getUser', [String(userId)]);
+      },
+      getHistory(chatId, limit) {
+        return callHost('getHistory', [String(chatId), Number(limit) || 20]);
+      },
+      storage: {
+        get(key, defaultValue) {
+          return Object.prototype.hasOwnProperty.call(storage, key) ? storage[key] : defaultValue;
+        },
+        set(key, value) {
+          storage[key] = value;
+          return callHost('setStorage', [id, storage]);
+        },
+        remove(key) {
+          delete storage[key];
+          return callHost('setStorage', [id, storage]);
+        },
+        all() {
+          return { ...storage };
+        },
+      },
+      log: pluginConsole.log,
+    };
+
+    return { plugin, tg, pluginConsole };
+  }
+
+  function loadPlugin({ id, code, storage }) {
+    unloadPlugin(id);
+    const { plugin, tg, pluginConsole } = createApi(id, storage || {});
+    try {
+      // eslint-disable-next-line no-new-func
+      new Function('tg', 'console', `"use strict";\n${code}\n//# sourceURL=plugin-${id}.js`)(tg, pluginConsole);
+      plugins.set(id, plugin);
+      post({
+        type: 'loaded',
+        id,
+        commands: [...plugin.commands.values()].map(({ name, description }) => ({ name, description })),
+        hasSendHooks: plugin.onSend.length > 0,
+      });
+    } catch (err) {
+      post({ type: 'loaded', id, error: format(err) });
+    }
+  }
+
+  function unloadPlugin(id) {
+    const plugin = plugins.get(id);
+    if (!plugin) return;
+    plugins.delete(id);
+    plugin.onUnload.forEach((handler) => {
+      try {
+        handler();
+      } catch (err) {
+        log(id, 'error', [err]);
+      }
+    });
+  }
+
+  async function handleIncoming(message) {
+    for (const plugin of plugins.values()) {
+      for (const handler of plugin.onMessage) {
+        try {
+          await handler(message);
+        } catch (err) {
+          log(plugin.id, 'error', ['onMessage:', err]);
+        }
+      }
+    }
+  }
+
+  async function handleOutgoing({ chatId, text }) {
+    const match = /^\.([^\s]+)(?:\s+([\s\S]*))?$/.exec(text);
+    if (match) {
+      const commandName = match[1].toLowerCase();
+      for (const plugin of plugins.values()) {
+        const command = plugin.commands.get(commandName);
+        if (!command) continue;
+
+        const ctx = {
+          chatId,
+          text,
+          args: match[2] || '',
+          reply: (replyText) => callHost('sendMessage', [chatId, String(replyText), {}]),
+        };
+        try {
+          const result = await command.handler(match[2] || '', ctx);
+          if (typeof result === 'string' && result.length) {
+            return { text: result };
+          }
+        } catch (err) {
+          log(plugin.id, 'error', [`.${command.name}:`, err]);
+          callHost('toast', [`Ошибка в команде .${command.name}: ${format(err)}`]);
+        }
+        return { cancel: true };
+      }
+    }
+
+    let currentText = text;
+    for (const plugin of plugins.values()) {
+      for (const handler of plugin.onSend) {
+        try {
+          const result = await handler({ chatId, text: currentText });
+          if (result === false) return { cancel: true };
+          if (typeof result === 'string') currentText = result;
+        } catch (err) {
+          log(plugin.id, 'error', ['onSend:', err]);
+        }
+      }
+    }
+
+    return currentText === text ? {} : { text: currentText };
+  }
+
+  window.addEventListener('message', async (e) => {
+    if (e.source !== window.parent) return;
+    const data = e.data;
+    if (!data || typeof data !== 'object') return;
+
+    switch (data.type) {
+      case 'load':
+        loadPlugin(data);
+        break;
+      case 'unload':
+        unloadPlugin(data.id);
+        break;
+      case 'message':
+        handleIncoming(data.message);
+        break;
+      case 'outgoing': {
+        let result;
+        try {
+          result = await handleOutgoing(data.message);
+        } catch (err) {
+          result = {};
+        }
+        post({ type: 'outgoingResult', reqId: data.reqId, result });
+        break;
+      }
+      case 'callResult': {
+        const pending = pendingCalls.get(data.reqId);
+        if (!pending) break;
+        pendingCalls.delete(data.reqId);
+        if (data.error) {
+          pending.reject(new Error(data.error));
+        } else {
+          pending.resolve(data.result);
+        }
+        break;
+      }
+    }
+  });
+
+  post({ type: 'ready' });
+})();
+</script>
+</body>
+</html>

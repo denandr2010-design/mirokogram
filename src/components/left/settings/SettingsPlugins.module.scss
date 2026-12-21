@@ -1,0 +1,48 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem 1rem;
+}
+
+.code-input :global(.form-control) {
+  min-height: 8rem;
+  font-family: var(--font-family-monospace);
+  font-size: 0.8125rem;
+}
+
+.commands {
+  padding: 0 1rem 0.75rem;
+  font-size: 0.875rem;
+  color: var(--color-text-secondary);
+}
+
+.command-name {
+  font-family: var(--font-family-monospace);
+  color: var(--color-primary);
+}
+
+.error {
+  padding: 0 1rem 0.75rem;
+  font-size: 0.875rem;
+  color: var(--color-error);
+}
+
+.logs {
+  overflow: auto;
+
+  max-height: 12rem;
+  margin: 0 1rem 0.75rem;
+  padding: 0.5rem;
+  border-radius: 0.5rem;
+
+  font-family: var(--font-family-monospace);
+  font-size: 0.75rem;
+  white-space: pre-wrap;
+
+  background: var(--color-background-secondary);
+}
+
+.file-input {
+  display: none;
+}

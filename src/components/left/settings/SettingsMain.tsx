@@ -180,6 +180,15 @@ const SettingsMain = ({
           />
 
           <Row
+            before={<RowIcon name="bot-commands-filled" color="orange" />}
+            title="Плагины"
+            subtitle="Свои команды и автоматизация"
+            dividerInset={RowDividerInset.IconCompact}
+            onClick={() => openSettingsScreen({ screen: SettingsScreens.Plugins })}
+            testId="settings-plugins"
+          />
+
+          <Row
             before={<RowIcon name="folder-filled" color="blue" />}
             title={lang('Filters')}
             subtitle={lang('SettingsFoldersDesc')}

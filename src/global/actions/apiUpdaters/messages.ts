@@ -25,6 +25,7 @@ import { notifyAboutMessage } from '../../../util/notifications';
 import { onTickEnd } from '../../../util/schedulers';
 import { getServerTime } from '../../../util/serverTime';
 import { callApi } from '../../../api/gramjs';
+import { dispatchIncomingMessage } from '../../../plugins/pluginHost';
 import {
   addPaidReaction,
   checkIfHasUnreadReactions,
@@ -289,6 +290,7 @@ addActionHandler('apiUpdate', (global, actions, update): ActionReturnType => {
       } = update;
       const chat = selectChat(global, chatId);
       const isLocal = isMessageLocal(message);
+      if (!isLocal) dispatchIncomingMessage(message);
       const threadId = selectThreadIdFromMessage(global, message) || MAIN_THREAD_ID;
       const typingDraftEntries = getTypingDraftEntries(global, chatId, threadId);
       const hasTypingDraftsInThread = Boolean(typingDraftEntries.length);

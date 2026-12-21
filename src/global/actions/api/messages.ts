@@ -81,6 +81,7 @@ import { decodeSpeechAudio } from '../../../util/speech/speechAudio';
 import { joinWords, transcribeAudio as transcribeSpeech } from '../../../util/speech/speechRecognition';
 import { cancelVideoAttachmentProcessing, processVideoAttachment } from '../../../util/videoProcessingQueue';
 import { callApi, cancelApiProgress } from '../../../api/gramjs';
+import { processOutgoingMessage } from '../../../plugins/pluginHost';
 import {
   checkRichListItem,
   getIsSavedDialog,
@@ -609,6 +610,15 @@ addActionHandler('sendMessage', async (global, actions, payload): Promise<void> 
     chatId = storyReplyInfo.peerId;
     threadId = MAIN_THREAD_ID;
     type = 'thread';
+  }
+
+  if (payload.text && chatId && !payload.richMessage) {
+    const pluginResult = await processOutgoingMessage({ chatId, text: payload.text });
+    if (pluginResult.cancel) return;
+    if (pluginResult.text !== undefined && pluginResult.text !== payload.text) {
+      payload = { ...payload, text: pluginResult.text, entities: undefined };
+    }
+    global = getGlobal();
   }
 
   const { confirmedStars, shouldSendForwards } = payload;

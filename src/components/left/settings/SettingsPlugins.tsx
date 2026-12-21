@@ -1,0 +1,278 @@
+import type { ChangeEvent } from 'react';
+import {
+  memo, useEffect, useRef, useState,
+} from '../../../lib/teact/teact';
+import { getActions } from '../../../global';
+
+import type { PluginInfo } from '../../../plugins/pluginHost';
+
+import {
+  getPluginRuntime,
+  getPlugins,
+  installPlugin,
+  installPluginFromUrl,
+  removePlugin,
+  setPluginEnabled,
+  subscribeToPlugins,
+} from '../../../plugins/pluginHost';
+
+import useForceUpdate from '../../../hooks/useForceUpdate';
+import useHistoryBack from '../../../hooks/useHistoryBack';
+import useLastCallback from '../../../hooks/useLastCallback';
+
+import Island, { IslandDescription, IslandTitle } from '../../gili/layout/Island';
+import Row, { RowDividerInset, RowIcon } from '../../gili/layout/Row';
+import SwitchField from '../../gili/templates/SwitchField';
+import Button from '../../ui/Button';
+import InputText from '../../ui/InputText';
+import TextArea from '../../ui/TextArea';
+
+import styles from './SettingsPlugins.module.scss';
+
+type OwnProps = {
+  isActive?: boolean;
+  onReset: () => void;
+};
+
+type CatalogEntry = {
+  file: string;
+  name: string;
+  description?: string;
+};
+
+const CATALOG_URL = './plugins/index.json';
+const DOCS_URL = './plugins/README.md';
+
+const SettingsPlugins = ({ isActive, onReset }: OwnProps) => {
+  const { showNotification } = getActions();
+
+  const forceUpdate = useForceUpdate();
+  const [catalog, setCatalog] = useState<CatalogEntry[]>([]);
+  const [url, setUrl] = useState('');
+  const [code, setCode] = useState('');
+  const [isBusy, setIsBusy] = useState(false);
+  const [openedLogsId, setOpenedLogsId] = useState<string>();
+  const fileInputRef = useRef<HTMLInputElement>();
+
+  useHistoryBack({
+    isActive,
+    onBack: onReset,
+  });
+
+  useEffect(() => subscribeToPlugins(forceUpdate), [forceUpdate]);
+
+  useEffect(() => {
+    fetch(CATALOG_URL)
+      .then((response) => (response.ok ? response.json() : []))
+      .then((entries: CatalogEntry[]) => setCatalog(entries))
+      .catch(() => undefined);
+  }, []);
+
+  const plugins = getPlugins();
+
+  const runInstall = useLastCallback(async (install: () => PluginInfo | Promise<PluginInfo>) => {
+    setIsBusy(true);
+    try {
+      const plugin = await install();
+      showNotification({ message: `Плагин «${plugin.name}» установлен` });
+      return true;
+    } catch (err) {
+      showNotification({ message: err instanceof Error ? err.message : String(err) });
+      return false;
+    } finally {
+      setIsBusy(false);
+    }
+  });
+
+  const handleInstallUrl = useLastCallback(async () => {
+    const trimmed = url.trim();
+    if (!trimmed) return;
+    if (await runInstall(() => installPluginFromUrl(trimmed))) setUrl('');
+  });
+
+  const handleInstallCode = useLastCallback(async () => {
+    if (!code.trim()) return;
+    if (await runInstall(() => installPlugin(code))) setCode('');
+  });
+
+  const handleFileChange = useLastCallback(async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const text = await file.text();
+    void runInstall(() => installPlugin(text));
+  });
+
+  const handleInstallFromCatalog = useLastCallback((entry: CatalogEntry) => {
+    const entryUrl = new URL(`./plugins/${entry.file}`, window.location.href).href;
+    void runInstall(() => installPluginFromUrl(entryUrl));
+  });
+
+  const handleRemove = useLastCallback((plugin: PluginInfo) => {
+    if (!window.confirm(`Удалить плагин «${plugin.name}»?`)) return;
+    removePlugin(plugin.id);
+  });
+
+  const handleUpdate = useLastCallback((plugin: PluginInfo) => {
+    if (!plugin.sourceUrl) return;
+    void runInstall(() => installPluginFromUrl(plugin.sourceUrl!));
+  });
+
+  function renderPlugin(plugin: PluginInfo) {
+    const state = getPluginRuntime(plugin.id);
+    const title = plugin.version ? `${plugin.name} ${plugin.version}` : plugin.name;
+    const details = [plugin.description, plugin.author && `Автор: ${plugin.author}`].filter(Boolean).join('\n');
+    const areLogsOpen = openedLogsId === plugin.id;
+
+    return (
+      <Island key={plugin.id}>
+        <SwitchField
+          label={title}
+          description={details || undefined}
+          checked={plugin.isEnabled}
+          onChange={(checked) => setPluginEnabled(plugin.id, checked)}
+        />
+        {plugin.isEnabled && state?.commands.length ? (
+          <div className={styles.commands}>
+            {state.commands.map((command) => (
+              <div key={command.name} className={styles.command}>
+                <span className={styles.commandName}>{`.${command.name}`}</span>
+                {command.description ? ` — ${command.description}` : undefined}
+              </div>
+            ))}
+          </div>
+        ) : undefined}
+        {plugin.isEnabled && state?.error ? (
+          <div className={styles.error}>
+            Ошибка:
+            {' '}
+            {state.error}
+          </div>
+        ) : undefined}
+        {areLogsOpen ? (
+          <pre className={styles.logs}>{state?.logs.length ? state.logs.join('\n') : 'Логов пока нет'}</pre>
+        ) : undefined}
+        <Row
+          before={<RowIcon name="document" />}
+          title={areLogsOpen ? 'Скрыть логи' : 'Логи'}
+          dividerInset={RowDividerInset.IconRegular}
+          onClick={() => setOpenedLogsId(areLogsOpen ? undefined : plugin.id)}
+        />
+        {plugin.sourceUrl ? (
+          <Row
+            before={<RowIcon name="cloud-download" />}
+            title="Обновить"
+            dividerInset={RowDividerInset.IconRegular}
+            disabled={isBusy}
+            onClick={() => handleUpdate(plugin)}
+          />
+        ) : undefined}
+        <Row
+          before={<RowIcon name="delete" />}
+          title="Удалить"
+          tone="destructive"
+          dividerInset={RowDividerInset.IconRegular}
+          onClick={() => handleRemove(plugin)}
+        />
+      </Island>
+    );
+  }
+
+  const installedIds = new Set(plugins.map((plugin) => plugin.id));
+  const catalogToShow = catalog.filter((entry) => !installedIds.has(entry.file.replace(/\.js$/, '')));
+
+  return (
+    <div className="settings-content custom-scroll">
+      <div className="settings-content-header no-border">
+        <p className="settings-item-description pt-3" dir="auto">
+          Плагины — это JS-скрипты, которые добавляют команды через точку, меняют исходящие сообщения
+          и реагируют на входящие. Они работают в изолированной песочнице и не видят ключи твоего аккаунта,
+          но могут читать и отправлять сообщения. Ставь только плагины, которым доверяешь.
+        </p>
+      </div>
+
+      {plugins.length ? (
+        <>
+          <IslandTitle>Установленные</IslandTitle>
+          {plugins.map(renderPlugin)}
+        </>
+      ) : undefined}
+
+      {catalogToShow.length ? (
+        <>
+          <IslandTitle>Каталог</IslandTitle>
+          <Island>
+            {catalogToShow.map((entry) => (
+              <Row
+                key={entry.file}
+                before={<RowIcon name="add" />}
+                title={entry.name}
+                subtitle={entry.description}
+                dividerInset={RowDividerInset.IconRegular}
+                disabled={isBusy}
+                onClick={() => handleInstallFromCatalog(entry)}
+              />
+            ))}
+          </Island>
+        </>
+      ) : undefined}
+
+      <IslandTitle>Установить по ссылке</IslandTitle>
+      <Island>
+        <div className={styles.form}>
+          <InputText
+            value={url}
+            placeholder="https://.../plugin.js"
+            inputMode="url"
+            noMargin
+            onChange={(e) => setUrl(e.target.value)}
+          />
+          <Button size="smaller" disabled={isBusy || !url.trim()} onClick={handleInstallUrl}>
+            Установить
+          </Button>
+        </div>
+      </Island>
+      <IslandDescription>
+        Подойдёт прямая ссылка на .js-файл, например raw.githubusercontent.com.
+      </IslandDescription>
+
+      <IslandTitle>Другие способы</IslandTitle>
+      <Island>
+        <Row
+          before={<RowIcon name="document" />}
+          title="Выбрать файл .js"
+          dividerInset={RowDividerInset.IconRegular}
+          disabled={isBusy}
+          onClick={() => fileInputRef.current?.click()}
+        />
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".js,text/javascript,application/javascript,text/plain"
+          className={styles.fileInput}
+          onChange={handleFileChange}
+        />
+        <div className={styles.form}>
+          <TextArea
+            value={code}
+            placeholder={'// @name Мой плагин\ntg.command(\'hi\', \'Привет\', () => \'Привет!\');'}
+            className={styles.codeInput}
+            noReplaceNewlines
+            onChange={(e) => setCode(e.target.value)}
+          />
+          <Button size="smaller" disabled={isBusy || !code.trim()} onClick={handleInstallCode}>
+            Установить код
+          </Button>
+        </div>
+      </Island>
+      <IslandDescription>
+        Python-плагины exteraGram здесь не запускаются: нужен JS. Как писать плагины —
+        {' '}
+        <a href={DOCS_URL} target="_blank" rel="noopener noreferrer">инструкция</a>
+        .
+      </IslandDescription>
+    </div>
+  );
+};
+
+export default memo(SettingsPlugins);
