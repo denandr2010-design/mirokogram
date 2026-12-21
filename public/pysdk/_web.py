@@ -465,6 +465,30 @@ def _find_plugin_class(module):
     return None
 
 
+def missing_imports(code):
+    """Top-level names that the plugin imports and that neither Python nor the SDK has."""
+    import ast
+    import importlib.util
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return "[]"
+    names = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            names.add(node.module.split(".")[0])
+    missing = []
+    for name in sorted(names):
+        try:
+            if name not in sys.modules and importlib.util.find_spec(name) is None:
+                missing.append(name)
+        except (ImportError, ValueError):
+            pass
+    return json.dumps(missing)
+
+
 def load_plugin(plugin_id, code, storage_json):
     unload_plugin(plugin_id)
     settings = json.loads(storage_json or "{}")

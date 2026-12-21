@@ -1,6 +1,6 @@
 import type { Editor, JSONContent as TiptapJsonContent } from '@tiptap/core';
 import {
-  useEffect, useMemo, useRef, useSignal, useState, useUnmountCleanup,
+  getIsHeavyAnimating, onFullyIdle, useEffect, useMemo, useRef, useSignal, useState, useUnmountCleanup,
 } from '../../../../lib/teact/teact';
 
 import type { ApiInputRichMessage } from '../../../../api/types';
@@ -101,6 +101,9 @@ export default function useRichEditor(
 
     async function initEditor() {
       const editorBundle = await loadBundle(Bundles.Editor);
+      // Building the editor takes long enough to spoil the slide of an opening chat
+      if (getIsHeavyAnimating()) await new Promise<void>(onFullyIdle);
+      if (isDestroyed) return;
       const { createRichEditor, isRichEditorEmpty } = editorBundle;
       editorBundleRef.current = editorBundle;
       isEditorEmptyRef.current = isRichEditorEmpty;

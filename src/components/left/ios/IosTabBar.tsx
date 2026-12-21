@@ -90,7 +90,11 @@ const IosTabBar = ({
   }
 
   return (
-    <nav ref={rootRef} className={buildClassName(styles.root, isShown && styles.shown)} aria-hidden={!isShown}>
+    <nav
+      ref={rootRef}
+      className={buildClassName('ios-tab-bar', styles.root, isShown && styles.shown)}
+      aria-hidden={!isShown}
+    >
       <div className={styles.glass} />
       <div ref={rowRef} className={styles.row}>
         {tabs.map((tab, index) => (

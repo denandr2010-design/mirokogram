@@ -48,6 +48,11 @@ type CatalogEntry = {
 const CATALOG_URL = './plugins/index.json';
 const DOCS_URL = './plugins/README.md';
 
+// The whole traceback is in the logs
+function getErrorSummary(error: string) {
+  return error.trim().split('\n').pop();
+}
+
 const SettingsPlugins = ({ isActive, onReset }: OwnProps) => {
   const { showNotification } = getActions();
 
@@ -154,7 +159,7 @@ const SettingsPlugins = ({ isActive, onReset }: OwnProps) => {
           <div className={styles.error}>
             Ошибка:
             {' '}
-            {state.error}
+            {getErrorSummary(state.error)}
           </div>
         ) : undefined}
         {plugin.isEnabled && state?.hasSettings ? (

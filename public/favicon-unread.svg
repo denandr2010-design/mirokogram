@@ -1,11 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 1024 1024">
 <defs>
-<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2B2540"/><stop offset="1" stop-color="#0E0D11"/></linearGradient>
-<linearGradient id="ar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C9BEFF"/><stop offset="1" stop-color="#8A76FF"/></linearGradient>
-<filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="18" stdDeviation="26" flood-color="#000000" flood-opacity="0.35"/></filter>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2F2849"/><stop offset="1" stop-color="#110F18"/></linearGradient>
+<linearGradient id="ar" gradientUnits="userSpaceOnUse" x1="512" y1="230" x2="512" y2="800"><stop offset="0" stop-color="#F1EDFF"/><stop offset="1" stop-color="#B3A2FF"/></linearGradient>
+<linearGradient id="br" gradientUnits="userSpaceOnUse" x1="560" y1="230" x2="640" y2="800"><stop offset="0" stop-color="#B9A9FF"/><stop offset="1" stop-color="#6A50F0"/></linearGradient>
+<clipPath id="half"><path d="M 1024 0 L 1024 1024 L 0 1024 Z"/></clipPath>
 </defs>
 <rect width="1024" height="1024" rx="230" fill="url(#bg)"/>
-
-<path d="M 712.1 311.9 L 487.3 850.7 L 410.9 613.1 L 173.3 536.7 Z" fill="url(#ar)" stroke="url(#ar)" stroke-width="90" stroke-linejoin="round" filter="url(#sh)"/>
-<circle cx="840" cy="184" r="150" fill="#FF5A5F" stroke="#FFFFFF" stroke-width="40"/>
+<g transform="translate(-40.960000000000036 -40.960000000000036) scale(1.08)"><path d="M 250 486 L 752 272 L 538 774 Q 516 786 500 752 L 448 640 Q 430 594 384 576 L 272 524 Q 238 508 250 486 Z" fill="url(#ar)" stroke="url(#ar)" stroke-width="112" stroke-linejoin="round"/><g clip-path="url(#half)"><path d="M 250 486 L 752 272 L 538 774 Q 516 786 500 752 L 448 640 Q 430 594 384 576 L 272 524 Q 238 508 250 486 Z" fill="url(#br)" stroke="url(#br)" stroke-width="112" stroke-linejoin="round"/></g></g><circle cx="840" cy="184" r="150" fill="#FF5A5F" stroke="#FFFFFF" stroke-width="40"/>
 </svg>

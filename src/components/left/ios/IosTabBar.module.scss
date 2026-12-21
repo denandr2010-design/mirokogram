@@ -96,18 +96,35 @@
 
   background-color: var(--ios-glass-selected);
 
-  transition: background-color 0.25s, box-shadow 0.25s;
+  // The look of the lifted drop fades in as a layer of its own, which costs no redrawing
+  &::before {
+    content: "";
 
-  [data-held] > & {
+    position: absolute;
+    inset: 0;
+
+    border-radius: inherit;
+
+    opacity: 0;
     background-color: var(--ios-glass-lifted);
-    box-shadow: var(--ios-glass-rim), 0 0.25rem 1rem rgba(0, 0, 0, 0.25);
+    box-shadow: var(--ios-glass-rim);
+
+    transition: opacity 0.25s;
+  }
+
+  [data-held] > &::before {
+    opacity: 1;
   }
 }
 
 .lensInner {
   will-change: transform;
+
+  position: relative;
   transform-origin: 0 0;
+
   display: flex;
+
   height: 100%;
 
   .tab {

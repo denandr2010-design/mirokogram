@@ -26,6 +26,7 @@
   padding: 0 1rem 0.75rem;
   font-size: 0.875rem;
   color: var(--color-error);
+  overflow-wrap: anywhere;
 }
 
 .logs {
@@ -38,6 +39,7 @@
 
   font-family: var(--font-family-monospace);
   font-size: 0.75rem;
+  overflow-wrap: anywhere;
   white-space: pre-wrap;
 
   background: var(--color-background-secondary);

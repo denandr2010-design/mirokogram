@@ -13,7 +13,7 @@ import {
   selectActionMessageBg, selectChatWallpaperSettings, selectTabState, selectTheme,
 } from '../global/selectors';
 import { IS_TAURI } from '../util/browser/globalEnvironment';
-import { IS_INSTALL_PROMPT_SUPPORTED, IS_IOS, PLATFORM_ENV } from '../util/browser/windowEnvironment';
+import { IS_INSTALL_PROMPT_SUPPORTED, IS_IOS, IS_PWA, PLATFORM_ENV } from '../util/browser/windowEnvironment';
 import buildClassName from '../util/buildClassName';
 import { setupBeforeInstallPrompt } from '../util/installPrompt';
 import { ACCOUNT_SLOT, getAccountSlotUrl, getFirstLoggedInAccountSlot } from '../util/multiaccount';
@@ -268,7 +268,7 @@ const App = ({
 
   return (
     <UiLoader page={page} isMobile={isMobile}>
-      {IS_IOS && isMobile && (
+      {IS_IOS && !IS_PWA && isMobile && (
         <>
           <div className={styles.browserColorTop} aria-hidden />
           <div className={styles.browserColorBottom} aria-hidden />

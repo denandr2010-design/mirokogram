@@ -417,6 +417,10 @@ export async function invokeRequest<T extends GramJs.AnyRequest>(
     // The SIM confirmation screen explains the failure, so each rejected request needs no error dialog
     if (isSimBindRequired) return undefined;
 
+    // Messages forwarded from a channel that was closed or left make the app ask for that channel in the background, and
+    // nobody waits for the answer
+    if (message === 'CHANNEL_PRIVATE' && request.className.includes('.Get')) return undefined;
+
     dispatchErrorUpdate(err, request);
 
     return undefined;

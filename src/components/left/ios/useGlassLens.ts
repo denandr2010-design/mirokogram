@@ -7,8 +7,9 @@ import { clamp } from '../../../util/math';
 import useLastCallback from '../../../hooks/useLastCallback';
 
 // The liquid drop of the iOS tab bar. It lies on the selected tab, lifts and magnifies the icons under a finger,
-// stretches with speed and springs into place. While a finger leads it, positions are set frame by frame. Once released,
-// the whole flight is computed ahead and handed to the browser, so a heavy screen switch can't make it stutter.
+// stretches with speed and springs into place. While a finger drags it, positions are set frame by frame. Every other
+// flight is computed ahead and handed to the browser, so neither a heavy screen switch nor the lowered frame rate of
+// scripts in Low Power Mode can make it stutter.
 
 type LensState = {
   x: number;
@@ -80,20 +81,11 @@ export default function useGlassLens({
       const zoom = 1 + lift * LIFT_ZOOM;
       const zoomX = zoom / scaleX;
       const zoomY = zoom / scaleY;
-      const halfX = tabWidth / 2 * scaleX;
-      const halfY = height / 2 * scaleY;
-      const radius = Math.min(halfX, halfY);
-      const [left, right, top, bottom] = [x - halfX, x + halfX, height / 2 - halfY, height / 2 + halfY];
-      const arc = (toX: number, toY: number) => `A${radius} ${radius} 0 0 1 ${toX} ${toY}`;
 
       return {
         lens: `translate3d(${x - tabWidth / 2}px, 0, 0) scale(${scaleX}, ${scaleY})`,
         // The copy of the tabs stays in place under the moving drop, only larger
         inner: `translate3d(${tabWidth / 2 - x * zoomX}px, ${height / 2 * (1 - zoomY)}px, 0) scale(${zoomX}, ${zoomY})`,
-        // The tabs under the drop are cut out, so that only their enlarged copies show
-        row: `path(evenodd, "M-20 -20H${width + 20}V${height + 20}H-20Z M${left + radius} ${top}H${right - radius}`
-          + `${arc(right, top + radius)}V${bottom - radius}${arc(right - radius, bottom)}H${left + radius}`
-          + `${arc(left, bottom - radius)}V${top + radius}${arc(left + radius, top)}Z")`,
       };
     }
 
@@ -101,7 +93,6 @@ export default function useGlassLens({
       const styles = buildStyles(state);
       lens!.style.transform = styles.lens;
       inner!.style.transform = styles.inner;
-      row!.style.clipPath = styles.row;
     }
 
     function step(state: LensState, targetX: number, targetLift: number, delta: number): LensState {
@@ -123,10 +114,11 @@ export default function useGlassLens({
       flight.animations.forEach((animation) => animation.cancel());
     }
 
-    function flyTo(index: number) {
+    function flyTo(index: number, isHeld?: boolean) {
       stopFlight();
       const targetX = getCenter(index);
-      const settled = { x: targetX, velocity: 0, lift: 0, liftVelocity: 0 };
+      const targetLift = isHeld ? 1 : 0;
+      const settled = { x: targetX, velocity: 0, lift: targetLift, liftVelocity: 0 };
       const isFar = Math.abs(stateRef.current.x - targetX) > 1;
 
       if (!getHasMotion()) {
@@ -140,9 +132,11 @@ export default function useGlassLens({
       const hopFrames = isFar ? 8 : 0;
       while (states.length < MAX_FLIGHT_FRAMES) {
         const last = states[states.length - 1];
-        const next = step(last, targetX, states.length < hopFrames ? 1 : 0, FRAME);
+        const next = step(last, targetX, states.length < hopFrames ? 1 : targetLift, FRAME);
         states.push(next);
-        if (Math.abs(next.x - targetX) < 0.3 && Math.abs(next.velocity) < 4 && Math.abs(next.lift) < 0.005) break;
+        const isAtRest = Math.abs(next.x - targetX) < 0.3 && Math.abs(next.velocity) < 4
+          && Math.abs(next.lift - targetLift) < 0.005;
+        if (isAtRest) break;
       }
       states.push(settled);
 
@@ -153,7 +147,6 @@ export default function useGlassLens({
       const animations = [
         lens!.animate(frames.map((styles) => ({ transform: styles.lens })), options),
         inner!.animate(frames.map((styles) => ({ transform: styles.inner })), options),
-        row!.animate(frames.map((styles) => ({ clipPath: styles.row })), options),
       ];
       const flight = { startedAt: performance.now(), states, animations };
       flightRef.current = flight;
@@ -207,12 +200,13 @@ export default function useGlassLens({
       // The drop flies to the tab under the finger at once
       pointerX = getCenter(clamp(Math.floor((e.clientX - rowLeft) / getTabWidth()), 0, count - 1));
       root!.dataset.held = 'true';
-      if (getHasMotion()) startFollowing();
+      if (getHasMotion()) flyTo(clamp(Math.floor((e.clientX - rowLeft) / getTabWidth()), 0, count - 1), true);
     }
 
     function handlePointerMove(e: PointerEvent) {
       if (!isHeldRef.current) return;
       if (!isDragged && Math.abs(e.clientX - startX) < DRAG_THRESHOLD) return;
+      if (!isDragged) stopFlight();
       isDragged = true;
       pointerX = toLensX(e);
       if (getHasMotion()) startFollowing();

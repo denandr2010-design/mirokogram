@@ -10,6 +10,9 @@
 // Python runtime for exteraGram-style plugins (Pyodide). Runs in a worker so that synchronous HTTP
 // requests and long plugin code don't freeze the page.
 const PYODIDE_URL = 'https://cdn.jsdelivr.net/npm/pyodide@314.0.8/';
+// Python packages such as Pillow are not in the npm build
+const PACKAGES_URL = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/';
+let pyodide;
 let web;
 let readyPromise;
 
@@ -123,10 +126,11 @@ function invoke(callable, ...args) {
 
 async function init(sdkBase) {
   const { loadPyodide } = await import(`${PYODIDE_URL}pyodide.mjs`);
-  const [pyodide, bundle] = await Promise.all([
-    loadPyodide({ indexURL: PYODIDE_URL }),
+  const [runtime, bundle] = await Promise.all([
+    loadPyodide({ indexURL: PYODIDE_URL, packageBaseUrl: PACKAGES_URL }),
     fetch(`${sdkBase}bundle.json`, { cache: 'no-cache' }).then((response) => response.json()),
   ]);
+  pyodide = runtime;
   const sources = Object.entries(bundle);
   sources.forEach(([file, source]) => {
     const dir = `/sdk/${file}`.split('/').slice(0, -1).join('/');
@@ -137,10 +141,25 @@ async function init(sdkBase) {
   web = pyodide.pyimport('_web');
 }
 
+// exteraGram ships with Pillow and other packages. Here the ones that a plugin imports are fetched when it loads.
+async function loadPackages(id, code) {
+  try {
+    const names = JSON.parse(web.missing_imports(code));
+    if (!names.length) return;
+    await pyodide.loadPackagesFromImports(names.map((name) => `import ${name}`).join('\n'), {
+      messageCallback() {},
+      errorCallback(text) { postMessage({ type: 'log', id, level: 'error', text }); },
+    });
+  } catch (err) {
+    postMessage({ type: 'log', id, level: 'error', text: `Не удалось скачать библиотеки: ${(err && err.message) || err}` });
+  }
+}
+
 async function handle(data) {
   switch (data.type) {
     case 'load': {
       let result;
+      await loadPackages(data.id, data.code);
       try {
         result = JSON.parse(await invoke(web.load_plugin, data.id, data.code, JSON.stringify(data.storage || {})));
       } catch (err) {

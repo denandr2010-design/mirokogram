@@ -12,7 +12,7 @@ import type { ApiChatFolder, ApiLimitTypeWithModal, ApiStarGiftAuctionState, Api
 import type { TabState } from '../../global/types';
 
 import { BASE_EMOJI_KEYWORD_LANG, DEBUG, FOLDERS_POSITION_LEFT } from '../../config';
-import { requestNextMutation } from '../../lib/fasterdom/fasterdom';
+import { requestMutation, requestNextMutation } from '../../lib/fasterdom/fasterdom';
 import { initGpuCanvas } from '../../lib/gpuCanvas/gpuCanvas';
 import {
   selectAreFoldersPresent,
@@ -34,7 +34,9 @@ import {
 } from '../../global/selectors';
 import { selectSharedSettings } from '../../global/selectors/sharedState';
 import { IS_TAURI } from '../../util/browser/globalEnvironment';
-import { IS_ANDROID, IS_IOS, IS_MAC_OS, IS_WAVE_TRANSFORM_SUPPORTED } from '../../util/browser/windowEnvironment';
+import {
+  IS_ANDROID, IS_IOS, IS_MAC_OS, IS_PWA, IS_WAVE_TRANSFORM_SUPPORTED,
+} from '../../util/browser/windowEnvironment';
 import buildClassName from '../../util/buildClassName';
 import { startCacheCleanup } from '../../util/cacheApi';
 import { waitForTransitionEnd } from '../../util/cssAnimationEndListeners';
@@ -167,7 +169,9 @@ type StateProps = {
 
 const APP_OUTDATED_TIMEOUT_MS = 5 * 60 * 1000; // 5 min
 const CALL_BUNDLE_LOADING_DELAY_MS = 5000; // 5 sec
-const EDITOR_BUNDLE_LOADING_DELAY_MS = 10000; // 10 sec
+// Early enough to be ready before the first chat opens: parsing it during the slide makes the slide stutter
+const EDITOR_BUNDLE_LOADING_DELAY_MS = 1500;
+const IOS_HOLD_TIMEOUT_MS = 700;
 const CACHE_CLEANUP_DELAY_MS = 60000; // 1 min
 
 let DEBUG_isLogged = false;
@@ -315,7 +319,7 @@ const Main = ({
     onFullyIdle(() => {
       void loadBundle(Bundles.Editor);
     });
-  }, isSynced ? EDITOR_BUNDLE_LOADING_DELAY_MS : undefined);
+  }, EDITOR_BUNDLE_LOADING_DELAY_MS);
 
   useTimeout(() => {
     onFullyIdle(startCacheCleanup);
@@ -536,6 +540,7 @@ const Main = ({
     prefix: 'left-column-',
   });
   const willAnimateLeftColumnRef = useRef(false);
+  const holdTimeoutRef = useRef<number | undefined>();
   const forceUpdate = useForceUpdate();
 
   // Handle opening middle column
@@ -552,6 +557,23 @@ const Main = ({
       });
     }
 
+    // Safari starts the clock of a slide before the first heavy frame of the new screen, so most of the slide used to be
+    // over by the time that frame showed. The columns stay where they were until it is on the screen, and only then move.
+    if (IS_IOS && isMobile) {
+      const { dataset } = containerRef.current!;
+      dataset.iosHold = isLeftColumnOpen ? 'chat' : 'list';
+      window.clearTimeout(holdTimeoutRef.current);
+      const release = () => {
+        window.clearTimeout(holdTimeoutRef.current);
+        requestMutation(() => {
+          delete dataset.iosHold;
+        });
+      };
+      // Frames don't come in a hidden tab
+      holdTimeoutRef.current = window.setTimeout(release, IOS_HOLD_TIMEOUT_MS);
+      requestAnimationFrame(() => requestAnimationFrame(release));
+    }
+
     const endHeavyAnimation = beginHeavyAnimation();
 
     waitForTransitionEnd(document.getElementById('MiddleColumn')!, () => {
@@ -559,7 +581,7 @@ const Main = ({
       willAnimateLeftColumnRef.current = false;
       forceUpdate();
     });
-  }, [isLeftColumnOpen, withInterfaceAnimations, forceUpdate]);
+  }, [isLeftColumnOpen, withInterfaceAnimations, isMobile, forceUpdate]);
 
   useShowTransition({
     ref: containerRef,
@@ -665,7 +687,7 @@ const Main = ({
       bgClassName={bgClassName}
       shouldExtendChatWallpaper={!isMobile}
       withSnapshot
-      browserColorMode={!IS_IOS || !isMobile ? undefined
+      browserColorMode={!IS_IOS || IS_PWA || !isMobile ? undefined
         : isMiddleColumnOpen && !isLeftColumnOpen && !isRightColumnOpen ? 'wallpaper' : 'surface'}
     >
       {IS_TAURI && IS_MAC_OS && (
