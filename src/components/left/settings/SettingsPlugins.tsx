@@ -2,11 +2,14 @@ import type { ChangeEvent } from 'react';
 import {
   memo, useEffect, useRef, useState,
 } from '../../../lib/teact/teact';
-import { getActions } from '../../../global';
+import { getActions, getGlobal } from '../../../global';
 
 import type { PluginInfo } from '../../../plugins/pluginHost';
 
+import { selectCurrentMessageList } from '../../../global/selectors';
 import {
+  clickPluginMenuItem,
+  getPluginMenuItems,
   getPluginRuntime,
   getPlugins,
   installPlugin,
@@ -26,6 +29,7 @@ import SwitchField from '../../gili/templates/SwitchField';
 import Button from '../../ui/Button';
 import InputText from '../../ui/InputText';
 import TextArea from '../../ui/TextArea';
+import PluginSettingsPanel from './PluginSettingsPanel';
 
 import styles from './SettingsPlugins.module.scss';
 
@@ -52,6 +56,7 @@ const SettingsPlugins = ({ isActive, onReset }: OwnProps) => {
   const [code, setCode] = useState('');
   const [isBusy, setIsBusy] = useState(false);
   const [openedLogsId, setOpenedLogsId] = useState<string>();
+  const [openedSettingsId, setOpenedSettingsId] = useState<string>();
   const fileInputRef = useRef<HTMLInputElement>();
 
   useHistoryBack({
@@ -123,12 +128,15 @@ const SettingsPlugins = ({ isActive, onReset }: OwnProps) => {
     const title = plugin.version ? `${plugin.name} ${plugin.version}` : plugin.name;
     const details = [plugin.description, plugin.author && `Автор: ${plugin.author}`].filter(Boolean).join('\n');
     const areLogsOpen = openedLogsId === plugin.id;
+    const areSettingsOpen = openedSettingsId === plugin.id;
+    const pluginMenuItems = getPluginMenuItems().filter((item) => item.pluginId === plugin.id);
+    const typeLabel = plugin.lang === 'python' ? 'Python · exteraGram' : 'JavaScript';
 
     return (
       <Island key={plugin.id}>
         <SwitchField
           label={title}
-          description={details || undefined}
+          description={[typeLabel, details].filter(Boolean).join('\n')}
           checked={plugin.isEnabled}
           onChange={(checked) => setPluginEnabled(plugin.id, checked)}
         />
@@ -149,6 +157,29 @@ const SettingsPlugins = ({ isActive, onReset }: OwnProps) => {
             {state.error}
           </div>
         ) : undefined}
+        {plugin.isEnabled && state?.hasSettings ? (
+          <Row
+            before={<RowIcon name="settings" />}
+            title={areSettingsOpen ? 'Скрыть настройки' : 'Настройки'}
+            dividerInset={RowDividerInset.IconRegular}
+            onClick={() => setOpenedSettingsId(areSettingsOpen ? undefined : plugin.id)}
+          />
+        ) : undefined}
+        {plugin.isEnabled && areSettingsOpen ? <PluginSettingsPanel pluginId={plugin.id} /> : undefined}
+        {plugin.isEnabled ? pluginMenuItems.map((item) => (
+          <Row
+            key={item.itemId}
+            before={<RowIcon name={item.type === 'MESSAGE_CONTEXT_MENU' ? 'bot-commands-filled' : 'play'} />}
+            title={item.text}
+            subtitle={item.type === 'MESSAGE_CONTEXT_MENU' ? 'В меню сообщения (долгое нажатие)' : item.subtext}
+            dividerInset={RowDividerInset.IconRegular}
+            isStatic={item.type === 'MESSAGE_CONTEXT_MENU'}
+            onClick={() => {
+              if (item.type === 'MESSAGE_CONTEXT_MENU') return;
+              clickPluginMenuItem(item, { chatId: selectCurrentMessageList(getGlobal())?.chatId });
+            }}
+          />
+        )) : undefined}
         {areLogsOpen ? (
           <pre className={styles.logs}>{state?.logs.length ? state.logs.join('\n') : 'Логов пока нет'}</pre>
         ) : undefined}
@@ -185,9 +216,9 @@ const SettingsPlugins = ({ isActive, onReset }: OwnProps) => {
     <div className="settings-content custom-scroll">
       <div className="settings-content-header no-border">
         <p className="settings-item-description pt-3" dir="auto">
-          Плагины — это JS-скрипты, которые добавляют команды через точку, меняют исходящие сообщения
-          и реагируют на входящие. Они работают в изолированной песочнице и не видят ключи твоего аккаунта,
-          но могут читать и отправлять сообщения. Ставь только плагины, которым доверяешь.
+          Работают JS-плагины и Python-плагины от exteraGram (.plugin). Плагины добавляют команды, меняют
+          исходящие сообщения и реагируют на входящие. Они работают в изолированной песочнице и не видят ключи
+          твоего аккаунта, но могут читать и отправлять сообщения. Ставь только плагины, которым доверяешь.
         </p>
       </div>
 
@@ -222,7 +253,7 @@ const SettingsPlugins = ({ isActive, onReset }: OwnProps) => {
         <div className={styles.form}>
           <InputText
             value={url}
-            placeholder="https://.../plugin.js"
+            placeholder="https://.../plugin.plugin"
             inputMode="url"
             noMargin
             onChange={(e) => setUrl(e.target.value)}
@@ -233,14 +264,14 @@ const SettingsPlugins = ({ isActive, onReset }: OwnProps) => {
         </div>
       </Island>
       <IslandDescription>
-        Подойдёт прямая ссылка на .js-файл, например raw.githubusercontent.com.
+        Подойдёт прямая ссылка на файл .plugin или .js, например с raw.githubusercontent.com.
       </IslandDescription>
 
       <IslandTitle>Другие способы</IslandTitle>
       <Island>
         <Row
           before={<RowIcon name="document" />}
-          title="Выбрать файл .js"
+          title="Выбрать файл .plugin или .js"
           dividerInset={RowDividerInset.IconRegular}
           disabled={isBusy}
           onClick={() => fileInputRef.current?.click()}
@@ -248,7 +279,6 @@ const SettingsPlugins = ({ isActive, onReset }: OwnProps) => {
         <input
           ref={fileInputRef}
           type="file"
-          accept=".js,text/javascript,application/javascript,text/plain"
           className={styles.fileInput}
           onChange={handleFileChange}
         />
@@ -266,9 +296,16 @@ const SettingsPlugins = ({ isActive, onReset }: OwnProps) => {
         </div>
       </Island>
       <IslandDescription>
-        Python-плагины exteraGram здесь не запускаются: нужен JS. Как писать плагины —
+        Плагины exteraGram работают через переходник: всё, что меняет интерфейс Android или перехватывает
+        Java-методы, на сайте недоступно. Первый запуск Python занимает несколько секунд. Как писать свои
+        плагины —
         {' '}
         <a href={DOCS_URL} target="_blank" rel="noopener noreferrer">инструкция</a>
+        .
+        {' '}
+        Поддержка плагинов в формате exteraGram основана на
+        {' '}
+        <a href="https://github.com/exteraSquad/exteraGram" target="_blank" rel="noopener noreferrer">exteraGram</a>
         .
       </IslandDescription>
     </div>

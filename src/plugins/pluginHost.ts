@@ -1,9 +1,22 @@
 import { getActions, getGlobal } from '../global';
 
-import type { ApiChat, ApiMessage, ApiUser } from '../api/types';
+import type {
+  ApiChat, ApiMessage, ApiMessageEntity, ApiUser,
+} from '../api/types';
+import { MAIN_THREAD_ID } from '../api/types';
 
-import { selectChat, selectChatLastMessageId, selectChatMessages, selectUser } from '../global/selectors';
+import {
+  selectChat, selectChatLastMessageId, selectChatMessage, selectChatMessages, selectUser,
+} from '../global/selectors';
+import { copyTextToClipboard } from '../util/clipboard';
 import { isCurrentTabMaster } from '../util/establishMultitabRole';
+import parseHtmlAsFormattedText from '../util/text/parseHtmlAsFormattedText';
+import { callApi } from '../api/gramjs';
+
+// A loose signature keeps these few calls from instantiating the typed API map
+const invokeApi = callApi as unknown as (name: string, args: AnyLiteral) => Promise<any>;
+
+export type PluginLang = 'js' | 'python';
 
 export type PluginCommand = {
   name: string;
@@ -12,6 +25,7 @@ export type PluginCommand = {
 
 export type PluginInfo = {
   id: string;
+  lang?: PluginLang;
   name: string;
   version?: string;
   author?: string;
@@ -26,6 +40,7 @@ export type PluginRuntimeState = {
   isLoaded: boolean;
   commands: PluginCommand[];
   hasSendHooks: boolean;
+  hasSettings?: boolean;
   error?: string;
   logs: string[];
 };
@@ -33,27 +48,66 @@ export type PluginRuntimeState = {
 export type PluginOutgoingMessage = {
   chatId: string;
   text: string;
+  replyToId?: number;
+};
+
+export type PluginMenuItem = {
+  pluginId: string;
+  itemId: string;
+  type: string;
+  text: string;
+  subtext?: string;
+};
+
+export type PluginSettingItem = {
+  kind: 'header' | 'divider' | 'switch' | 'selector' | 'input' | 'edittext' | 'text';
+  key?: string;
+  text?: string;
+  subtext?: string;
+  value?: string | number | boolean;
+  items?: string[];
+  multiline?: boolean;
+  accent?: boolean;
+  red?: boolean;
+  onChange?: number;
+  onClick?: number;
+  sub?: number;
 };
 
 type OutgoingResult = {
   text?: string;
+  entities?: ApiMessageEntity[];
   cancel?: boolean;
+};
+
+type AlertPayload = {
+  title?: string;
+  message?: string;
+  items?: string[];
+  positive?: string;
+  negative?: string;
+  neutral?: string;
 };
 
 const STORAGE_KEY = 'tt-plugins';
 const SANDBOX_URL = './plugin-sandbox.html';
+const PYSDK_PATH = './pysdk/';
 const OUTGOING_TIMEOUT = 20000;
+const SANDBOX_REQUEST_TIMEOUT = 20000;
 const MAX_LOGS = 50;
 const MAX_HISTORY = 100;
+const CHANNEL_ID_BASE = 10n ** 12n;
 
 let plugins: PluginInfo[] = readPlugins();
 const runtime = new Map<string, PluginRuntimeState>();
 const listeners = new Set<NoneToVoidFunction>();
 const pendingOutgoing = new Map<number, (result: OutgoingResult) => void>();
+const pendingRequests = new Map<number, (result: unknown) => void>();
+let menuItems: PluginMenuItem[] = [];
 
 let iframe: HTMLIFrameElement | undefined;
 let isSandboxReady = false;
-let outgoingSeq = 0;
+let requestSeq = 0;
 
 function readPlugins(): PluginInfo[] {
   try {
@@ -80,6 +134,19 @@ function postToSandbox(message: AnyLiteral) {
   iframe?.contentWindow?.postMessage(message, '*');
 }
 
+function requestSandbox<T>(message: AnyLiteral, fallback: T): Promise<T> {
+  if (!isSandboxReady) return Promise.resolve(fallback);
+
+  const reqId = ++requestSeq;
+  postToSandbox({ ...message, reqId });
+  return new Promise((resolve) => {
+    pendingRequests.set(reqId, resolve as (result: unknown) => void);
+    setTimeout(() => {
+      if (pendingRequests.delete(reqId)) resolve(fallback);
+    }, SANDBOX_REQUEST_TIMEOUT);
+  });
+}
+
 function getRuntime(id: string) {
   let state = runtime.get(id);
   if (!state) {
@@ -100,12 +167,19 @@ function addLog(id: string, text: string) {
 function loadInSandbox(plugin: PluginInfo) {
   if (!isSandboxReady) return;
   postToSandbox({
-    type: 'load', id: plugin.id, code: plugin.code, storage: plugin.storage,
+    type: 'load',
+    id: plugin.id,
+    lang: plugin.lang || 'js',
+    code: plugin.code,
+    storage: plugin.storage,
+    sdkBase: new URL(PYSDK_PATH, window.location.href).href,
+    context: buildContext(),
   });
 }
 
 function unloadInSandbox(id: string) {
   runtime.delete(id);
+  menuItems = menuItems.filter((item) => item.pluginId !== id);
   if (isSandboxReady) postToSandbox({ type: 'unload', id });
 }
 
@@ -130,11 +204,29 @@ export function getPluginRuntime(id: string) {
   return runtime.get(id);
 }
 
+export function getPluginMenuItems() {
+  return menuItems;
+}
+
 export function subscribeToPlugins(listener: NoneToVoidFunction) {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
   };
+}
+
+export function isPythonPlugin(code: string) {
+  return /^__id__\s*=|\bBasePlugin\b|^\s*from\s+[\w.]+\s+import\s/m.test(code);
+}
+
+function parsePythonMeta(code: string) {
+  const meta: Record<string, string> = {};
+  const metaRegex = /^__(id|name|description|author|version)__\s*=\s*\(?\s*(['"])((?:\\.|(?!\2).)*)\2/gm;
+  let match: RegExpExecArray | null;
+  while ((match = metaRegex.exec(code))) {
+    meta[match[1]] ??= match[3].replace(/\\(['"\\])/g, '$1').replace(/\\n/g, '\n');
+  }
+  return meta;
 }
 
 export function parsePluginMeta(code: string) {
@@ -155,19 +247,19 @@ export function parsePluginMeta(code: string) {
 }
 
 export function installPlugin(code: string, sourceUrl?: string): PluginInfo {
-  if (/\bBasePlugin\b|^\s*from\s+[\w.]+\s+import\s/m.test(code)) {
-    throw new Error('Это похоже на Python-плагин exteraGram. Здесь работают только JS-плагины.');
-  }
-
-  const meta = parsePluginMeta(code);
+  const lang: PluginLang = isPythonPlugin(code) ? 'python' : 'js';
+  const meta = lang === 'python' ? parsePythonMeta(code) : parsePluginMeta(code);
   if (!meta.id && !meta.name) {
-    throw new Error('В начале плагина нужна строка «// @name Название» (и лучше «// @id my_plugin»).');
+    throw new Error(lang === 'python'
+      ? 'В плагине нет строки __id__ = "..."'
+      : 'В начале плагина нужна строка «// @name Название» (и лучше «// @id my_plugin»).');
   }
 
   const id = (meta.id || meta.name).trim().toLowerCase().replace(/[^\w-]+/g, '_');
   const existing = plugins.find((plugin) => plugin.id === id);
   const plugin: PluginInfo = {
     id,
+    lang,
     name: meta.name || id,
     version: meta.version,
     author: meta.author,
@@ -225,6 +317,33 @@ export function getPluginCommands() {
     .flatMap((plugin) => runtime.get(plugin.id)?.commands || []);
 }
 
+export function getPluginSettings(id: string, subId?: number) {
+  return requestSandbox<PluginSettingItem[]>({ type: 'getSettings', id, subId }, []);
+}
+
+export async function sendPluginSettingsEvent(id: string, key: string | undefined, value: unknown, cbId?: number) {
+  await requestSandbox({
+    type: 'settingsEvent', id, key, value, cbId,
+  }, undefined);
+}
+
+export function clickPluginMenuItem(item: PluginMenuItem, context: { chatId?: string; messageId?: number }) {
+  const global = getGlobal();
+  const message = context.chatId && context.messageId
+    ? selectChatMessage(global, context.chatId, context.messageId) : undefined;
+
+  postToSandbox({
+    type: 'menuClick',
+    pluginId: item.pluginId,
+    itemId: item.itemId,
+    context: {
+      chatId: context.chatId,
+      message: message ? buildPluginMessage(message) : undefined,
+      cache: buildContext(context.chatId, message?.senderId),
+    },
+  });
+}
+
 export function processOutgoingMessage(message: PluginOutgoingMessage): Promise<OutgoingResult> {
   const hasHandlers = plugins.some((plugin) => {
     const state = plugin.isEnabled ? runtime.get(plugin.id) : undefined;
@@ -234,8 +353,8 @@ export function processOutgoingMessage(message: PluginOutgoingMessage): Promise<
     return Promise.resolve({});
   }
 
-  const reqId = ++outgoingSeq;
-  postToSandbox({ type: 'outgoing', reqId, message });
+  const reqId = ++requestSeq;
+  postToSandbox({ type: 'outgoing', reqId, message: { ...message, context: buildContext(message.chatId) } });
 
   return new Promise((resolve) => {
     pendingOutgoing.set(reqId, resolve);
@@ -250,7 +369,10 @@ export function processOutgoingMessage(message: PluginOutgoingMessage): Promise<
 export function dispatchIncomingMessage(message: ApiMessage) {
   if (!isSandboxReady || !isCurrentTabMaster() || !plugins.some((plugin) => plugin.isEnabled)) return;
 
-  postToSandbox({ type: 'message', message: buildPluginMessage(message) });
+  postToSandbox({
+    type: 'message',
+    message: { ...buildPluginMessage(message), context: buildContext(message.chatId, message.senderId) },
+  });
 }
 
 function buildPluginMessage(message: ApiMessage) {
@@ -269,6 +391,7 @@ function buildPluginMessage(message: ApiMessage) {
     date: message.date,
     text: message.content.text?.text || '',
     hasMedia: Object.keys(message.content).some((key) => key !== 'text'),
+    replyToId: message.replyInfo?.type === 'message' ? message.replyInfo.replyToMsgId : undefined,
   };
 }
 
@@ -291,30 +414,145 @@ function buildPublicUser(user: ApiUser) {
   };
 }
 
-function callHostMethod(method: string, args: unknown[]) {
+const CHAT_TYPES: Record<string, string> = {
+  chatTypePrivate: 'private',
+  chatTypeSecret: 'private',
+  chatTypeBasicGroup: 'basic',
+  chatTypeSuperGroup: 'supergroup',
+  chatTypeChannel: 'channel',
+};
+
+function buildPublicChat(chat: ApiChat) {
+  return {
+    id: chat.id,
+    title: buildChatTitle(chat),
+    type: CHAT_TYPES[chat.type] || 'private',
+    username: chat.usernames?.[0]?.username,
+  };
+}
+
+function buildContext(chatId?: string, senderId?: string) {
+  const global = getGlobal();
+  const me = global.currentUserId ? selectUser(global, global.currentUserId) : undefined;
+  const users = [chatId, senderId]
+    .map((id) => (id ? selectUser(global, id) : undefined))
+    .filter(Boolean)
+    .map(buildPublicUser);
+  const chat = chatId ? selectChat(global, chatId) : undefined;
+
+  return {
+    me: me ? buildPublicUser(me) : undefined,
+    users,
+    chats: chat ? [buildPublicChat(chat)] : [],
+  };
+}
+
+function resolveChat(chatId: string) {
+  const global = getGlobal();
+  const chat = selectChat(global, chatId);
+  if (chat || !chatId.startsWith('-')) return chat;
+
+  // Plugins written for Android pass dialog ids without the channel prefix, so try the other form
+  const raw = BigInt(chatId);
+  const alternative = raw < -CHANNEL_ID_BASE ? String(raw + CHANNEL_ID_BASE) : String(raw - CHANNEL_ID_BASE);
+  return selectChat(global, alternative);
+}
+
+function buildFormattedText(text: string, options?: { html?: string }) {
+  if (!options?.html) return { text, entities: undefined };
+
+  const html = options.html
+    .replace(/<tg-spoiler>|<span class="tg-spoiler">/g, '<span data-entity-type="MessageEntitySpoiler">')
+    .replace(/<\/tg-spoiler>/g, '</span>');
+  return parseHtmlAsFormattedText(html, false, true);
+}
+
+async function fetchPluginHistory(chatId: string, limit: number, offsetId?: number) {
+  const chat = resolveChat(chatId);
+  if (!chat) throw new Error(`Чат ${chatId} не найден`);
+
+  const result: { messages: ApiMessage[]; users: ApiUser[] } | undefined = await invokeApi('fetchMessages', {
+    chat,
+    threadId: MAIN_THREAD_ID,
+    offsetId: offsetId || undefined,
+    limit: Math.min(Math.max(limit, 1), MAX_HISTORY),
+  });
+  if (!result) return { messages: [], context: buildContext(chat.id) };
+
+  return {
+    messages: result.messages.map(buildPluginMessage),
+    context: {
+      ...buildContext(chat.id),
+      users: result.users.map(buildPublicUser),
+    },
+  };
+}
+
+function showPluginAlert({
+  title, message, items, negative, neutral,
+}: AlertPayload) {
+  const text = [title, message].filter(Boolean).join('\n\n');
+  if (items?.length) {
+    const answer = window.prompt(`${text}\n\n${items.map((item, i) => `${i + 1}. ${item}`).join('\n')}`, '1');
+    const index = Number(answer) - 1;
+    return index >= 0 && index < items.length ? { item: index } : {};
+  }
+  if (negative || neutral) {
+    return { button: window.confirm(text) ? -1 : -2 };
+  }
+
+  window.alert(text);
+  return { button: -1 };
+}
+
+function callHostMethod(method: string, args: unknown[]): unknown {
   const global = getGlobal();
 
   switch (method) {
     case 'sendMessage': {
-      const [chatId, text, options] = args as [string, string, { replyTo?: number }];
-      const chat = selectChat(global, chatId);
+      const [chatId, text, options] = args as [string, string, {
+        replyTo?: number; html?: string; silent?: boolean; entities?: ApiMessageEntity[];
+      }];
+      const chat = resolveChat(chatId);
       if (!chat) throw new Error(`Чат ${chatId} не найден`);
       if (!text.trim()) throw new Error('Пустой текст');
 
+      const formatted = buildFormattedText(text, options);
       getActions().sendMessages({
         sendParams: [{
           chat,
-          text,
-          lastMessageId: selectChatLastMessageId(global, chatId),
+          text: formatted.text,
+          entities: formatted.entities || options?.entities,
+          isSilent: options?.silent || undefined,
+          lastMessageId: selectChatLastMessageId(global, chat.id),
           replyInfo: options?.replyTo ? { type: 'message', replyToMsgId: options.replyTo } : undefined,
         }],
       });
       return true;
     }
+    case 'editMessage': {
+      const [chatId, messageId, text, options] = args as [string, number, string, { html?: string }];
+      const chat = resolveChat(chatId);
+      const message = chat ? selectChatMessage(global, chat.id, messageId) : undefined;
+      if (!chat || !message) throw new Error('Сообщение не найдено');
+
+      const formatted = buildFormattedText(text, options);
+      return invokeApi('editMessage', {
+        chat, message, text: formatted.text, entities: formatted.entities,
+      }).then(() => true);
+    }
     case 'toast': {
       const [text] = args as [string];
       getActions().showNotification({ message: text });
       return true;
+    }
+    case 'copyToClipboard': {
+      const [text] = args as [string];
+      return copyTextToClipboard(text);
+    }
+    case 'alert': {
+      const [payload] = args as [AlertPayload];
+      return showPluginAlert(payload);
     }
     case 'getMe': {
       const me = global.currentUserId ? selectUser(global, global.currentUserId) : undefined;
@@ -329,10 +567,8 @@ function callHostMethod(method: string, args: unknown[]) {
       const [chatId] = args as [string];
       const chat = selectChat(global, chatId);
       return chat ? {
-        id: chat.id,
-        title: buildChatTitle(chat),
+        ...buildPublicChat(chat),
         isPrivate: chat.type === 'chatTypePrivate',
-        username: chat.usernames?.[0]?.username,
       } : undefined;
     }
     case 'getHistory': {
@@ -344,6 +580,10 @@ function callHostMethod(method: string, args: unknown[]) {
         .slice(0, Math.min(Math.max(limit, 1), MAX_HISTORY))
         .reverse()
         .map(buildPluginMessage);
+    }
+    case 'fetchHistory': {
+      const [chatId, limit, offsetId] = args as [string, number, number];
+      return fetchPluginHistory(chatId, limit, offsetId);
     }
     case 'setStorage': {
       const [id, storage] = args as [string, Record<string, unknown>];
@@ -365,6 +605,7 @@ function handleSandboxMessage(e: MessageEvent) {
     case 'ready': {
       isSandboxReady = true;
       runtime.clear();
+      menuItems = [];
       plugins.filter((plugin) => plugin.isEnabled).forEach(loadInSandbox);
       notify();
       break;
@@ -375,6 +616,7 @@ function handleSandboxMessage(e: MessageEvent) {
       state.error = data.error;
       state.commands = data.commands || [];
       state.hasSendHooks = Boolean(data.hasSendHooks);
+      state.hasSettings = Boolean(data.hasSettings);
       if (data.error) state.logs = [...state.logs, `error: ${data.error}`].slice(-MAX_LOGS);
       notify();
       break;
@@ -383,11 +625,26 @@ function handleSandboxMessage(e: MessageEvent) {
       addLog(data.id, `${data.level}: ${data.text}`);
       break;
     }
+    case 'pyEvent': {
+      if (data.event === 'menuItems') {
+        menuItems = data.payload || [];
+      }
+      notify();
+      break;
+    }
     case 'outgoingResult': {
       const resolve = pendingOutgoing.get(data.reqId);
       if (!resolve) break;
       pendingOutgoing.delete(data.reqId);
       resolve(data.result || {});
+      break;
+    }
+    case 'settings':
+    case 'settingsEventDone': {
+      const resolve = pendingRequests.get(data.reqId);
+      if (!resolve) break;
+      pendingRequests.delete(data.reqId);
+      resolve(data.type === 'settings' ? data.items : undefined);
       break;
     }
     case 'call': {

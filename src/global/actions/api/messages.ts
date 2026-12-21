@@ -613,9 +613,16 @@ addActionHandler('sendMessage', async (global, actions, payload): Promise<void> 
   }
 
   if (payload.text && chatId && !payload.richMessage) {
-    const pluginResult = await processOutgoingMessage({ chatId, text: payload.text });
+    const pluginDraftReply = threadId ? selectDraft(global, chatId, threadId)?.replyInfo : undefined;
+    const pluginResult = await processOutgoingMessage({
+      chatId,
+      text: payload.text,
+      replyToId: pluginDraftReply?.type === 'message' ? pluginDraftReply.replyToMsgId : undefined,
+    });
     if (pluginResult.cancel) return;
-    if (pluginResult.text !== undefined && pluginResult.text !== payload.text) {
+    if (pluginResult.entities) {
+      payload = { ...payload, text: pluginResult.text ?? payload.text, entities: pluginResult.entities };
+    } else if (pluginResult.text !== undefined && pluginResult.text !== payload.text) {
       payload = { ...payload, text: pluginResult.text, entities: undefined };
     }
     global = getGlobal();

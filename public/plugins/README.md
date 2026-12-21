@@ -68,3 +68,22 @@ tg.onMessage(async (msg) => {
 - Плагины работают в изолированной песочнице: у них нет доступа к странице, сессии и ключам аккаунта.
 - Python-плагины exteraGram не поддерживаются, но их логику обычно легко переписать на JS.
 - Когда сайт закрыт или свёрнут, плагины не работают.
+
+## Плагины exteraGram (.plugin)
+
+Python-плагины от exteraGram ставятся так же, как JS: из файла, по ссылке или вставкой кода. Они запускаются в Python прямо в браузере (Pyodide) через «переходник», который повторяет SDK exteraGram.
+
+**Работает:**
+
+- `on_plugin_load` / `on_plugin_unload`, `create_settings` (Header, Switch, Input, Selector, Text, Divider, EditText, вложенные страницы), `get_setting` / `set_setting`;
+- `add_on_send_message_hook` и `on_send_message_hook`: изменение и отмена исходящих (`HookStrategy.MODIFY`, `CANCEL`, `MODIFY_FINAL`), а также хук запроса `TL_messages_sendMessage`;
+- хуки входящих: `TL_updateNewMessage`, `TL_updateNewChannelMessage`, `TL_updateShortMessage`, `TL_updateShortChatMessage`, `TL_updates`;
+- `send_message`, `send_text` (в том числе `parse_mode="markdown"` и `"html"`), `edit_message`, `send_request` для `TL_messages_getHistory`;
+- `get_messages_controller().getUser()/getChat()/getInputPeer()`, `get_user_config().getClientUserId()`;
+- `BulletinHelper`, `AlertDialogBuilder`, `run_on_queue`, `run_on_ui_thread`, `threading.Thread`, `copy_to_clipboard`;
+- пункты меню `add_menu_item`: `MESSAGE_CONTEXT_MENU` появляется в меню сообщения, остальные — кнопками на странице плагина;
+- `requests` и `urllib` для запросов в интернет (сервер должен разрешать CORS).
+
+**Не работает** (на сайте этого просто нет): перехват Java-методов (`hook_method`, `hook_utils`), андроидные View и экраны, файлы и медиа, остальные TL-запросы. Такие вызовы не роняют плагин, а пишут предупреждение в его логи.
+
+Поддержка плагинов в формате exteraGram основана на SDK [exteraGram](https://github.com/exteraSquad/exteraGram) (GPL-3.0).

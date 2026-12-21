@@ -2,10 +2,171 @@
 <html>
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; connect-src https: wss:; img-src https: data: blob:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://cdn.jsdelivr.net blob:; worker-src blob:; connect-src https: wss: data: blob:; img-src https: data: blob:">
   <title>Plugin sandbox</title>
 </head>
 <body>
+<script type="text/plain" id="py-worker-source">
+// Python runtime for exteraGram-style plugins (Pyodide). Runs in a worker so that synchronous HTTP
+// requests and long plugin code don't freeze the page.
+const PYODIDE_URL = 'https://cdn.jsdelivr.net/npm/pyodide@314.0.8/';
+let web;
+let readyPromise;
+
+function bytesToBase64(bytes) {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(base64) {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+self.pyHost = {
+  call(method, argsJson, cbId) {
+    postMessage({ type: 'call', method, args: JSON.parse(argsJson), cbId });
+  },
+  log(id, level, text) {
+    postMessage({ type: 'log', id, level, text });
+  },
+  emit(event, payloadJson) {
+    postMessage({ type: 'emit', event, payload: JSON.parse(payloadJson) });
+  },
+  http(method, url, headersJson, bodyBase64, timeoutMs) {
+    try {
+      const xhr = new XMLHttpRequest();
+      xhr.open(method, url, false);
+      xhr.responseType = 'arraybuffer';
+      if (timeoutMs) {
+        try { xhr.timeout = timeoutMs; } catch (err) { /* not supported */ }
+      }
+      Object.entries(JSON.parse(headersJson)).forEach(([key, value]) => {
+        try { xhr.setRequestHeader(key, String(value)); } catch (err) { /* forbidden header */ }
+      });
+      xhr.send(bodyBase64 ? base64ToBytes(bodyBase64) : null);
+      if (!xhr.status) {
+        return { error: 'Network error', status: 0, statusText: '', headers: '{}', body: '', url };
+      }
+      const headers = {};
+      xhr.getAllResponseHeaders().trim().split(/[\r\n]+/).forEach((line) => {
+        const index = line.indexOf(':');
+        if (index > 0) headers[line.slice(0, index).trim().toLowerCase()] = line.slice(index + 1).trim();
+      });
+      return {
+        error: null,
+        status: xhr.status,
+        statusText: xhr.statusText,
+        headers: JSON.stringify(headers),
+        body: bytesToBase64(new Uint8Array(xhr.response || new ArrayBuffer(0))),
+        url: xhr.responseURL || url,
+      };
+    } catch (err) {
+      return { error: String((err && err.message) || err), status: 0, statusText: '', headers: '{}', body: '', url };
+    }
+  },
+};
+
+async function init(sdkBase) {
+  const { loadPyodide } = await import(`${PYODIDE_URL}pyodide.mjs`);
+  const pyodide = await loadPyodide({ indexURL: PYODIDE_URL });
+  const files = await (await fetch(`${sdkBase}files.json`, { cache: 'no-cache' })).json();
+  const sources = await Promise.all(files.map(async (file) => {
+    const response = await fetch(`${sdkBase}${file}`, { cache: 'no-cache' });
+    return [file, await response.text()];
+  }));
+  sources.forEach(([file, source]) => {
+    const dir = `/sdk/${file}`.split('/').slice(0, -1).join('/');
+    pyodide.FS.mkdirTree(dir);
+    pyodide.FS.writeFile(`/sdk/${file}`, source);
+  });
+  pyodide.runPython("import sys; sys.path.insert(0, '/sdk')");
+  web = pyodide.pyimport('_web');
+}
+
+function handle(data) {
+  switch (data.type) {
+    case 'load': {
+      let result;
+      try {
+        result = JSON.parse(web.load_plugin(data.id, data.code, JSON.stringify(data.storage || {})));
+      } catch (err) {
+        result = { error: String(err) };
+      }
+      postMessage({ type: 'loaded', id: data.id, ...result });
+      break;
+    }
+    case 'unload':
+      web.unload_plugin(data.id);
+      break;
+    case 'outgoing': {
+      let result = {};
+      try {
+        result = JSON.parse(web.handle_outgoing(JSON.stringify(data.message)));
+      } catch (err) {
+        postMessage({ type: 'log', id: '', level: 'error', text: String(err) });
+      }
+      postMessage({ type: 'outgoingResult', reqId: data.reqId, result });
+      break;
+    }
+    case 'message':
+      web.handle_incoming(JSON.stringify(data.message));
+      break;
+    case 'callResult':
+      web.on_call_result(data.cbId, data.result === undefined ? null : JSON.stringify(data.result), data.error || null);
+      break;
+    case 'getSettings': {
+      let items = [];
+      try {
+        items = JSON.parse(data.subId ? web.get_sub_settings(data.id, data.subId) : web.get_settings(data.id, 0));
+      } catch (err) {
+        postMessage({ type: 'log', id: data.id, level: 'error', text: String(err) });
+      }
+      postMessage({ type: 'settings', reqId: data.reqId, items });
+      break;
+    }
+    case 'settingsEvent':
+      web.settings_event(data.id, data.key || '', data.value === undefined ? '' : JSON.stringify(data.value),
+        data.cbId || 0);
+      postMessage({ type: 'settingsEventDone', reqId: data.reqId });
+      break;
+    case 'menuClick':
+      web.menu_click(data.pluginId, data.itemId, JSON.stringify(data.context || {}));
+      break;
+    case 'cache':
+      web.update_cache(JSON.stringify(data.context || {}));
+      break;
+  }
+}
+
+self.onmessage = async (e) => {
+  const data = e.data;
+  if (data.type === 'init') {
+    readyPromise = init(data.sdkBase).then(
+      () => postMessage({ type: 'ready' }),
+      (err) => postMessage({ type: 'initError', error: String((err && err.message) || err) }),
+    );
+    return;
+  }
+  await readyPromise;
+  if (!web) {
+    if (data.type === 'outgoing') postMessage({ type: 'outgoingResult', reqId: data.reqId, result: {} });
+    if (data.type === 'getSettings') postMessage({ type: 'settings', reqId: data.reqId, items: [] });
+    if (data.type === 'settingsEvent') postMessage({ type: 'settingsEventDone', reqId: data.reqId });
+    return;
+  }
+  try {
+    handle(data);
+  } catch (err) {
+    postMessage({ type: 'log', id: data.id || data.pluginId || '', level: 'error', text: String(err) });
+  }
+};
+</script>
 <script>
 // Runs user plugins in an opaque-origin iframe (sandbox="allow-scripts"):
 // plugin code can't read the app's storage, cookies or session.
@@ -155,6 +316,95 @@
     });
   }
 
+
+  // ------------------------------------------------------------ Python plugins (exteraGram format)
+
+  const py = {
+    worker: undefined,
+    plugins: new Set(),
+    sendHooks: new Set(),
+    pending: new Map(),
+    callMap: new Map(),
+    seq: 0,
+    failed: undefined,
+  };
+
+  function ensurePyWorker(sdkBase) {
+    if (py.worker || py.failed) return py.worker;
+    try {
+      const source = document.getElementById('py-worker-source').textContent;
+      const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+      py.worker = new Worker(url, { type: 'module' });
+    } catch (err) {
+      py.failed = format(err);
+      return undefined;
+    }
+    py.worker.onmessage = handlePyWorkerMessage;
+    py.worker.onerror = (e) => {
+      py.failed = e.message || 'worker error';
+      py.plugins.forEach((id) => post({ type: 'loaded', id, error: `Python не запустился: ${py.failed}` }));
+    };
+    py.worker.postMessage({ type: 'init', sdkBase });
+    return py.worker;
+  }
+
+  function pyRequest(message, timeout) {
+    const reqId = ++py.seq;
+    py.worker.postMessage({ ...message, reqId });
+    return new Promise((resolve) => {
+      py.pending.set(reqId, resolve);
+      if (timeout) {
+        setTimeout(() => {
+          if (py.pending.delete(reqId)) resolve(undefined);
+        }, timeout);
+      }
+    });
+  }
+
+  function handlePyWorkerMessage(e) {
+    const data = e.data;
+    switch (data.type) {
+      case 'ready':
+        break;
+      case 'initError':
+        py.failed = data.error;
+        py.plugins.forEach((id) => post({ type: 'loaded', id, error: `Python не запустился: ${data.error}` }));
+        break;
+      case 'loaded':
+        if (data.hasSendHooks) py.sendHooks.add(data.id); else py.sendHooks.delete(data.id);
+        post({
+          type: 'loaded',
+          id: data.id,
+          error: data.error,
+          commands: [],
+          hasSendHooks: Boolean(data.hasSendHooks),
+          hasSettings: Boolean(data.hasSettings),
+        });
+        break;
+      case 'log':
+        post({ type: 'log', id: data.id, level: data.level, text: data.text });
+        break;
+      case 'emit':
+        post({ type: 'pyEvent', event: data.event, payload: data.payload });
+        break;
+      case 'call': {
+        const reqId = ++callSeq;
+        if (data.cbId) py.callMap.set(reqId, data.cbId);
+        post({ type: 'call', reqId, method: data.method, args: data.args });
+        break;
+      }
+      case 'outgoingResult':
+      case 'settings':
+      case 'settingsEventDone': {
+        const resolve = py.pending.get(data.reqId);
+        if (!resolve) break;
+        py.pending.delete(data.reqId);
+        resolve(data.type === 'outgoingResult' ? data.result : data.items);
+        break;
+      }
+    }
+  }
+
   async function handleIncoming(message) {
     for (const plugin of plugins.values()) {
       for (const handler of plugin.onMessage) {
@@ -167,7 +417,7 @@
     }
   }
 
-  async function handleOutgoing({ chatId, text }) {
+  async function handleJsOutgoing({ chatId, text }) {
     const match = /^\.([^\s]+)(?:\s+([\s\S]*))?$/.exec(text);
     if (match) {
       const commandName = match[1].toLowerCase();
@@ -210,6 +460,18 @@
     return currentText === text ? {} : { text: currentText };
   }
 
+  async function handleOutgoing(message) {
+    const jsResult = await handleJsOutgoing(message);
+    if (jsResult.cancel || !py.worker || !py.sendHooks.size) return jsResult;
+
+    const text = jsResult.text !== undefined ? jsResult.text : message.text;
+    const pyResult = await pyRequest({ type: 'outgoing', message: { ...message, text } }, 18000) || {};
+    if (pyResult.cancel) return { cancel: true };
+    const finalText = pyResult.text !== undefined ? pyResult.text : text;
+    if (pyResult.entities) return { text: finalText, entities: pyResult.entities };
+    return finalText === message.text ? {} : { text: finalText };
+  }
+
   window.addEventListener('message', async (e) => {
     if (e.source !== window.parent) return;
     const data = e.data;
@@ -217,13 +479,48 @@
 
     switch (data.type) {
       case 'load':
-        loadPlugin(data);
+        if (data.lang === 'python') {
+          unloadPlugin(data.id);
+          py.plugins.add(data.id);
+          if (!ensurePyWorker(data.sdkBase)) {
+            post({ type: 'loaded', id: data.id, error: `Python не запустился: ${py.failed}` });
+            break;
+          }
+          if (data.context) py.worker.postMessage({ type: 'cache', context: data.context });
+          py.worker.postMessage({ type: 'load', id: data.id, code: data.code, storage: data.storage });
+        } else {
+          if (py.plugins.delete(data.id)) py.worker?.postMessage({ type: 'unload', id: data.id });
+          loadPlugin(data);
+        }
         break;
       case 'unload':
         unloadPlugin(data.id);
+        if (py.plugins.delete(data.id)) {
+          py.sendHooks.delete(data.id);
+          py.worker?.postMessage({ type: 'unload', id: data.id });
+        }
         break;
       case 'message':
         handleIncoming(data.message);
+        if (py.worker && py.plugins.size) py.worker.postMessage({ type: 'message', message: data.message });
+        break;
+      case 'getSettings': {
+        const items = py.worker ? await pyRequest({ type: 'getSettings', id: data.id, subId: data.subId }, 15000) : [];
+        post({ type: 'settings', reqId: data.reqId, items: items || [] });
+        break;
+      }
+      case 'settingsEvent':
+        if (py.worker) {
+          await pyRequest({
+            type: 'settingsEvent', id: data.id, key: data.key, value: data.value, cbId: data.cbId,
+          }, 15000);
+        }
+        post({ type: 'settingsEventDone', reqId: data.reqId });
+        break;
+      case 'menuClick':
+        py.worker?.postMessage({
+          type: 'menuClick', pluginId: data.pluginId, itemId: data.itemId, context: data.context,
+        });
         break;
       case 'outgoing': {
         let result;
@@ -236,6 +533,14 @@
         break;
       }
       case 'callResult': {
+        const pyCbId = py.callMap.get(data.reqId);
+        if (pyCbId !== undefined) {
+          py.callMap.delete(data.reqId);
+          py.worker?.postMessage({
+            type: 'callResult', cbId: pyCbId, result: data.result, error: data.error,
+          });
+          break;
+        }
         const pending = pendingCalls.get(data.reqId);
         if (!pending) break;
         pendingCalls.delete(data.reqId);

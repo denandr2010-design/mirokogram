@@ -46,3 +46,52 @@
 .file-input {
   display: none;
 }
+
+.settings-panel {
+  padding-bottom: 0.5rem;
+  border-top: 1px solid var(--color-borders);
+  border-bottom: 1px solid var(--color-borders);
+}
+
+.settings-loading {
+  display: flex;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.settings-header {
+  padding: 0.75rem 1rem 0.25rem;
+  font-size: 0.875rem;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-primary);
+}
+
+.settings-note {
+  padding: 0.25rem 1rem 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--color-text-secondary);
+}
+
+.settings-field {
+  display: block;
+  padding: 0.5rem 1rem;
+}
+
+.settings-label {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-size: 0.875rem;
+  color: var(--color-text-secondary);
+}
+
+.settings-select {
+  width: 100%;
+  padding: 0.5rem;
+  border: 1px solid var(--color-borders-input);
+  border-radius: 0.5rem;
+
+  font-size: 1rem;
+  color: var(--color-text);
+
+  background: var(--color-background);
+}
