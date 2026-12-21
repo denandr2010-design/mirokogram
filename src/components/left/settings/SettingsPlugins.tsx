@@ -1,6 +1,6 @@
 import type { ChangeEvent } from 'react';
 import {
-  memo, useEffect, useRef, useState,
+  memo, useEffect, useState,
 } from '../../../lib/teact/teact';
 import { getActions, getGlobal } from '../../../global';
 
@@ -8,6 +8,7 @@ import type { PluginInfo } from '../../../plugins/pluginHost';
 
 import { selectCurrentMessageList } from '../../../global/selectors';
 import {
+  askInDialog,
   clickPluginMenuItem,
   getPluginMenuItems,
   getPluginRuntime,
@@ -57,7 +58,6 @@ const SettingsPlugins = ({ isActive, onReset }: OwnProps) => {
   const [isBusy, setIsBusy] = useState(false);
   const [openedLogsId, setOpenedLogsId] = useState<string>();
   const [openedSettingsId, setOpenedSettingsId] = useState<string>();
-  const fileInputRef = useRef<HTMLInputElement>();
 
   useHistoryBack({
     isActive,
@@ -113,8 +113,8 @@ const SettingsPlugins = ({ isActive, onReset }: OwnProps) => {
     void runInstall(() => installPluginFromUrl(entryUrl));
   });
 
-  const handleRemove = useLastCallback((plugin: PluginInfo) => {
-    if (!window.confirm(`Удалить плагин «${plugin.name}»?`)) return;
+  const handleRemove = useLastCallback(async (plugin: PluginInfo) => {
+    if (!await askInDialog(`Удалить плагин «${plugin.name}»?`, 'Удалить')) return;
     removePlugin(plugin.id);
   });
 
@@ -269,19 +269,21 @@ const SettingsPlugins = ({ isActive, onReset }: OwnProps) => {
 
       <IslandTitle>Другие способы</IslandTitle>
       <Island>
-        <Row
-          before={<RowIcon name="document" />}
-          title="Выбрать файл .plugin или .js"
-          dividerInset={RowDividerInset.IconRegular}
-          disabled={isBusy}
-          onClick={() => fileInputRef.current?.click()}
-        />
-        <input
-          ref={fileInputRef}
-          type="file"
-          className={styles.fileInput}
-          onChange={handleFileChange}
-        />
+        <div className={styles.fileRow}>
+          <Row
+            before={<RowIcon name="document" />}
+            title="Выбрать файл .plugin или .js"
+            dividerInset={RowDividerInset.IconRegular}
+            disabled={isBusy}
+          />
+          <input
+            type="file"
+            className={styles.fileInput}
+            disabled={isBusy}
+            aria-label="Выбрать файл .plugin или .js"
+            onChange={handleFileChange}
+          />
+        </div>
         <div className={styles.form}>
           <TextArea
             value={code}

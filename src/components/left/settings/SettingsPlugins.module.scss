@@ -43,8 +43,24 @@
   background: var(--color-background-secondary);
 }
 
+.file-row {
+  position: relative;
+}
+
+// Lies over the row invisibly, so that the tap goes straight to the file field
 .file-input {
-  display: none;
+  cursor: pointer;
+
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+
+  width: 100%;
+  height: 100%;
+
+  font-size: 1rem;
+
+  opacity: 0;
 }
 
 .settings-panel {
@@ -75,23 +91,4 @@
 .settings-field {
   display: block;
   padding: 0.5rem 1rem;
-}
-
-.settings-label {
-  display: block;
-  margin-bottom: 0.25rem;
-  font-size: 0.875rem;
-  color: var(--color-text-secondary);
-}
-
-.settings-select {
-  width: 100%;
-  padding: 0.5rem;
-  border: 1px solid var(--color-borders-input);
-  border-radius: 0.5rem;
-
-  font-size: 1rem;
-  color: var(--color-text);
-
-  background: var(--color-background);
 }

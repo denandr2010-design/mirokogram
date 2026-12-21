@@ -35,6 +35,47 @@ html.theme-dark body.mg-iosUi {
   @include ios-glass.variables-dark;
 }
 
+// Switches and sliders with a white knob, as in iOS
+body.mg-iosUi {
+  .Switch {
+    width: 3.1875rem;
+    height: 1.75rem;
+
+    > input + span {
+      border-radius: 1rem;
+      background-color: rgb(120 120 128 / 32%);
+
+      > span {
+        transform: translateX(0.125rem);
+
+        width: 2rem;
+        height: 1.5rem;
+        border: 0;
+        border-radius: 0.75rem;
+
+        color: #8e8e93;
+
+        background-color: #fff;
+        box-shadow: 0 0.125rem 0.375rem rgb(0 0 0 / 20%);
+      }
+    }
+
+    > input:checked + span {
+      background-color: #34c759;
+
+      > span {
+        transform: translateX(1.0625rem);
+      }
+    }
+  }
+
+  input[type="range"] ~ span:last-child {
+    border: 0;
+    background-color: #fff;
+    box-shadow: 0 0.125rem 0.375rem rgb(0 0 0 / 30%);
+  }
+}
+
 html body.mg-iosUi.no-glass-effect {
   @include ios-glass.variables-off;
 }

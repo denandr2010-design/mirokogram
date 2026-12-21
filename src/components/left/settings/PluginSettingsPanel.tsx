@@ -14,6 +14,7 @@ import SwitchField from '../../gili/templates/SwitchField';
 import InputText from '../../ui/InputText';
 import Loading from '../../ui/Loading';
 import TextArea from '../../ui/TextArea';
+import ChoiceRow from './ChoiceRow';
 
 import styles from './SettingsPlugins.module.scss';
 
@@ -87,18 +88,13 @@ const PluginSettingsPanel = ({ pluginId }: OwnProps) => {
         );
       case 'selector':
         return (
-          <label key={index} className={styles.settingsField}>
-            <span className={styles.settingsLabel}>{item.text}</span>
-            <select
-              className={styles.settingsSelect}
-              value={String(item.value ?? 0)}
-              onChange={(e: ChangeEvent<HTMLSelectElement>) => handleChange(item, Number(e.target.value))}
-            >
-              {item.items?.map((option, optionIndex) => (
-                <option key={option} value={String(optionIndex)}>{option}</option>
-              ))}
-            </select>
-          </label>
+          <ChoiceRow
+            key={index}
+            title={item.text || ''}
+            options={item.items || []}
+            selectedIndex={Number(item.value ?? 0)}
+            onChange={(optionIndex) => handleChange(item, optionIndex)}
+          />
         );
       case 'input':
       case 'edittext': {

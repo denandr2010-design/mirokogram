@@ -90,7 +90,7 @@ body.mg-streamer {
 // Two ready layers only move, so the graphics chip does all the work. One step of each equals its pattern size.
 @keyframes mg-snow {
   to {
-    transform: translate3d(0, 20rem, 0);
+    transform: translate3d(1.5rem, 34rem, 0);
   }
 }
 
@@ -103,20 +103,33 @@ body.mg-snow {
 
     position: fixed;
     z-index: 10000;
-    inset: -20rem 0 0;
+    inset: -34rem 0 0 -1.5rem;
 
-    opacity: 0.7;
+    opacity: 0.75;
     background-image:
-      radial-gradient(circle at 25% 15%, #fff 0.125rem, transparent 0.1875rem),
-      radial-gradient(circle at 70% 60%, #fff 0.0938rem, transparent 0.1563rem);
-    background-size: 10rem 10rem;
+      radial-gradient(circle at 32% 70%, rgb(255 255 255 / 79%) 0.0594rem, transparent 0.1011rem),
+      radial-gradient(circle at 50% 39%, rgb(255 255 255 / 94%) 0.0541rem, transparent 0.092rem),
+      radial-gradient(circle at 26% 17%, rgb(255 255 255 / 61%) 0.0658rem, transparent 0.1119rem),
+      radial-gradient(circle at 31% 7%, rgb(255 255 255 / 86%) 0.0562rem, transparent 0.0955rem),
+      radial-gradient(circle at 37% 38%, rgb(255 255 255 / 57%) 0.0527rem, transparent 0.0895rem),
+      radial-gradient(circle at 25% 43%, rgb(255 255 255 / 63%) 0.0661rem, transparent 0.1123rem),
+      radial-gradient(circle at 84% 51%, rgb(255 255 255 / 50%) 0.0867rem, transparent 0.1474rem),
+      radial-gradient(circle at 81% 47%, rgb(255 255 255 / 87%) 0.082rem, transparent 0.1394rem),
+      radial-gradient(circle at 53% 68%, rgb(255 255 255 / 60%) 0.0806rem, transparent 0.137rem);
+    background-size: 23rem 34rem;
 
-    animation: mg-snow 12s linear infinite;
+    animation: mg-snow 26s linear infinite;
   }
 
   &::after {
-    background-image: radial-gradient(circle at 45% 80%, #fff 0.1563rem, transparent 0.25rem);
-    background-size: 13rem 20rem;
-    animation-duration: 8s;
+    background-image:
+      radial-gradient(circle at 42% 4%, rgb(255 255 255 / 63%) 0.1089rem, transparent 0.1851rem),
+      radial-gradient(circle at 77% 94%, rgb(255 255 255 / 64%) 0.1237rem, transparent 0.2103rem),
+      radial-gradient(circle at 69% 28%, rgb(255 255 255 / 71%) 0.1045rem, transparent 0.1776rem),
+      radial-gradient(circle at 58% 80%, rgb(255 255 255 / 63%) 0.1467rem, transparent 0.2494rem),
+      radial-gradient(circle at 59% 61%, rgb(255 255 255 / 55%) 0.1433rem, transparent 0.2436rem),
+      radial-gradient(circle at 33% 43%, rgb(255 255 255 / 61%) 0.1274rem, transparent 0.2165rem);
+    background-size: 29rem 34rem;
+    animation-duration: 15s;
   }
 }

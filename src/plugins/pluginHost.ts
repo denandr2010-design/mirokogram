@@ -101,6 +101,7 @@ export type PluginDialog = {
   message?: string;
   fields?: PluginDialogField[];
   items?: string[];
+  selectedItem?: number;
   positive?: string;
   negative?: string;
   neutral?: string;
@@ -401,6 +402,11 @@ export function showPluginDialog(dialog: PluginDialog) {
     dialogQueue = [...dialogQueue, { dialog, resolve }];
     notify();
   });
+}
+
+export async function askInDialog(question: string, positive: string) {
+  const { button } = await showPluginDialog({ message: question, positive, negative: 'Отмена' });
+  return button === -1;
 }
 
 export function getCurrentPluginDialog() {

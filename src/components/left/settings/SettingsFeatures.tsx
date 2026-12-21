@@ -8,7 +8,7 @@ import {
   exportFeatures, type Feature, FEATURE_SECTIONS, getFeatureNumber, getFeatureText, getIsFeatureOn, importFeatures,
   resetFeatures, setFeature, subscribeToFeatures,
 } from '../../../plugins/features';
-import { showPluginDialog } from '../../../plugins/pluginHost';
+import { askInDialog, showPluginDialog } from '../../../plugins/pluginHost';
 
 import useForceUpdate from '../../../hooks/useForceUpdate';
 import useHistoryBack from '../../../hooks/useHistoryBack';
@@ -21,6 +21,7 @@ import SliderField from '../../gili/templates/SliderField';
 import SwitchField from '../../gili/templates/SwitchField';
 import InputText from '../../ui/InputText';
 import TextArea from '../../ui/TextArea';
+import ChoiceRow from './ChoiceRow';
 
 import styles from './SettingsFeatures.module.scss';
 
@@ -47,9 +48,15 @@ const SettingsFeatures = ({ isActive, onReset }: OwnProps) => {
     showNotification({ message: 'Настройки функций скопированы' });
   });
 
-  const handleImport = useLastCallback(() => {
-    const json = window.prompt('Вставь скопированные настройки функций');
-    if (!json) return;
+  const handleImport = useLastCallback(async () => {
+    const { button, values } = await showPluginDialog({
+      title: 'Загрузить настройки',
+      fields: [{ kind: 'input', id: 0, hint: 'Вставь скопированные настройки функций' }],
+      positive: 'Загрузить',
+      negative: 'Отмена',
+    });
+    const json = String(values?.[0] || '').trim();
+    if (button !== -1 || !json) return;
     try {
       importFeatures(json);
       showNotification({ message: 'Настройки функций загружены' });
@@ -58,8 +65,8 @@ const SettingsFeatures = ({ isActive, onReset }: OwnProps) => {
     }
   });
 
-  const handleReset = useLastCallback(() => {
-    if (window.confirm('Выключить все функции и сбросить их настройки?')) resetFeatures();
+  const handleReset = useLastCallback(async () => {
+    if (await askInDialog('Выключить все функции и сбросить их настройки?', 'Сбросить')) resetFeatures();
   });
 
   const handleShowDeleted = useLastCallback(async () => {
@@ -95,23 +102,18 @@ const SettingsFeatures = ({ isActive, onReset }: OwnProps) => {
         );
       case 'select':
         return (
-          <label key={key} className={styles.select}>
-            <span className={styles.selectTitle}>{title}</span>
-            <select
-              className={styles.selectControl}
-              value={getFeatureText(key)}
-              onChange={(e: ChangeEvent<HTMLSelectElement>) => setFeature(key, e.currentTarget.value)}
-            >
-              {feature.options.map(([value, label]) => (
-                <option key={value} value={value} selected={value === getFeatureText(key)}>{label}</option>
-              ))}
-            </select>
-          </label>
+          <ChoiceRow
+            key={key}
+            title={title}
+            options={feature.options.map(([, label]) => label)}
+            selectedIndex={Math.max(0, feature.options.findIndex(([value]) => value === getFeatureText(key)))}
+            onChange={(index) => setFeature(key, feature.options[index][0])}
+          />
         );
       case 'slider': {
         const value = getFeatureNumber(key, feature.defaultValue);
         return (
-          <div key={key} className={styles.field}>
+          <div key={key}>
             <SliderField label={title} value={`${value}${feature.unit}`}>
               <Slider
                 min={feature.min}
@@ -155,6 +157,7 @@ const SettingsFeatures = ({ isActive, onReset }: OwnProps) => {
           <InputText
             label="Найти функцию"
             value={query}
+            noMargin
             onChange={(e: ChangeEvent<HTMLInputElement>) => setQuery(e.currentTarget.value)}
           />
         </div>

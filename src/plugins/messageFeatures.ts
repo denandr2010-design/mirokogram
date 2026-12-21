@@ -5,10 +5,23 @@ import type { ApiMessage, ApiMessageEntity } from '../api/types';
 import { selectChat, selectChatLastMessageId, selectChatMessage } from '../global/selectors';
 import { copyTextToClipboard } from '../util/clipboard';
 import { getFeatureText, getIsFeatureOn, transformOutgoingText } from './features';
-import { showPluginDialog } from './pluginHost';
+import { askInDialog, showPluginDialog } from './pluginHost';
 
-export function confirmFeature(key: string, question: string) {
-  return !getIsFeatureOn(key) || window.confirm(question);
+let isConfirmed = false;
+
+// Returns `false` and runs `action` later if the question has to be answered first
+export function confirmFeature(key: string, question: string, positive: string, action: NoneToVoidFunction) {
+  if (isConfirmed || !getIsFeatureOn(key)) return true;
+  void askInDialog(question, positive).then((isAllowed) => {
+    if (!isAllowed) return;
+    isConfirmed = true;
+    try {
+      action();
+    } finally {
+      isConfirmed = false;
+    }
+  });
+  return false;
 }
 
 export function applyOutgoingFeatures(text: string, entities?: ApiMessageEntity[]) {

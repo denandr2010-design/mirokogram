@@ -9,6 +9,7 @@ import {
 import useCurrentOrPrev from '../../hooks/useCurrentOrPrev';
 import useLastCallback from '../../hooks/useLastCallback';
 
+import Icon from '../common/icons/Icon';
 import Button from '../ui/Button';
 import Checkbox from '../ui/Checkbox';
 import Modal from '../ui/Modal';
@@ -75,7 +76,16 @@ const PluginDialog = () => {
           }
         })}
         {shown.items?.map((item, index) => (
-          <Button key={index} isText onClick={() => closePluginDialog({ item: index })}>{item}</Button>
+          <button
+            key={index}
+            type="button"
+            className={styles.item}
+            aria-pressed={shown.selectedItem === undefined ? undefined : shown.selectedItem === index}
+            onClick={() => closePluginDialog({ item: index })}
+          >
+            <span dir="auto">{item}</span>
+            {shown.selectedItem === index && <Icon name="check" className={styles.itemCheck} />}
+          </button>
         ))}
       </div>
       <div className="dialog-buttons">
