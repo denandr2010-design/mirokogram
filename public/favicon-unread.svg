@@ -1,14 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 1024 1024">
 <defs>
-<radialGradient id="bg" cx="28%" cy="18%" r="95%">
-<stop offset="0" stop-color="#2B2540"/><stop offset="0.55" stop-color="#16131D"/><stop offset="1" stop-color="#0E0D11"/>
-</radialGradient>
-<linearGradient id="ar" x1="330" y1="694" x2="694" y2="330" gradientUnits="userSpaceOnUse">
-<stop offset="0" stop-color="#8A76FF"/><stop offset="1" stop-color="#C3B8FF"/>
-</linearGradient>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B3A4FF"/><stop offset="1" stop-color="#8C77FF"/></linearGradient>
+<linearGradient id="ar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#ECE6FF"/></linearGradient>
+<filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="18" stdDeviation="26" flood-color="#4B3BB5" flood-opacity="0.35"/></filter>
 </defs>
 <rect width="1024" height="1024" rx="230" fill="url(#bg)"/>
 
-<path d="M 344 680 L 690 334 M 438 330 L 694 330 L 694 586" fill="none" stroke="url(#ar)" stroke-width="150" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="840" cy="184" r="150" fill="#FF5A5F" stroke="#121014" stroke-width="40"/>
+<path d="M 712.1 311.9 L 487.3 850.7 L 410.9 613.1 L 173.3 536.7 Z" fill="url(#ar)" stroke="url(#ar)" stroke-width="90" stroke-linejoin="round" filter="url(#sh)"/>
+<circle cx="840" cy="184" r="150" fill="#FF5A5F" stroke="#FFFFFF" stroke-width="40"/>
 </svg>
