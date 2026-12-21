@@ -55,7 +55,7 @@ export function forwardUpdateToPlugins(update: AnyLiteral) {
 
   const { message, peerId, userId } = update;
   // Login codes arrive from this chat, plugins never see it
-  const isServiceUpdate = getIsServicePeer(message?.peerId) || getIsServicePeer(peerId)
+  const isServiceUpdate = update instanceof GramJs.UpdateServiceNotification || getIsServicePeer(message?.peerId) || getIsServicePeer(peerId)
     || String(userId) === SERVICE_NOTIFICATIONS_USER_ID;
   if (isServiceUpdate) return;
 
@@ -190,6 +190,9 @@ function buildInputEntity(source: PluginTlObject, expectedType?: string) {
     return expectedType === 'InputUser' ? new GramJs.InputUserSelf() : new GramJs.InputPeerSelf();
   }
   if ((!isUser && !isChannel) || rawId === undefined) return undefined;
+
+  // Otherwise a plugin could forward a login code to another chat
+  if (isUser && String(rawId) === SERVICE_NOTIFICATIONS_USER_ID) throw new Error('PEER_ID_INVALID');
 
   const id = BigInt(rawId as string);
   const entity = isUser

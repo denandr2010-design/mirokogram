@@ -334,7 +334,8 @@ export function transformOutgoingText(text: string) {
   if (/^[./]\S/.test(text) || text.includes('```')) return text;
 
   // Links are kept as they are: odd parts are the captured links
-  let result = text.split(/(https?:\/\/\S+)/i).map((part, index) => (index % 2 ? part : applyReplacements(part))).join('');
+  let result = text.split(/(https?:\/\/\S+)/i)
+    .map((part, index) => (index % 2 ? part : applyReplacements(part))).join('');
   if (getIsFeatureOn('capitalize') && !/^https?:/i.test(result)) {
     result = result.charAt(0).toUpperCase() + result.slice(1);
   }
