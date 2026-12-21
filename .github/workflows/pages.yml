@@ -44,7 +44,7 @@ jobs:
         env:
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
-          APP_TITLE: ${{ vars.APP_TITLE || 'Telegram' }}
+          APP_TITLE: ${{ vars.APP_TITLE || 'Mirokogram' }}
         run: |
           OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
           export BASE_URL="https://${OWNER}.github.io/${{ github.event.repository.name }}/"
