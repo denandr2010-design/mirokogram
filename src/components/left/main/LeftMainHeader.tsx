@@ -21,6 +21,7 @@ import { IS_MAC_OS } from '../../../util/browser/windowEnvironment';
 import buildClassName from '../../../util/buildClassName';
 import captureEscKeyListener from '../../../util/captureEscKeyListener';
 import { formatDateTime, secondsToDate } from '../../../util/localization/dateFormat';
+import { getIsFeatureOn } from '../../../plugins/features';
 
 import useAppLayout from '../../../hooks/useAppLayout';
 import useConnectionStatus from '../../../hooks/useConnectionStatus';
@@ -37,6 +38,7 @@ import Button from '../../ui/Button';
 import SearchInput from '../../ui/SearchInput';
 import ShowTransition from '../../ui/ShowTransition';
 import ConnectionStatusOverlay from '../ConnectionStatusOverlay';
+import IosChatsTitle from '../ios/IosChatsTitle';
 import StatusButton from './StatusButton';
 
 import './LeftMainHeader.scss';
@@ -207,6 +209,8 @@ const LeftMainHeader = ({
 
   useEffect(() => (isSearchFocused ? captureEscKeyListener(() => onReset()) : undefined), [isSearchFocused, onReset]);
 
+  const isIosTitleShown = isMobile && hasMenu && !isSearchFocused && getIsFeatureOn('iosUi');
+
   const searchInputPlaceholder = content === LeftColumnContent.Contacts
     ? lang('SearchFriends')
     : lang('Search');
@@ -244,6 +248,14 @@ const LeftMainHeader = ({
 
   return (
     <div className="LeftMainHeader">
+      {isIosTitleShown && (
+        <IosChatsTitle
+          menu={(
+            <MainMenuDropdown trigger={IosMenuTrigger} />
+          )}
+          status={connectionStatusText}
+        />
+      )}
       <div
         id="LeftMainHeader"
         className="left-header"
@@ -312,6 +324,12 @@ const LeftMainHeader = ({
     </div>
   );
 };
+
+const IosMenuTrigger = ({ onTrigger, isOpen }: { onTrigger: () => void; isOpen?: boolean }) => (
+  <button type="button" className={buildClassName('ios-pill-button', isOpen && 'active')} onClick={onTrigger}>
+    Меню
+  </button>
+);
 
 export default memo(withGlobal<OwnProps>(
   (global): Complete<StateProps> => {

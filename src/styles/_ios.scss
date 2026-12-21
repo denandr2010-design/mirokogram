@@ -1,0 +1,403 @@
+// The iPhone look, see the `iosUi` feature in `src/plugins/features.ts`
+
+@use "mixins";
+
+body.mg-iosUi {
+  --color-primary: #007aff;
+  --color-links: #007aff;
+}
+
+html.theme-dark body.mg-iosUi {
+  --color-primary: #3e88f7;
+  --color-links: #3e88f7;
+  --color-background: #000;
+  --color-background-secondary: #000;
+  --color-background-selected: #2c2c2e;
+  --color-chat-hover: #1c1c1e;
+  --color-item-hover: #1c1c1e;
+  --color-item-active: #2c2c2e;
+  --color-borders: #2c2c2e;
+  --color-dividers: #2c2c2e;
+  --color-text-secondary: #8e8e93;
+  --color-text-secondary-rgb: 142, 142, 147;
+  --color-text-meta: #8e8e93;
+
+  #LeftColumn,
+  #RightColumn {
+    --color-primary: #3e88f7;
+    --color-island: #1c1c1e;
+    --shadow-island: none;
+  }
+}
+
+@media (max-width: 600px) {
+  body.mg-iosUi {
+    // Chat list
+
+    #LeftColumn-main {
+      .NewChatButton,
+      .FloatingActionButton {
+        display: none;
+      }
+
+      .chat-list {
+        padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+      }
+    }
+
+    #LeftMainHeader {
+      height: 3.25rem;
+      padding: 0.25rem 1rem;
+
+      .SearchInput {
+        margin: 0;
+        border-radius: 1.375rem;
+
+        input {
+          font-size: 1.0625rem;
+        }
+      }
+    }
+
+    .LeftMainHeader:has(.ios-pill-button) #LeftMainHeader {
+      .main-menu,
+      .DropdownMenu,
+      .StatusButton,
+      .connection-state-wrapper,
+      .SearchInput .StoryToggler,
+      .SearchInput [class*="StoryToggler"] {
+        display: none;
+      }
+
+      // The empty field shows its label in the middle
+      .SearchInput input {
+        padding-inline-end: 3rem;
+        text-align: center;
+      }
+    }
+
+    .ios-pill-button {
+      cursor: var(--custom-cursor, pointer);
+
+      height: 2.75rem;
+      padding: 0 1rem;
+      border: 0;
+      border-radius: 1.375rem;
+
+      font: inherit;
+      font-size: 1.0625rem;
+      font-weight: var(--font-weight-medium);
+      color: var(--color-text);
+
+      background-color: color-mix(in srgb, var(--color-text) 10%, var(--color-background));
+
+      &:active,
+      &.active {
+        background-color: color-mix(in srgb, var(--color-text) 18%, var(--color-background));
+      }
+    }
+
+    .Chat {
+      .ListItem-button {
+        overflow: hidden;
+        height: 4.5rem;
+        padding: 0.4375rem 1rem 0.4375rem 0.75rem;
+      }
+
+      .info-row,
+      .title {
+        line-height: 1.25rem;
+      }
+
+      .title h3 {
+        font-weight: var(--font-weight-semibold);
+      }
+
+      .info {
+        justify-content: flex-start;
+
+        &::after {
+          content: "";
+
+          position: absolute;
+          right: 0;
+          bottom: 0;
+          left: 5rem;
+
+          height: 1px;
+
+          background-color: var(--color-dividers);
+        }
+      }
+
+      &.mg-pinned .ListItem-button {
+        background-color: color-mix(in srgb, var(--color-text) 8%, var(--color-background));
+      }
+
+      // Two lines of the message under the name, as there is room for them
+      .subtitle {
+        align-items: flex-start;
+      }
+
+      .last-message {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+
+        font-size: 0.9375rem;
+        line-height: 1.125rem;
+        white-space: normal;
+
+        .last-message-summary {
+          white-space: normal;
+        }
+      }
+
+      .sender-name {
+        display: block;
+      }
+
+      .colon {
+        display: none;
+      }
+
+      .LastMessageMeta .time {
+        color: var(--color-text-secondary);
+      }
+    }
+
+    .ios-compose-actions .ListItem {
+      .ListItem-button {
+        color: var(--color-primary);
+      }
+
+      .icon {
+        color: var(--color-primary);
+      }
+    }
+
+    // Settings
+
+    #Settings {
+      background-color: var(--color-background);
+
+      .custom-scroll {
+        padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+      }
+    }
+
+    html.theme-light & #Settings {
+      background-color: #f2f2f7;
+    }
+
+    .left-header[data-screen="Main"] {
+      > .Button:first-child {
+        display: none;
+      }
+
+      h3 {
+        margin-inline-start: 0.75rem;
+      }
+    }
+
+    .settings-main-scroll {
+      // Short rows with an arrow, as in the native app
+      [data-list-row] {
+        grid-template-areas: "before title after";
+
+        padding-inline-end: 2.25rem;
+
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='14' fill='none' stroke='%238e8e93' stroke-opacity='.7' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1 1 6 6-6 6'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 1rem center;
+      }
+
+      [data-row-title] {
+        padding-top: 0;
+        font-size: 1.0625rem;
+      }
+
+      [data-row-subtitle] {
+        display: none;
+      }
+    }
+
+    .left-header .Button.round {
+      width: 2.75rem;
+      height: 2.75rem;
+      color: var(--color-text);
+      background-color: color-mix(in srgb, var(--color-text) 10%, var(--color-background));
+
+      + .Button.round,
+      + .DropdownMenu {
+        margin-inline-start: 0.5rem;
+      }
+    }
+
+    // Chat
+
+    .MiddleHeader {
+      height: 3rem;
+      padding: 0;
+      background: none;
+      box-shadow: none;
+
+      &::before {
+        display: none;
+      }
+
+      .back-button {
+        z-index: 1;
+
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+
+        height: 2.75rem;
+        margin: 0;
+        border-radius: 1.375rem;
+
+        @include mixins.glass-fill;
+
+        .Button {
+          width: 2.75rem;
+          height: 2.75rem;
+          color: var(--color-text);
+        }
+
+        .unread-count {
+          position: static;
+
+          height: 1.375rem;
+          margin-inline: -0.375rem 0.625rem;
+          padding: 0 0.5rem;
+          border-radius: 0.6875rem;
+
+          font-size: 0.875rem;
+          line-height: 1.375rem;
+          color: var(--color-background);
+
+          background: var(--color-text);
+        }
+      }
+
+      .chat-info-wrapper {
+        display: flex;
+        flex-grow: 1;
+        justify-content: center;
+      }
+
+      .ChatInfo {
+        justify-content: center;
+        max-width: 100%;
+        padding: 0;
+
+        .Avatar {
+          --_size: 2.75rem !important;
+
+          position: absolute;
+          z-index: 1;
+          top: 50%;
+          right: 0;
+          transform: translateY(-50%);
+        }
+
+        .info {
+          position: absolute;
+          left: 50%;
+          transform: translateX(-50%);
+
+          align-items: center;
+
+          max-width: calc(100vw - 14rem);
+          height: 2.75rem;
+          padding: 0 1.125rem;
+          border-radius: 1.375rem;
+
+          @include mixins.glass-fill;
+        }
+
+        .title {
+          justify-content: center;
+          max-width: 100%;
+          line-height: 1.25rem;
+        }
+
+        .title h3 {
+          font-size: 1rem;
+          line-height: 1.25rem;
+        }
+
+        .status {
+          font-size: 0.75rem;
+          line-height: 1rem;
+        }
+      }
+
+      .header-tools {
+        position: absolute;
+        right: 3.25rem;
+
+        .Button {
+          width: 2.75rem;
+          height: 2.75rem;
+          color: var(--color-text);
+
+          @include mixins.glass-fill;
+        }
+      }
+    }
+
+    .animated-close-icon.state-back {
+      background: transparent;
+    }
+
+    // The attachment and main buttons are separate circles around the input. With a bot button, in the expanded
+    // editor and while recording there is one common capsule.
+    .Composer.is-chat-composer:not(:has(.bot-menu, .bot-commands, .send-as-button, .rich-input-expanded,
+    .is-voice-recording)) {
+      padding-inline: 0;
+
+      &::after {
+        inset-inline: 3.375rem;
+      }
+
+      .AttachMenu--button,
+      > .Button.record {
+        color: var(--color-text) !important;
+
+        @include mixins.glass-fill;
+
+        background-color: color-mix(in srgb, var(--color-background) 75%, transparent) !important;
+
+        .icon,
+        .main-button-microphone {
+          color: var(--color-text) !important;
+        }
+      }
+
+      .AttachMenu--button {
+        width: 3rem;
+        height: 3rem;
+        margin-block: -0.25rem;
+        margin-inline-end: 0.875rem;
+      }
+
+      > .Button {
+        width: 3rem !important;
+        height: 3rem !important;
+        margin-block: -0.25rem;
+      }
+
+      .composer-wrapper {
+        max-width: calc(100% - 3.75rem);
+      }
+
+      .ComposerEmbeddedMessage {
+        flex-basis: calc(100% - 7.25rem);
+        flex-grow: 0;
+        margin-inline: 3.625rem;
+      }
+    }
+  }
+}

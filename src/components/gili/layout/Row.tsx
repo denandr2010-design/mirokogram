@@ -125,9 +125,11 @@ const Row = ({
     >
       {ripple && !disabled && !isInactive && <RippleEffect />}
       {Boolean(before) && <span className={styles.before}>{before}</span>}
-      <span className={buildClassName(styles.title, titleClassName)} dir={titleDir}>{title}</span>
+      <span data-row-title className={buildClassName(styles.title, titleClassName)} dir={titleDir}>{title}</span>
       {hasSubtitle && (
-        <span className={buildClassName(styles.subtitle, subtitleClassName)} dir={subtitleDir}>{subtitle}</span>
+        <span data-row-subtitle className={buildClassName(styles.subtitle, subtitleClassName)} dir={subtitleDir}>
+          {subtitle}
+        </span>
       )}
       {hasAfter && <span className={buildClassName(styles.after, afterClassName)}>{after}</span>}
       {contextMenu?.isActive && <RowContextMenu {...contextMenu.menuProps} />}

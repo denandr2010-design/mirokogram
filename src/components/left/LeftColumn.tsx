@@ -33,6 +33,7 @@ import useSyncEffectWithPrevDeps from '../../hooks/useSyncEffectWithPrevDeps';
 
 import Transition from '../ui/Transition';
 import ArchivedChats from './ArchivedChats.async';
+import RecentCalls from './ios/RecentCalls';
 import LeftMain from './main/LeftMain';
 import NewChat from './newChat/NewChat.async';
 import NewsFeed from './news/NewsFeed.async';
@@ -77,6 +78,7 @@ enum ContentType {
   Settings,
   Archived,
   News,
+  Calls,
 
   NewGroup,
 
@@ -139,6 +141,9 @@ function LeftColumn({
       break;
     case LeftColumnContent.News:
       contentType = ContentType.News;
+      break;
+    case LeftColumnContent.Calls:
+      contentType = ContentType.Calls;
       break;
     case LeftColumnContent.Settings:
       contentType = ContentType.Settings;
@@ -227,6 +232,7 @@ function LeftColumn({
         case SettingsScreens.Stickers:
         case SettingsScreens.Experimental:
         case SettingsScreens.Plugins:
+        case SettingsScreens.Features:
           openSettingsScreen({ screen: SettingsScreens.Main });
           return;
 
@@ -562,6 +568,8 @@ function LeftColumn({
         );
       case ContentType.News:
         return <NewsFeed isActive={isActive} onReset={handleReset} />;
+      case ContentType.Calls:
+        return <RecentCalls isActive={isActive} onReset={handleReset} />;
       case ContentType.Settings:
         return (
           <Settings

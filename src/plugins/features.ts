@@ -1,4 +1,7 @@
-// Optional extras in the spirit of exteraGram and other mods. Everything is off by default and lives in this browser.
+import { IS_IOS } from '../util/browser/windowEnvironment';
+
+// Optional extras in the spirit of exteraGram and other mods. They live in this browser and are off by default,
+// except for the iPhone look on iPhones.
 
 export type FeatureValue = boolean | number | string;
 
@@ -23,6 +26,12 @@ export type FeatureSection = {
 export const FEATURE_SECTIONS: FeatureSection[] = [{
   title: 'Оформление',
   features: [
+    {
+      key: 'iosUi',
+      type: 'switch',
+      title: 'Интерфейс как на iPhone',
+      description: 'Нижняя панель, стеклянные кнопки и карточки. На узком экране',
+    },
     {
       key: 'amoled', type: 'switch', title: 'Чёрная тема AMOLED', description: 'Чистый чёрный фон в тёмной теме',
     },
@@ -176,6 +185,7 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
 
 const STORAGE_KEY = 'tt-features';
 const BODY_CLASS_PREFIX = 'mg-';
+const DEFAULT_VALUES: Record<string, FeatureValue> = { iosUi: IS_IOS };
 
 let values: Record<string, FeatureValue> = readValues();
 const listeners = new Set<NoneToVoidFunction>();
@@ -192,7 +202,7 @@ function readValues(): Record<string, FeatureValue> {
 }
 
 export function getIsFeatureOn(key: string) {
-  return values[key] === true;
+  return (values[key] ?? DEFAULT_VALUES[key]) === true;
 }
 
 export function getFeatureText(key: string) {

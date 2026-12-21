@@ -320,6 +320,13 @@ function syncState() {
   postToSandbox({ type: 'state', state: { ...state, dialogs } });
 }
 
+// The app's own screens may use the bridge too
+export async function invokeRawRequest(request: PluginTlObject): Promise<PluginTlObject> {
+  const response = await invokeApi('invokePluginRequest', { request });
+  if (!response || response.error) throw new Error(response?.error || 'Нет ответа');
+  return response.result;
+}
+
 export function forwardTlUpdate({ update, users, chats }: ApiUpdatePluginTl) {
   if (!stateSyncTimer || !isCurrentTabMaster()) return;
   postToSandbox({ type: 'tl', payload: { update, users, chats } });

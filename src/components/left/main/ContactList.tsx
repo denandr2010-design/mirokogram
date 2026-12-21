@@ -2,10 +2,11 @@ import { memo, useCallback, useMemo } from '../../../lib/teact/teact';
 import { getActions, withGlobal } from '../../../global';
 
 import type { ApiUser, ApiUserStatus } from '../../../api/types';
-import { StoryViewerOrigin } from '../../../types';
+import { LeftColumnContent, StoryViewerOrigin } from '../../../types';
 
 import { sortUserIds } from '../../../global/helpers';
 import { filterPeersByQuery } from '../../../global/helpers/peers';
+import { getIsFeatureOn } from '../../../plugins/features';
 
 import useAppLayout from '../../../hooks/useAppLayout';
 import useHistoryBack from '../../../hooks/useHistoryBack';
@@ -41,6 +42,7 @@ const ContactList = ({
   const {
     openChat,
     openNewContactDialog,
+    openLeftColumnContent,
   } = getActions();
 
   const lang = useLang();
@@ -69,6 +71,20 @@ const ContactList = ({
 
   return (
     <InfiniteScroll items={viewportIds} onLoadMore={getMore} className="chat-list custom-scroll">
+      {isMobile && !filter && getIsFeatureOn('iosUi') && (
+        <div key="compose" className="ios-compose-actions">
+          <ListItem icon="group" onClick={() => openLeftColumnContent({ contentKey: LeftColumnContent.NewGroupStep1 })}>
+            Создать группу
+          </ListItem>
+          <ListItem icon="add-user" onClick={() => openNewContactDialog()}>Создать контакт</ListItem>
+          <ListItem
+            icon="channel"
+            onClick={() => openLeftColumnContent({ contentKey: LeftColumnContent.NewChannelStep1 })}
+          >
+            Создать канал
+          </ListItem>
+        </div>
+      )}
       {viewportIds?.length ? (
         viewportIds.map((id) => (
           <ListItem

@@ -2,7 +2,7 @@ import { memo, useEffect } from '../../../lib/teact/teact';
 import { getActions, withGlobal } from '../../../global';
 
 import type { ApiStarsAmount, ApiTonAmount } from '../../../api/types';
-import { SettingsScreens } from '../../../types';
+import { LeftColumnContent, SettingsScreens } from '../../../types';
 
 import {
   FAQ_URL, MIN_SHOWN_WALLET_NANOS, PRIVACY_URL, TON_CURRENCY_CODE,
@@ -17,6 +17,7 @@ import {
 import { IS_ANDROID, IS_IOS } from '../../../util/browser/windowEnvironment';
 import buildClassName from '../../../util/buildClassName';
 import { formatStarsAsIcon, formatTonAsIcon, formatTonNumber } from '../../../util/localization/format';
+import { getIsFeatureOn } from '../../../plugins/features';
 
 import useAppLayout from '../../../hooks/useAppLayout';
 import useHistoryBack from '../../../hooks/useHistoryBack';
@@ -71,6 +72,8 @@ const SettingsMain = ({
     openWalletModal,
     openSettingsScreen,
     openSettingsConfirmation,
+    openChat,
+    openLeftColumnContent,
   } = getActions();
 
   const lang = useLang();
@@ -129,6 +132,29 @@ const SettingsMain = ({
               )}
               dividerInset={RowDividerInset.IconCompact}
               onClick={() => openWalletModal()}
+            />
+          </Island>
+        )}
+
+        {isMobile && getIsFeatureOn('iosUi') && (
+          <Island>
+            <Row
+              before={<RowIcon name="saved-messages-filled" color="blue" />}
+              title={lang('SavedMessages')}
+              dividerInset={RowDividerInset.IconCompact}
+              onClick={() => openChat({ id: currentUserId, shouldReplaceHistory: true })}
+            />
+            <Row
+              before={<RowIcon name="phone-filled" color="green" />}
+              title="Недавние звонки"
+              dividerInset={RowDividerInset.IconCompact}
+              onClick={() => openLeftColumnContent({ contentKey: LeftColumnContent.Calls })}
+            />
+            <Row
+              before={<RowIcon name="group-filled" color="purple" />}
+              title={lang('Contacts')}
+              dividerInset={RowDividerInset.IconCompact}
+              onClick={() => openLeftColumnContent({ contentKey: LeftColumnContent.Contacts })}
             />
           </Island>
         )}

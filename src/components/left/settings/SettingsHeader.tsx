@@ -311,6 +311,7 @@ const SettingsHeader = ({
 
   return (
     <div
+      data-screen={currentScreen === SettingsScreens.Main ? 'Main' : undefined}
       className={hasProfileBackground && currentScreen === SettingsScreens.Main
         ? 'left-header' : 'left-header secondary'}
       data-testid="settings-header"

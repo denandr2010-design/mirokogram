@@ -458,6 +458,7 @@ const Chat = ({
     isSelected && 'selected',
     isSelectedForum && 'selected-forum',
     isPreview && 'standalone',
+    isPinned && 'mg-pinned',
     isCommunity && 'community',
     areTagsEnabled && withTags && 'chat-item-with-tags',
     className,
