@@ -66,7 +66,6 @@ tg.onMessage(async (msg) => {
 ## Ограничения
 
 - Плагины работают в изолированной песочнице: у них нет доступа к странице, сессии и ключам аккаунта.
-- Python-плагины exteraGram не поддерживаются, но их логику обычно легко переписать на JS.
 - Когда сайт закрыт или свёрнут, плагины не работают.
 
 ## Плагины exteraGram (.plugin)
@@ -78,12 +77,17 @@ Python-плагины от exteraGram ставятся так же, как JS: �
 - `on_plugin_load` / `on_plugin_unload`, `create_settings` (Header, Switch, Input, Selector, Text, Divider, EditText, вложенные страницы), `get_setting` / `set_setting`;
 - `add_on_send_message_hook` и `on_send_message_hook`: изменение и отмена исходящих (`HookStrategy.MODIFY`, `CANCEL`, `MODIFY_FINAL`), а также хук запроса `TL_messages_sendMessage`;
 - хуки входящих: `TL_updateNewMessage`, `TL_updateNewChannelMessage`, `TL_updateShortMessage`, `TL_updateShortChatMessage`, `TL_updates`;
-- `send_message`, `send_text` (в том числе `parse_mode="markdown"` и `"html"`), `edit_message`, `send_request` для `TL_messages_getHistory`;
-- `get_messages_controller().getUser()/getChat()/getInputPeer()`, `get_user_config().getClientUserId()`;
-- `BulletinHelper`, `AlertDialogBuilder`, `run_on_queue`, `run_on_ui_thread`, `threading.Thread`, `copy_to_clipboard`;
+- `send_message`, `send_text` (в том числе `parse_mode="markdown"` и `"html"`), `edit_message`, `send_photo`, `send_document`, `send_video`, `send_audio`;
+- `send_request`: запросы к Telegram из разделов `messages`, `channels`, `users`, `contacts`, `stories`, `photos`, `folders`, `stats` и часть `account` и `help`;
+- `get_messages_controller()` (пользователи, чаты, диалоги и прочитанность), `get_user_config()`, `NotificationCenter` с событиями `didReceiveNewMessages`, `messagesDeleted`, `replaceMessagesObjects`, `FileLoader`, `MediaDataController`, открытый чат через `get_last_fragment()`;
+- `threading` (потоки, `Lock`, `Event`, `Timer`, `ThreadPoolExecutor`) и `time.sleep`: нужны iOS 27 или свежий Chrome;
+- `BulletinHelper`, `AlertDialogBuilder` и `AlertDialog.Builder` с текстом, полями ввода и галочками, `run_on_queue`, `run_on_ui_thread`, `copy_to_clipboard`, `file_utils`;
 - пункты меню `add_menu_item`: `MESSAGE_CONTEXT_MENU` появляется в меню сообщения, остальные — кнопками на странице плагина;
-- `requests` и `urllib` для запросов в интернет (сервер должен разрешать CORS).
+- `requests` и `urllib` для запросов в интернет, в том числе отправка файлов (сервер должен разрешать CORS);
+- подсказки команд над полем ввода: команды берутся у плагина «Подсказки команд», из `builtins.EXTERA_COMMAND_HINTS` и у JS-плагинов.
 
-**Не работает** (на сайте этого просто нет): перехват Java-методов (`hook_method`, `hook_utils`), андроидные View и экраны, файлы и медиа, остальные TL-запросы. Такие вызовы не роняют плагин, а пишут предупреждение в его логи.
+**Не работает** (на сайте этого просто нет): перехват Java-методов (`hook_method`), свои андроидные экраны и окна поверх чата. Такие вызовы не роняют плагин, а пишут предупреждение в его логи.
+
+**Закрыто специально:** вход, пароли, сессии, оплата, удаление каналов и чат с кодами входа. Но плагин может читать переписку и писать от твоего имени, поэтому ставь только те, которым доверяешь.
 
 Поддержка плагинов в формате exteraGram основана на SDK [exteraGram](https://github.com/exteraSquad/exteraGram) (GPL-3.0).

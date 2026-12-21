@@ -1,0 +1,108 @@
+// Styles of the optional features from `src/plugins/features.ts`
+
+html.theme-dark body.mg-amoled {
+  --color-background: #000;
+  --color-background-secondary: #000;
+  --color-background-secondary-accent: #0d0d0d;
+  --color-background-selected: #1a1a1a;
+  --color-chat-hover: #141414;
+  --color-item-hover: #141414;
+  --color-item-active: #1c1c1c;
+  --color-borders: #1f1f1f;
+  --color-dividers: #1f1f1f;
+  --theme-background-color: #000;
+}
+
+body.mg-noTails {
+  .svg-appendix {
+    display: none;
+  }
+
+  .Message .message-content.has-appendix {
+    border-end-start-radius: var(--border-radius-messages);
+    border-end-end-radius: var(--border-radius-messages);
+  }
+}
+
+body.mg-wideMessages {
+  .messages-container {
+    max-width: none;
+  }
+
+  .Message {
+    --max-width: calc(100vw - 5rem);
+  }
+}
+
+body.mg-plainWallpaper #Main .mg-wallpaper {
+  display: none;
+}
+
+body.mg-hideFolders .mg-folder-tabs,
+body.mg-hideFab #LeftColumn .FloatingActionButton,
+body.mg-hidePreview .Chat .last-message,
+body.mg-hideMutedBadges .Chat .mg-muted-badge,
+body.mg-hideEmojiStatus .mg-emoji-status,
+body.mg-hideReactions .Message .Reactions,
+body.mg-hideShareButton .Message .message-action-buttons-container,
+body.mg-hideComments .Message .CommentButton,
+body.mg-hideBotButton .composer-action-button.bot-menu,
+body.mg-hideGroupAvatars .mg-group-avatar,
+body.mg-hidePhone .mg-phone {
+  display: none !important;
+}
+
+.Message.mg-filtered .content-inner:not(:active) {
+  opacity: 0.4;
+  filter: blur(0.375rem);
+}
+
+body.mg-streamer {
+  .fullName,
+  .last-message,
+  .message-title-name,
+  .Chat .Avatar,
+  .ChatInfo .Avatar,
+  .mg-group-avatar,
+  .Message .content-inner {
+    filter: blur(0.4375rem);
+  }
+
+  .Chat:active,
+  .ChatInfo:active {
+    .fullName,
+    .last-message,
+    .Avatar {
+      filter: none;
+    }
+  }
+
+  .Message:active .content-inner,
+  .mg-group-avatar:active {
+    filter: none;
+  }
+}
+
+@keyframes mg-snow {
+  to {
+    background-position: 20rem 40rem, -15rem 30rem, 10rem 50rem;
+  }
+}
+
+body.mg-snow::after {
+  pointer-events: none;
+  content: "";
+
+  position: fixed;
+  z-index: 10000;
+  inset: 0;
+
+  opacity: 0.7;
+  background-image:
+    radial-gradient(circle at 25% 15%, #fff 0.125rem, transparent 0.1875rem),
+    radial-gradient(circle at 70% 60%, #fff 0.0938rem, transparent 0.1563rem),
+    radial-gradient(circle at 45% 80%, #fff 0.1563rem, transparent 0.25rem);
+  background-size: 10rem 10rem, 7.5rem 7.5rem, 10rem 12.5rem;
+
+  animation: mg-snow 14s linear infinite;
+}

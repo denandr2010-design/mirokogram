@@ -169,6 +169,7 @@ import stopEvent from '../../util/stopEvent';
 import { getUtf8Length } from '../../util/text/textFormat';
 import { EMPTY_RICH_MEDIA_CAPTION } from '../../util/tiptap/richMedia';
 import windowSize from '../../util/windowSize';
+import { confirmFeature } from '../../plugins/messageFeatures';
 import applyIosAutoCapitalizationFix from '../middle/composer/helpers/applyIosAutoCapitalizationFix';
 import buildAttachment, {
   buildAttachmentWithVideoCover,
@@ -2421,6 +2422,7 @@ const Composer = ({
   });
 
   const handleGifSelect = useLastCallback((gif: ApiVideo, isSilent?: boolean, isScheduleRequested?: boolean) => {
+    if (!confirmFeature('confirmStickers', 'Отправить GIF?')) return;
     if (!validateEphemeralReply() || (isEphemeralReply && isScheduleRequested)) return;
 
     if (!currentMessageList && !storyId) {
@@ -2464,6 +2466,7 @@ const Composer = ({
     shouldPreserveInput = false,
     canUpdateStickerSetsOrder?: boolean,
   ) => {
+    if (!confirmFeature('confirmStickers', 'Отправить стикер?')) return;
     if (!validateEphemeralReply() || (isEphemeralReply && isScheduleRequested)) return;
 
     if (!currentMessageList && !storyId) {
@@ -3000,6 +3003,7 @@ const Composer = ({
         handleSendWithConfirmation();
         break;
       case MainButtonState.Record: {
+        if (!confirmFeature('confirmVoice', 'Начать запись?')) return;
         if (areRecordingsNotAllowed) {
           if (!canSendVoiceByPrivacy) {
             showNotification({

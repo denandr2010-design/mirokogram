@@ -266,7 +266,7 @@ const SenderGroupContainer = ({
   return (
     <div id={id} className={className}>
       {shouldRender && (
-        <div ref={avatarRef} className={styles.avatarContainer}>
+        <div ref={avatarRef} className={buildClassName(styles.avatarContainer, 'mg-group-avatar')}>
           {renderAvatar()}
           {shouldRenderContextMenu && renderContextMenu()}
         </div>

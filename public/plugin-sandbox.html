@@ -2,7 +2,7 @@
 <html>
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://cdn.jsdelivr.net blob:; worker-src blob:; connect-src https: wss: data: blob:; img-src https: data: blob:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://cdn.jsdelivr.net blob: data:; worker-src blob: data:; connect-src https: wss: data: blob:; img-src https: data: blob:">
   <title>Mirokogram plugin sandbox</title>
 </head>
 <body>
@@ -406,23 +406,74 @@ self.onmessage = async (e) => {
     failed: undefined,
   };
 
+  // Browsers disagree on what an opaque-origin page may start: Chrome runs module workers from data: URLs only.
+  // Pyodide refuses classic workers, but works in them once `importScripts` is out of sight.
+  const PY_WORKER_KINDS = [
+    { type: 'module', isDataUrl: true },
+    { type: 'module', isDataUrl: false },
+    { type: 'classic', isDataUrl: false },
+  ];
+  const PY_WORKER_BOOT_TIMEOUT = 5000;
+
   function ensurePyWorker(sdkBase) {
     if (py.worker || py.failed) return py.worker;
-    try {
-      const source = document.getElementById('py-worker-source').textContent;
-      const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
-      py.worker = new Worker(url, { type: 'module' });
-    } catch (err) {
-      py.failed = format(err);
-      return undefined;
-    }
-    py.worker.onmessage = handlePyWorkerMessage;
-    py.worker.onerror = (e) => {
-      py.failed = e.message || 'worker error';
-      py.plugins.forEach((id) => post({ type: 'loaded', id, error: `Python не запустился: ${py.failed}` }));
-    };
-    py.worker.postMessage({ type: 'init', sdkBase });
+    const queue = [];
+    // Stands in for the worker until one of the kinds starts
+    py.worker = { postMessage: (message) => queue.push(message) };
+    startPyWorker(0, sdkBase, queue);
     return py.worker;
+  }
+
+  function startPyWorker(index, sdkBase, queue) {
+    const kind = PY_WORKER_KINDS[index];
+    if (!kind) {
+      failPy('браузер не разрешает фоновые процессы в песочнице');
+      return;
+    }
+
+    const source = document.getElementById('py-worker-source').textContent;
+    const code = `${kind.type === 'classic' ? 'self.importScripts = undefined;' : ''}postMessage({ type: 'boot' });\n${source}`;
+    let worker;
+    let timer;
+    let isSettled = false;
+
+    const tryNext = () => {
+      if (isSettled) return;
+      isSettled = true;
+      clearTimeout(timer);
+      worker?.terminate();
+      startPyWorker(index + 1, sdkBase, queue);
+    };
+
+    try {
+      const url = kind.isDataUrl ? `data:text/javascript;charset=utf-8,${encodeURIComponent(code)}`
+        : URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+      worker = new Worker(url, { type: kind.type });
+    } catch (err) {
+      tryNext();
+      return;
+    }
+
+    timer = setTimeout(tryNext, PY_WORKER_BOOT_TIMEOUT);
+    worker.onerror = tryNext;
+    worker.onmessage = (e) => {
+      if (isSettled || e.data.type !== 'boot') return;
+      isSettled = true;
+      clearTimeout(timer);
+      py.worker = worker;
+      worker.onmessage = handlePyWorkerMessage;
+      worker.onerror = (error) => failPy(error.message || 'worker error');
+      worker.postMessage({ type: 'init', sdkBase });
+      queue.forEach((message) => worker.postMessage(message));
+    };
+  }
+
+  function failPy(reason) {
+    py.failed = reason;
+    py.worker = undefined;
+    py.plugins.forEach((id) => post({ type: 'loaded', id, error: `Python не запустился: ${reason}` }));
+    py.pending.forEach((resolve) => resolve(undefined));
+    py.pending.clear();
   }
 
   function pyRequest(message, timeout) {
@@ -444,8 +495,7 @@ self.onmessage = async (e) => {
       case 'ready':
         break;
       case 'initError':
-        py.failed = data.error;
-        py.plugins.forEach((id) => post({ type: 'loaded', id, error: `Python не запустился: ${data.error}` }));
+        failPy(data.error);
         break;
       case 'loaded':
         if (data.hasSendHooks) py.sendHooks.add(data.id); else py.sendHooks.delete(data.id);

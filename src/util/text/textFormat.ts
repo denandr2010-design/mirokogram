@@ -1,6 +1,7 @@
 import type { LangFn } from '../localization';
 
 import EMOJI_REGEX from '../../lib/twemojiRegex';
+import { getIsFeatureOn } from '../../plugins/features';
 import fixNonStandardEmoji from '../emoji/fixNonStandardEmoji';
 import { floor } from '../math';
 import withCache from '../withCache';
@@ -14,6 +15,8 @@ export function getUtf8Length(value: string) {
 }
 
 export function formatIntegerCompact(lang: LangFn, views: number) {
+  if (getIsFeatureOn('exactNumbers')) return lang.number(views);
+
   if (views < 1e3) {
     return lang.number(views);
   }

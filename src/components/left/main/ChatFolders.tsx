@@ -15,6 +15,7 @@ import buildClassName from '../../../util/buildClassName';
 import captureEscKeyListener from '../../../util/captureEscKeyListener';
 import { captureEvents, SwipeDirection } from '../../../util/captureEvents';
 import { resolveTransitionName } from '../../../util/resolveTransitionName';
+import { getIsFeatureOn } from '../../../plugins/features';
 
 import useFolderTabs from '../../../hooks/useFolderTabs';
 import useHistoryBack from '../../../hooks/useHistoryBack';
@@ -88,7 +89,7 @@ const ChatFolders = ({
   }, [activeChatFolder, updateScrollState]);
 
   const { ref, shouldRender: shouldRenderStoryRibbon } = useShowTransition({
-    isOpen: isStoryRibbonShown,
+    isOpen: isStoryRibbonShown && !getIsFeatureOn('hideStories'),
     className: false,
     withShouldRender: true,
   });

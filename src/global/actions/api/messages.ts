@@ -81,6 +81,8 @@ import { decodeSpeechAudio } from '../../../util/speech/speechAudio';
 import { joinWords, transcribeAudio as transcribeSpeech } from '../../../util/speech/speechRecognition';
 import { cancelVideoAttachmentProcessing, processVideoAttachment } from '../../../util/videoProcessingQueue';
 import { callApi, cancelApiProgress } from '../../../api/gramjs';
+import { getIsFeatureOn } from '../../../plugins/features';
+import { applyOutgoingFeatures } from '../../../plugins/messageFeatures';
 import { processOutgoingMessage } from '../../../plugins/pluginHost';
 import {
   checkRichListItem,
@@ -625,6 +627,7 @@ addActionHandler('sendMessage', async (global, actions, payload): Promise<void> 
     } else if (pluginResult.text !== undefined && pluginResult.text !== payload.text) {
       payload = { ...payload, text: pluginResult.text, entities: undefined };
     }
+    payload = { ...payload, ...applyOutgoingFeatures(payload.text!, payload.entities) };
     global = getGlobal();
   }
 
@@ -3586,7 +3589,8 @@ addActionHandler('openUrl', async (global, actions, payload): Promise<void> => {
 
   const isWhitelisted = appConfig.whitelistedDomains.includes(parsedUrl.hostname);
 
-  const shouldDisplayModal = !urlWithProtocol.match(RE_TELEGRAM_LINK) && !shouldSkipModal && !isWhitelisted;
+  const shouldDisplayModal = !urlWithProtocol.match(RE_TELEGRAM_LINK) && !shouldSkipModal && !isWhitelisted
+    && !getIsFeatureOn('directLinks');
 
   if (shouldDisplayModal) {
     actions.toggleSafeLinkModal({ url: urlWithProtocol, tabId });

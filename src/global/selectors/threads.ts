@@ -4,6 +4,7 @@ import { type ApiMessage, MAIN_THREAD_ID } from '../../api/types';
 
 import { ANONYMOUS_USER_ID, GENERAL_TOPIC_ID } from '../../config';
 import { getCurrentTabId } from '../../util/establishMultitabRole';
+import { getIsFeatureOn } from '../../plugins/features';
 import { isChatBasicGroup, isChatSuperGroup } from '../helpers';
 import { getMessageForumTopicId, getMessageReplyInfo } from '../helpers/replies';
 import { selectChat } from './chats';
@@ -112,7 +113,8 @@ export function selectDraft<T extends GlobalState>(global: T, chatId: string, th
 }
 
 export function selectNoWebPage<T extends GlobalState>(global: T, chatId: string, threadId: ThreadId) {
-  return selectThreadLocalStateParam(global, chatId, threadId, 'noWebPage');
+  return selectThreadLocalStateParam(global, chatId, threadId, 'noWebPage')
+    ?? (getIsFeatureOn('noLinkPreview') || undefined);
 }
 
 export function selectReplyStack<T extends GlobalState>(

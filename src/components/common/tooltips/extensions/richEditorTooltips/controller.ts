@@ -89,7 +89,9 @@ export class RichEditorTooltipsController {
   }
 
   public updateSuggestion(surface: RichEditorTooltipSurface, props: RichEditorTooltipSuggestion) {
-    if (this.isDestroyed || !this.config[surface]?.isEnabled()) {
+    const isPluginHint = surface === 'command' && props.query.startsWith('.');
+    const isEnabled = isPluginHint ? this.config.command?.isPluginHintEnabled() : this.config[surface]?.isEnabled();
+    if (this.isDestroyed || !isEnabled) {
       return;
     }
 

@@ -135,6 +135,17 @@ const SettingsMain = ({
 
         <Island>
           <Row
+            before={<RowIcon name="tools" color="purple" />}
+            title="Настройки Mirokogram"
+            subtitle="Функции, оформление, меню сообщений"
+            dividerInset={RowDividerInset.IconCompact}
+            onClick={() => openSettingsScreen({ screen: SettingsScreens.Features })}
+            testId="settings-features"
+          />
+        </Island>
+
+        <Island>
+          <Row
             before={<RowIcon name="account-filled" color="blue" />}
             title={lang('SettingsAccount')}
             subtitle={lang('SettingsAccountDesc')}

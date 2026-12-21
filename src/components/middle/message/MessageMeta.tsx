@@ -14,6 +14,7 @@ import {
 import { formatStarsAsIcon } from '../../../util/localization/format';
 import { getRepeatPeriodText } from '../../../util/scheduledMessages';
 import { formatIntegerCompact } from '../../../util/text/textFormat';
+import { getIsFeatureOn } from '../../../plugins/features';
 import renderText from '../../common/helpers/renderText';
 
 import useFlag from '../../../hooks/useFlag';
@@ -143,7 +144,9 @@ const MessageMeta = ({
       return formatEditedDate(lang, message.date, message.editDate!, withFullDate, message.isVideoProcessingPending);
     }
 
-    const time = formatDateTime(lang, secondsToDate(message.date), { time: 'short' });
+    const time = formatDateTime(
+      lang, secondsToDate(message.date), { time: getIsFeatureOn('seconds') ? 'long' : 'short' },
+    );
     const baseDate = !withFullDate
       ? time
       : formatCompactTimestamp(lang, secondsToDate(message.forwardInfo?.date || message.date), { withTime: true });
@@ -224,6 +227,7 @@ const MessageMeta = ({
         {message.isEdited && !shouldShowPrimaryEditedDate && `${lang('MessageMetaEdited')} `}
         {message.isVideoProcessingPending && !shouldShowPrimaryEditedDate && `${lang('MessageMetaApproximate')} `}
         {date}
+        {getIsFeatureOn('showMessageId') && ` · ${message.id}`}
       </span>
       {outgoingStatus && (
         <MessageOutgoingStatus status={outgoingStatus} />

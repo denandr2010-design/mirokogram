@@ -333,6 +333,13 @@ export function dispatchSentMessage(message: ApiMessage) {
   });
 }
 
+export function showPluginDialog(dialog: PluginDialog) {
+  return new Promise<PluginDialogResult>((resolve) => {
+    dialogQueue = [...dialogQueue, { dialog, resolve }];
+    notify();
+  });
+}
+
 export function getCurrentPluginDialog() {
   return dialogQueue[0]?.dialog;
 }
@@ -767,10 +774,7 @@ function callHostMethod(method: string, args: unknown[]): unknown {
     }
     case 'alert': {
       const [dialog] = args as [PluginDialog];
-      return new Promise<PluginDialogResult>((resolve) => {
-        dialogQueue = [...dialogQueue, { dialog, resolve }];
-        notify();
-      });
+      return showPluginDialog(dialog);
     }
     case 'invokeTl': {
       const [request] = args as [PluginTlObject];

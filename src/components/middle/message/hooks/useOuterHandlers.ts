@@ -9,6 +9,8 @@ import { IS_ANDROID, IS_TOUCH_ENV } from '../../../../util/browser/windowEnviron
 import { captureEvents, SwipeDirection } from '../../../../util/captureEvents';
 import stopEvent from '../../../../util/stopEvent';
 import windowSize from '../../../../util/windowSize';
+import { getIsFeatureOn } from '../../../../plugins/features';
+import { runDoubleTapFeature } from '../../../../plugins/messageFeatures';
 import { REM } from '../../../common/helpers/mediaDimensions';
 import { preventMessageInputBlur } from '../../helpers/preventMessageInputBlur';
 
@@ -79,7 +81,7 @@ export default function useOuterHandlers(
 
   const handleSendQuickReaction = useLastCallback((e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
     e.stopPropagation();
-    if (isEphemeral) return;
+    if (isEphemeral || runDoubleTapFeature(chatId, messageId, canReply)) return;
     sendDefaultReaction({
       chatId,
       messageId,
@@ -170,7 +172,8 @@ export default function useOuterHandlers(
   }
 
   useSwipeToReply(
-    containerRef, messageId, isInSelectMode, canReply, isContextMenuShown, markSwiped, unmarkSwiped,
+    containerRef, messageId, isInSelectMode, canReply && !getIsFeatureOn('noSwipeReply'),
+    isContextMenuShown, markSwiped, unmarkSwiped,
     getIsMessageListReady, isEphemeral,
   );
 

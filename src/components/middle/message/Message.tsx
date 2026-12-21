@@ -148,6 +148,7 @@ import { getServerTime } from '../../../util/serverTime';
 import stopEvent from '../../../util/stopEvent';
 import { getRichQuoteTexts } from '../../../util/text/richQuote';
 import { isElementInViewport } from '../../../util/visibility/isElementInViewport';
+import { getIsHiddenByWords } from '../../../plugins/features';
 import { getStickerDimensions, REM } from '../../common/helpers/mediaDimensions';
 import renderText from '../../common/helpers/renderText';
 import { getCustomEmojiSize } from '../composer/helpers/customEmoji';
@@ -847,6 +848,7 @@ const Message = ({
 
   const containerClassName = buildClassName(
     'Message message-list-item',
+    getIsHiddenByWords(message.content.text?.text) && 'mg-filtered',
     isFirstInGroup && 'first-in-group',
     isProtected && 'hide-on-print',
     isProtected ? 'is-protected' : 'allow-selection',

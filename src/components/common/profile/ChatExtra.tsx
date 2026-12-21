@@ -50,6 +50,7 @@ import { copyTextToClipboard } from '../../../util/clipboard';
 import { formatPhoneNumberWithCode } from '../../../util/phoneNumber';
 import stopEvent from '../../../util/stopEvent';
 import { extractCurrentThemeParams } from '../../../util/themeStyle';
+import { getIsFeatureOn } from '../../../plugins/features';
 import { ChatAnimationTypes } from '../../left/main/hooks';
 import formatUsername from '../helpers/formatUsername';
 import renderText from '../helpers/renderText';
@@ -314,6 +315,11 @@ const ChatExtra = ({
     showNotification({ message: { key } });
   }
 
+  const handleIdClick = useLastCallback(() => {
+    copyTextToClipboard(chatOrUserId);
+    showNotification({ message: 'ID скопирован' });
+  });
+
   const formattedNumber = phoneNumber && formatPhoneNumberWithCode(phoneCodeList, phoneNumber);
 
   const handlePhoneClick = useLastCallback(() => {
@@ -479,7 +485,7 @@ const ChatExtra = ({
           <ListItem
             icon="phone-filled"
             iconBg="green"
-            className={styles.phone}
+            className={buildClassName(styles.phone, 'mg-phone')}
             multiline
             narrow
             ripple
@@ -491,6 +497,12 @@ const ChatExtra = ({
           </ListItem>
         )}
         {activeUsernames && renderUsernames(activeUsernames)}
+        {getIsFeatureOn('showIds') && (
+          <ListItem icon="info-filled" iconBg="blue" multiline narrow ripple onClick={handleIdClick}>
+            <span className="title">{chatOrUserId}</span>
+            <span className="subtitle">ID</span>
+          </ListItem>
+        )}
         {description && Boolean(description.length) && (
           <ListItem
             icon="info-filled"

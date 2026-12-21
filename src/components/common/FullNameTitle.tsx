@@ -161,7 +161,7 @@ const FullNameTitle = ({
           {!noFake && fakeType && <FakeIcon fakeType={fakeType} />}
           {canShowEmojiStatus && emojiStatus && (
             <Transition
-              className={styles.statusTransition}
+              className={buildClassName(styles.statusTransition, 'mg-emoji-status')}
               slideClassName={styles.statusTransitionSlide}
               activeKey={Number(emojiStatus.documentId)}
               name="slideFade"

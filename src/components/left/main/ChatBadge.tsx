@@ -258,6 +258,7 @@ const ChatBadge = ({
       isCustom
       className={buildClassName(
         styles.transition,
+        isMuted && 'mg-muted-badge',
         isSelected && styles.selected,
         isOnAvatar && styles.onAvatar,
         transitionClassName,

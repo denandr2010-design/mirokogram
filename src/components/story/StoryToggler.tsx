@@ -10,6 +10,7 @@ import type { StoryUpload } from '../../types';
 import { ANIMATION_END_DELAY, PREVIEW_AVATAR_COUNT } from '../../config';
 import { selectIsForumPanelOpen, selectPerformanceSettingsValue, selectTabState } from '../../global/selectors';
 import { compact } from '../../util/iteratees';
+import { getIsFeatureOn } from '../../plugins/features';
 import { animateClosing, animateOpening, ANIMATION_DURATION } from './helpers/ribbonAnimation';
 import { getLastStoryUploadByPeerId, mergeStoryUploadPeerIds } from './helpers/storyUploads';
 
@@ -80,7 +81,7 @@ function StoryToggler({
       .slice(0, PREVIEW_AVATAR_COUNT)
   ), [peerIds, usersById, chatsById, currentUserId, isSelfInStack]);
 
-  const isVisible = canShow && isShown;
+  const isVisible = canShow && isShown && !getIsFeatureOn('hideStories');
   // For some reason, setting 'slow' here also fixes scroll freezes on iOS when collapsing Story Ribbon
   const { ref, shouldRender } = useShowTransition<HTMLButtonElement>({
     isOpen: isVisible,

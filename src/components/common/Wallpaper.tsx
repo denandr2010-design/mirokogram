@@ -113,7 +113,7 @@ const Wallpaper = ({
     <div
       ref={containerRef}
       id={id}
-      className={className}
+      className={buildClassName(className, 'mg-wallpaper')}
       style={buildStyle(background.rootStyle, style) || undefined}
       inert={inert}
       onClick={onClick}

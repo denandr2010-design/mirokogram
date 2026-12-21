@@ -50,6 +50,7 @@ import MenuSeparator from '../../ui/MenuSeparator';
 import NestedMenuItem from '../../ui/NestedMenuItem';
 import Skeleton from '../../ui/placeholder/Skeleton';
 import DeleteMenuItem from './DeleteMenuItem';
+import FeatureMessageMenuItems from './FeatureMessageMenuItems';
 import LastEditTimeMenuItem from './LastEditTimeMenuItem';
 import PluginMessageMenuItems from './PluginMessageMenuItems';
 import { prewarmReactionPicker } from './reactions/ReactionPicker.async';
@@ -628,6 +629,7 @@ const MessageContextMenu = ({
         {canRepostToStory && (
           <MenuItem icon="play-story" onClick={onRepostToStory}>{lang('StoryRepostToStory')}</MenuItem>
         )}
+        <FeatureMessageMenuItems message={message} canForward={canForward} onClose={onClose} />
         <PluginMessageMenuItems message={message} onClose={onClose} />
         {canSelect && <MenuItem icon="select" onClick={onSelect}>{lang('CommonSelect')}</MenuItem>}
         {canReport && <MenuItem icon="flag" onClick={onReport}>{lang('ReportPeerReport')}</MenuItem>}

@@ -35,7 +35,7 @@ const ChatFolderTabList = ({
   });
 
   return (
-    <div className={buildClassName(styles.root)}>
+    <div className={buildClassName(styles.root, 'mg-folder-tabs')}>
       <TabList
         tabs={tabs}
         activeTab={activeTab}
