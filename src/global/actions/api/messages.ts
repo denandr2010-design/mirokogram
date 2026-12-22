@@ -615,8 +615,11 @@ addActionHandler('sendMessage', async (global, actions, payload): Promise<void> 
     type = 'thread';
   }
 
+  // The composer drops the draft, and the reply with it, while plugins are still looking at the text
+  const draft = selectDraft(global, chatId!, threadId!);
+
   if (payload.text && chatId && !payload.richMessage) {
-    const pluginDraftReply = threadId ? selectDraft(global, chatId, threadId)?.replyInfo : undefined;
+    const pluginDraftReply = draft?.replyInfo;
     const pluginResult = await processOutgoingMessage({
       chatId,
       text: payload.text,
@@ -645,7 +648,6 @@ addActionHandler('sendMessage', async (global, actions, payload): Promise<void> 
 
   const chat = selectChat(global, chatId!)!;
   const user = selectUser(global, chatId!);
-  const draft = selectDraft(global, chatId!, threadId!);
   const { forwardMessages } = selectTabState(global, tabId);
   const hasQueuedForwards = !isStoryReply && forwardMessages.toChatId === chatId
     && Boolean(forwardMessages.messageIds?.length);

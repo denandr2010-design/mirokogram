@@ -438,7 +438,12 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
       title: 'Главное снизу значками',
       description: 'Ответить, скопировать, переслать и удалить встают в ряд под остальными пунктами',
     },
-    { key: 'menuDim', type: 'switch', title: 'Размывать чат под меню' },
+    {
+      key: 'menuDim',
+      type: 'switch',
+      title: 'Поднимать сообщение',
+      description: 'При зажатии сообщение встаёт по центру, а чат темнеет',
+    },
     { key: 'menuSolid', type: 'switch', title: 'Меню без стекла' },
     { key: 'bigMenu', type: 'switch', title: 'Крупные пункты' },
     { key: 'hideMenuReactions', type: 'switch', title: 'Без панели реакций' },
@@ -600,7 +605,9 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
 
 const STORAGE_KEY = 'tt-features';
 const BODY_CLASS_PREFIX = 'mg-';
-const DEFAULT_VALUES: Record<string, FeatureValue> = { iosUi: IS_IOS, motion: IS_IOS, typingMotion: IS_IOS };
+const DEFAULT_VALUES: Record<string, FeatureValue> = {
+  iosUi: IS_IOS, motion: IS_IOS, typingMotion: IS_IOS, menuDim: IS_IOS,
+};
 
 let values: Record<string, FeatureValue> = readValues();
 const listeners = new Set<NoneToVoidFunction>();

@@ -1,5 +1,5 @@
 import {
-  memo, useEffect, useMemo, useRef,
+  memo, useEffect, useLayoutEffect, useMemo, useRef,
 } from '../../../lib/teact/teact';
 import { getActions } from '../../../global';
 
@@ -31,6 +31,8 @@ import buildClassName from '../../../util/buildClassName';
 import { isUserId } from '../../../util/entities/ids';
 import { EXTENDED_MENU_KEY } from '../../../util/keyboardShortcuts/registry';
 import { disableScrolling } from '../../../util/scrollLock';
+import { getIsFeatureOn } from '../../../plugins/features';
+import { findLiftableMessage, liftMessage } from '../../../plugins/messageLift';
 import { REM } from '../../common/helpers/mediaDimensions';
 import renderText from '../../common/helpers/renderText';
 import { getMessageCopyOptions } from './helpers/copyOptions';
@@ -314,6 +316,10 @@ const MessageContextMenu = ({
 
   const [isReady, markIsReady, unmarkIsReady] = useFlag();
   const { isMobile } = useAppLayout();
+  const shouldLift = isMobile && getIsFeatureOn('iosUi') && getIsFeatureOn('menuDim');
+  const liftedMessage = useMemo(
+    () => (shouldLift ? findLiftableMessage(message.id) : undefined), [shouldLift, message.id],
+  );
   const seenByDatesCount = useMemo(() => (seenByDates ? Object.keys(seenByDates).length : 0), [seenByDates]);
   const totalSeenCount = useMemo(() => {
     const ids = new Set(seenByDates ? Object.keys(seenByDates) : []);
@@ -424,6 +430,11 @@ const MessageContextMenu = ({
     };
   }, [isOpen]);
 
+  useLayoutEffect(() => {
+    if (!isOpen || !liftedMessage) return undefined;
+    return liftMessage(liftedMessage, menuRef.current!);
+  }, [isOpen, liftedMessage]);
+
   useEffect(() => {
     return disableScrolling(scrollableRef.current, '.ReactionPicker');
   }, [isOpen]);
@@ -441,14 +452,11 @@ const MessageContextMenu = ({
     <Menu
       ref={menuRef}
       isOpen={isOpen}
-      anchor={anchor}
-      getTriggerElement={getTriggerElement}
-      getRootElement={getRootElement}
-      getMenuElement={getMenuElement}
-      getLayout={getLayout}
-      withMaxHeight
+      {...(liftedMessage ? { positionX: 'left' as const, positionY: 'top' as const } : {
+        anchor, getTriggerElement, getRootElement, getMenuElement, getLayout, withMaxHeight: true,
+      })}
       className={buildClassName(
-        'MessageContextMenu', 'fluid', withReactions && 'with-reactions',
+        'MessageContextMenu', 'fluid', withReactions && 'with-reactions', liftedMessage && 'mg-lift-menu',
       )}
       withPortal
       onClose={onClose}

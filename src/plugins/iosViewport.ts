@@ -13,6 +13,8 @@ const ICON_NOTICE_KEY = 'mirokogram-icon-notice';
 const NOTCH_MIN_SCREEN_HEIGHT = 812;
 const MAX_SCREEN_GAP = 120;
 const ISLAND_MIN_INSET = 55;
+const DRAG_SLOP = 3;
+const HOLD_DELAY = 350;
 
 let wasKeyboardOpen = false;
 let lastStyle = '';
@@ -34,6 +36,7 @@ export function initIosViewport() {
   window.addEventListener('resize', update);
   window.addEventListener('scroll', update);
   document.addEventListener('gesturestart', preventZoom, { passive: false });
+  document.addEventListener('touchstart', handleTouchStart, { passive: true });
   update();
   // Phones with a plain notch leave less room for the status bar
   if (measureTopInset() >= ISLAND_MIN_INSET) document.documentElement.classList.add('ios-island');
@@ -71,6 +74,56 @@ function getScreenGap() {
   if (!IS_PWA || window.innerWidth > window.innerHeight) return 0;
   const gap = Math.round(window.screen.height - document.documentElement.clientHeight);
   return gap > 0 && gap <= MAX_SCREEN_GAP && measureTopInset() ? gap : 0;
+}
+
+// Over the keyboard iOS lets a finger drag the whole page around, header and field included, as soon as the list under
+// the finger can't scroll any further
+function handleTouchStart(e: TouchEvent) {
+  if (!wasKeyboardOpen || e.touches.length > 1) return;
+  const { clientX: startX, clientY: startY } = e.touches[0];
+  const target = e.target as HTMLElement;
+  const startedAt = performance.now();
+  let isBlocked: boolean | undefined;
+
+  const handleMove = (event: TouchEvent) => {
+    const x = event.touches[0].clientX - startX;
+    const y = event.touches[0].clientY - startY;
+    if (isBlocked === undefined) {
+      if (Math.hypot(x, y) < DRAG_SLOP) return;
+      // A finger that has rested first moves the text cursor or a selection
+      isBlocked = performance.now() - startedAt < HOLD_DELAY && !getCanScroll(target, x, y);
+    }
+    if (isBlocked && event.cancelable) event.preventDefault();
+  };
+  const handleEnd = () => {
+    target.removeEventListener('touchmove', handleMove);
+    target.removeEventListener('touchend', handleEnd);
+    target.removeEventListener('touchcancel', handleEnd);
+  };
+  // Bound to the touched element, so that an ordinary scroll never waits for a script
+  target.addEventListener('touchmove', handleMove, { passive: false });
+  target.addEventListener('touchend', handleEnd);
+  target.addEventListener('touchcancel', handleEnd);
+}
+
+function getCanScroll(target: HTMLElement, x: number, y: number) {
+  if (target instanceof HTMLInputElement && target.type === 'range') return true;
+  const isVertical = Math.abs(y) >= Math.abs(x);
+  let element: HTMLElement | null = target;
+  while (element && element !== document.body) {
+    const { overflowX, overflowY } = getComputedStyle(element);
+    if (isVertical) {
+      const room = element.scrollHeight - element.clientHeight;
+      if (room > 1 && /auto|scroll/.test(overflowY)
+        && (y > 0 ? element.scrollTop > 0 : element.scrollTop < room - 1)) return true;
+    } else {
+      const room = element.scrollWidth - element.clientWidth;
+      if (room > 1 && /auto|scroll/.test(overflowX)
+        && (x > 0 ? element.scrollLeft > 0 : element.scrollLeft < room - 1)) return true;
+    }
+    element = element.parentElement;
+  }
+  return false;
 }
 
 function preventZoom(e: Event) {

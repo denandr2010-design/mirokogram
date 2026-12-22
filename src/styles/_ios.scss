@@ -362,6 +362,82 @@ html.ios-gap {
       }
     }
 
+    .MessageContextMenu {
+      .bubble {
+        min-width: 11rem;
+      }
+
+      .MessageContextMenu_items {
+        padding: 0.375rem 0;
+        border-radius: 1.25rem;
+      }
+
+      .MenuItem {
+        min-height: 2rem;
+        padding-block: 0.3125rem;
+      }
+    }
+
+    // See `messageLift.ts`
+
+    .mg-lift {
+      pointer-events: none;
+
+      position: absolute;
+      z-index: 30;
+      inset: 0;
+
+      overflow: hidden;
+
+      &::before {
+        content: "";
+
+        position: absolute;
+        inset: 0;
+
+        background: rgb(0 0 0 / 74%);
+        backdrop-filter: blur(0.75rem);
+
+        transition: opacity 0.25s;
+
+        @starting-style {
+          opacity: 0;
+        }
+      }
+    }
+
+    &.no-menu-blur .mg-lift::before {
+      backdrop-filter: none;
+    }
+
+    .mg-lift-closing::before {
+      opacity: 0;
+    }
+
+    .mg-lift-copy {
+      position: absolute;
+      margin: 0;
+      animation: none !important;
+    }
+
+    .mg-lifted .message-content-wrapper {
+      visibility: hidden;
+    }
+
+    .mg-lift-menu {
+      .bubble {
+        top: 0;
+        left: 0;
+      }
+
+      .ReactionSelector {
+        right: auto;
+        display: block;
+        width: max-content;
+        max-width: none;
+      }
+    }
+
     // Dialogs
 
     .Modal .dialog-buttons {
