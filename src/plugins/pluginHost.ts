@@ -838,8 +838,16 @@ async function fetchPluginHistory(chatId: string, limit: number, offsetId?: numb
   };
 }
 
+function getIsDisappearing(url: string) {
+  const [, id] = url.match(/(\d+)/)!;
+  return Object.values(getGlobal().messages.byChatId).some(({ byId }) => Object.values(byId).some(({ content }) => (
+    content.disappearing?.photo?.id === id || content.disappearing?.video?.id === id
+  )));
+}
+
 async function downloadPluginFile(url: string) {
   if (!/^(photo\d+\?size=\w|document\d+)$/.test(url)) throw new Error('Неизвестный файл');
+  if (getIsDisappearing(url)) throw new Error('Исчезающие фото и видео плагинам недоступны');
   const result = await invokeApi('downloadMedia', { url, mediaFormat: ApiMediaFormat.BlobUrl });
   const { dataBlob } = result || {};
   if (!dataBlob) throw new Error('Файл не скачался');

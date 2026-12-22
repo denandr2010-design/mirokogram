@@ -55,3 +55,31 @@
     opacity: 1;
   }
 }
+
+.disappearing {
+  pointer-events: none;
+  user-select: none;
+
+  max-width: 100%;
+  max-height: calc(100% - 12rem);
+  border-radius: 1rem;
+
+  object-fit: contain;
+
+  -webkit-touch-callout: none;
+}
+
+.countdown {
+  position: absolute;
+  top: calc(1rem + env(safe-area-inset-top));
+
+  min-width: 2.5rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: 1.25rem;
+
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  text-align: center;
+
+  background-color: rgb(0 0 0 / 45%);
+}

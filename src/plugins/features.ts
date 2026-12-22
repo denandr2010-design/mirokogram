@@ -485,7 +485,7 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
       key: 'menuDim',
       type: 'switch',
       title: 'Поднимать сообщение',
-      description: 'При зажатии сообщение встаёт по центру, а чат темнеет',
+      description: 'Сообщение встаёт по центру, а чат темнеет. Иначе меню открывается на месте',
     },
     { key: 'menuSolid', type: 'switch', title: 'Меню без стекла' },
     { key: 'bigMenu', type: 'switch', title: 'Крупные пункты' },

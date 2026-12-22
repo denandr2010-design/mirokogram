@@ -1740,17 +1740,33 @@ const Composer = ({
   });
 
   // Photos from the gallery sheet go out at once. What can't, opens in the usual window with an explanation there
-  const handleGallerySend = useLastCallback(async (files: File[], caption: string) => {
+  const handleGallerySend = useLastCallback(async (
+    files: File[], caption: string, isViewOnce?: boolean,
+  ) => {
+    // Never sent as an ordinary photo instead
+    const refuseViewOnce = () => showNotification({ message: 'Одноразовым это отправить не получится' });
     if (caption) insertFormattedTextAndUpdateCursor({ text: caption });
     const isAllowed = files.every((file) => file.size <= fileSizeLimit
       && (file.type.startsWith('video/') ? canSendVideos : canSendPhotos));
     if (!isAllowed || !isInMessageList || isInScheduledList || paidMessagesStars) {
+      if (isViewOnce) {
+        refuseViewOnce();
+        return;
+      }
       handleFileSelect(files);
       return;
     }
     const newAttachments = await Promise.all(files.map(async (file) => prepareAttachment(
-      await buildAttachment(file.name, file, { shouldSendInHighQuality: attachmentSettings.shouldSendInHighQuality }),
+      await buildAttachment(file.name, file, {
+        shouldSendInHighQuality: attachmentSettings.shouldSendInHighQuality,
+        ttlSeconds: isViewOnce ? ONE_TIME_MEDIA_TTL_SECONDS : undefined,
+      }),
     ))).catch(() => undefined);
+    const single = newAttachments?.length === 1 ? newAttachments[0] : undefined;
+    if (isViewOnce && (!single?.quick || single.shouldSendAsFile)) {
+      refuseViewOnce();
+      return;
+    }
     if (!newAttachments) {
       handleFileSelect(files);
       return;
@@ -3605,6 +3621,7 @@ const Composer = ({
               canInsertDate={!isComposerBlocked}
               onFileSelect={isRichInputExpansionActive ? handleRichMediaSelect : handleFileSelect}
               onFilesSend={handleGallerySend}
+              canSendViewOnce={canSendOneTimeMedia}
               onDateInsert={handleFormattedDateInsert}
               onTodoListCreate={handleTodoListCreate}
               isScheduled={isInScheduledList}

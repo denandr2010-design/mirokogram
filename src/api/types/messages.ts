@@ -800,6 +800,8 @@ export type MediaContent = {
   paidMedia?: ApiPaidMedia;
   dice?: ApiDice;
   ttlSeconds?: number;
+  /** Kept apart from `photo` and `video`, so that nothing can save, forward or list it */
+  disappearing?: { photo?: ApiPhoto; video?: ApiVideo };
 };
 export type MediaContainer = {
   content: MediaContent;

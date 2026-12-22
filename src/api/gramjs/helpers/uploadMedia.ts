@@ -47,6 +47,7 @@ export async function uploadAttachment(peer: ApiPeer, attachment: ApiAttachment,
           file: inputFile,
           spoiler: shouldSendAsSpoiler,
           stickers,
+          ttlSeconds,
         });
       }
 

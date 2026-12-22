@@ -4,6 +4,7 @@ import type { ThreadId } from '../types';
 import { MAIN_THREAD_ID } from '../api/types';
 
 import { SERVICE_NOTIFICATIONS_USER_ID } from '../config';
+import { isMessageUnsupported } from '../global/helpers';
 import { addChatMessagesById, updateChatMessage, updateListedIds } from '../global/reducers';
 import {
   selectChat, selectChatMessage, selectCommonBoxChatId, selectUser,
@@ -76,6 +77,7 @@ export function keepDeletedMessages<T extends GlobalState>(global: T, chatId: st
 export function loadKeptMessages() {
   keptPromise ||= MAIN_IDB_STORE.get<ApiMessage[]>(FULL_STORE_KEY).then((messages) => {
     messages?.forEach((message) => {
+      if (isMessageUnsupported(message)) return;
       const key = getKey(message.chatId, message.id);
       if (!keptByKey.has(key) && !removedKeys.has(key)) keptByKey.set(key, message);
     });
@@ -197,7 +199,8 @@ function save(described: DeletedMessage[]) {
 function getCanKeep(global: GlobalState, message: ApiMessage) {
   const chat = selectChat(global, message.chatId);
   const { content } = message;
-  return !message.isOutgoing && !message.ttlPeriod && !content.ttlSeconds && !content.action && !message.isEphemeral
+  return !message.isOutgoing && !isMessageUnsupported(message) && !message.ttlPeriod && !content.ttlSeconds
+    && !content.action && !message.isEphemeral
     && !message.isProtected && !chat?.isProtected && message.chatId !== SERVICE_NOTIFICATIONS_USER_ID;
 }
 

@@ -175,9 +175,19 @@ export function buildMessageMediaContent(
     if (video) return { video, ttlSeconds };
   }
 
-  // Other disappearing media types are not supported
   if (ttlSeconds !== undefined) {
-    return undefined;
+    const photo = buildPhoto(media);
+    const video = !photo ? buildVideo(media) : undefined;
+    if (photo || video) return { disappearing: { photo, video }, ttlSeconds };
+
+    const isPhoto = media instanceof GramJs.MessageMediaPhoto && !media.photo;
+    const isVideo = media instanceof GramJs.MessageMediaDocument && !media.document;
+    if (!isPhoto && !isVideo) return undefined;
+    return {
+      action: {
+        mediaType: 'action', type: 'expired', isPhoto: isPhoto || undefined, isVideo: isVideo || undefined,
+      },
+    };
   }
 
   if (media instanceof GramJs.MessageMediaInvoice && media.extendedMedia instanceof GramJs.MessageExtendedMedia) {

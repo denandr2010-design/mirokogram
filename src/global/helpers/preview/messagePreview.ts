@@ -125,9 +125,10 @@ const ALBUM_COUNT_KEY_BY_KIND = {
 export function getMessagePreviewKind(message: MediaContainer): MessagePreviewKind {
   const {
     photo, video, paidMedia, voice, audio, sticker, document, contact, pollId, todo, location, invoice, game,
-    storyData, giveaway, giveawayResults, dice, widget, richMessage, text, webPage, ttlSeconds,
+    storyData, giveaway, giveawayResults, dice, widget, richMessage, text, webPage, ttlSeconds, disappearing,
   } = message.content;
 
+  if (disappearing) return disappearing.photo ? 'selfDestructPhoto' : 'selfDestructVideo';
   if (photo) return ttlSeconds ? 'selfDestructPhoto' : 'photo';
   if (video) {
     if (video.isRound) return 'roundVideo';

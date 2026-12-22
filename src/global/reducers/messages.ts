@@ -362,6 +362,16 @@ export function updateChatMessage<T extends GlobalState>(
           isRoundVideo: true,
         },
       };
+    } else if (message.content.disappearing) {
+      const isPhoto = Boolean(message.content.disappearing.photo);
+      messageUpdate.content = {
+        action: {
+          mediaType: 'action',
+          type: 'expired',
+          isPhoto: isPhoto || undefined,
+          isVideo: !isPhoto || undefined,
+        },
+      };
     }
   }
 

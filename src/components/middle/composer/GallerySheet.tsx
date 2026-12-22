@@ -32,7 +32,8 @@ type OwnProps = {
   isOpen: boolean;
   accept: string;
   children: TeactNode;
-  onSend: (files: File[], caption: string) => void;
+  canSendViewOnce?: boolean;
+  onSend: (files: File[], caption: string, isViewOnce?: boolean) => void;
   onEdit: (files: File[]) => void;
   onClose: NoneToVoidFunction;
 };
@@ -51,7 +52,7 @@ const CLOSE_DISTANCE = 90;
 const MAX_SELECTED = 10;
 
 const GallerySheet = ({
-  isOpen, accept, children, onSend, onEdit, onClose,
+  isOpen, accept, children, canSendViewOnce, onSend, onEdit, onClose,
 }: OwnProps) => {
   const { showNotification } = getActions();
 
@@ -59,6 +60,7 @@ const GallerySheet = ({
   const [items, setItems] = useState<GalleryItem[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [caption, setCaption] = useState('');
+  const [isViewOnce, setIsViewOnce] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
   const [photos, setPhotos] = useState<TelegramPhoto[]>(getTelegramPhotos);
   const [album, setAlbum] = useState<Album>('recent');
@@ -76,6 +78,7 @@ const GallerySheet = ({
     if (!isOpen) return;
     setSelectedIds([]);
     setCaption('');
+    setIsViewOnce(false);
     setIsFull(false);
     setIsPreparing(false);
     setIsAlbumMenuOpen(false);
@@ -149,7 +152,16 @@ const GallerySheet = ({
     }
   };
 
-  const handleSend = useLastCallback(() => passSelected((files) => onSend(files, caption.trim())));
+  // Telegram has view-once media only in private chats and only one at a time
+  const isOnceAvailable = Boolean(canSendViewOnce) && selectedIds.length === 1;
+  const handleToggleViewOnce = useLastCallback(() => {
+    if (!isViewOnce) showNotification({ message: 'Можно будет посмотреть один раз' });
+    setIsViewOnce(!isViewOnce);
+  });
+
+  const handleSend = useLastCallback(() => passSelected((files) => (
+    onSend(files, caption.trim(), isOnceAvailable && isViewOnce)
+  )));
   const handleEdit = useLastCallback(() => passSelected(onEdit));
 
   const handleAlbum = useLastCallback((next: Album) => {
@@ -304,9 +316,16 @@ const GallerySheet = ({
             </div>
           ) : (
             <div className={styles.footer}>
-              <button type="button" className={styles.round} aria-label="Изменить перед отправкой" onClick={handleEdit}>
-                <Icon name="edit" />
-              </button>
+              {!(isOnceAvailable && isViewOnce) && (
+                <button
+                  type="button"
+                  className={styles.round}
+                  aria-label="Изменить перед отправкой"
+                  onClick={handleEdit}
+                >
+                  <Icon name="edit" />
+                </button>
+              )}
               <input
                 className={styles.caption}
                 value={caption}
@@ -315,6 +334,17 @@ const GallerySheet = ({
                 onChange={(e: ChangeEvent<HTMLInputElement>) => setCaption(e.currentTarget.value)}
                 onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'Enter') handleSend(); }}
               />
+              {isOnceAvailable && (
+                <button
+                  type="button"
+                  className={buildClassName(styles.round, isViewOnce && styles.onceActive)}
+                  aria-label="Показать один раз"
+                  aria-pressed={isViewOnce}
+                  onClick={handleToggleViewOnce}
+                >
+                  <Icon name="view-once" />
+                </button>
+              )}
               <button
                 type="button"
                 className={styles.send}

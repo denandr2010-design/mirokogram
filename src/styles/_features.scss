@@ -160,12 +160,14 @@ body.mg-menuDim .MessageContextMenu:not(.mg-lift-menu) .backdrop {
 }
 
 body.mg-menuSolid .MessageContextMenu > .bubble,
-body.mg-menuSolid .MessageContextMenu .MessageContextMenu_items {
+body.mg-menuSolid .MessageContextMenu .MessageContextMenu_items,
+body.mg-menuSolid .MessageContextMenu .MessageContextMenu_actions,
+body.mg-menuSolid .mg-lift-menu .ReactionSelector__items-wrapper {
   background: color-mix(in srgb, var(--color-text) 11%, var(--color-background)) !important;
   backdrop-filter: none !important;
 }
 
-body.mg-menuGroup .MessageContextMenu .MessageContextMenu_items {
+body.mg-menuGroup .MessageContextMenu:not(.mg-lift-menu) .MessageContextMenu_items {
   display: flex;
   flex-wrap: wrap;
   padding-bottom: 0;

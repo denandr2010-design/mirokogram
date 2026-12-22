@@ -914,9 +914,13 @@ const ActionMessageText = ({
         return lang('ActionWebviewDataDone', { text: action.text });
 
       case 'expired': {
-        const { isRoundVideo, isVoice } = action;
+        const {
+          isRoundVideo, isVoice, isPhoto, isVideo,
+        } = action;
         if (isVoice) return lang('ActionExpiredVoice');
         if (isRoundVideo) return lang('ActionExpiredVideo');
+        if (isPhoto) return 'Фото просмотрено и исчезло';
+        if (isVideo) return 'Видео просмотрено и исчезло';
 
         return lang(UNSUPPORTED_LANG_KEY);
       }

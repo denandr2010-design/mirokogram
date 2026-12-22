@@ -5,11 +5,13 @@ import { ApiMediaFormat } from '../api/types';
 
 import { GLOBAL_SEARCH_SLICE } from '../config';
 import { getMediaHash } from '../global/helpers';
-import { selectChat, selectPeer } from '../global/selectors';
+import { selectChat, selectPeer, selectUser } from '../global/selectors';
+import { isUserId } from '../util/entities/ids';
 import * as mediaLoader from '../util/mediaLoader';
 import { callApi } from '../api/gramjs';
 
-// The photos of the user's own chats are open to the site, unlike the library of the phone. They fill the gallery.
+// Photos that people have sent to the user are open to the site, unlike the library of the phone. They fill the gallery.
+// Those of channels, groups and bots would only litter it.
 
 export type TelegramPhoto = {
   id: string;
@@ -61,6 +63,7 @@ async function loadPage(offset?: Offset) {
   const result = await callApi('searchMessagesGlobal', {
     query: '',
     type: 'media',
+    context: 'users',
     limit: GLOBAL_SEARCH_SLICE,
     offsetRate: offset?.rate,
     offsetId: offset?.id,
@@ -77,7 +80,13 @@ async function loadPage(offset?: Offset) {
   return photos;
 }
 
-function buildPhoto({ chatId, id, date, isProtected, content }: ApiMessage): TelegramPhoto | undefined {
+function buildPhoto({
+  chatId, id, date, isOutgoing, isProtected, content,
+}: ApiMessage): TelegramPhoto | undefined {
+  const user = selectUser(getGlobal(), chatId);
+  if (isOutgoing || !isUserId(chatId)) return undefined;
+  if (user && (user.isSelf || user.isSupport || user.type === 'userTypeBot')) return undefined;
+
   // What can't be saved or disappears after viewing isn't sent on either
   if (isProtected || content.ttlSeconds || selectChat(getGlobal(), chatId)?.isProtected) return undefined;
   const { photo, video } = content;

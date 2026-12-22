@@ -15,6 +15,7 @@ import useShowTransitionDeprecated from '../../../hooks/useShowTransitionDepreca
 import Audio from '../../common/Audio';
 import RoundVideo from '../../middle/message/RoundVideo';
 import Button from '../../ui/Button';
+import DisappearingView from './DisappearingView';
 
 import styles from './OneTimeMediaModal.module.scss';
 
@@ -57,7 +58,8 @@ const OneTimeMediaModal = ({
     if (!message?.content) {
       return undefined;
     }
-    const { voice, video } = message.content;
+    const { voice, video, disappearing } = message.content;
+    if (disappearing) return <DisappearingView message={message} onClose={handleClose} />;
     if (voice) {
       return (
         <Audio

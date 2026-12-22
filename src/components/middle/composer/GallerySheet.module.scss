@@ -439,6 +439,11 @@ $curve: cubic-bezier(0.32, 0.72, 0, 1);
   }
 }
 
+.footer .onceActive {
+  color: #fff;
+  background-color: var(--color-primary);
+}
+
 .send {
   position: relative;
   color: #fff;

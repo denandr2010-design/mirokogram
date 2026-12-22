@@ -2,8 +2,9 @@ import { addExtraClass, removeExtraClass } from '../lib/teact/teact-dom';
 
 import { requestForcedReflow, requestMutation } from '../lib/fasterdom/fasterdom';
 
-// Held down, a message rises over the darkened chat to the middle of the screen, with the reactions above and the menu
-// under it. The message itself can't leave its list, so a copy of it flies while the original is hidden.
+// Held down, a message gets the reactions above and the menu under it. It rises over the darkened chat to the middle of
+// the screen, or, if the user prefers, moves only as far as the menu needs. The message itself can't leave its list, so
+// a copy of it flies while the original is hidden.
 
 const GAP = 8;
 const SIDE_MARGIN = 8;
@@ -19,9 +20,9 @@ export function findLiftableMessage(messageId: number) {
     || document.getElementById(`album-media-message-${messageId}`)?.closest<HTMLElement>('.Message') || undefined;
 }
 
-export function liftMessage(message: HTMLElement, bubble: HTMLElement) {
+export function liftMessage(message: HTMLElement, bubble: HTMLElement, isCentered: boolean) {
   const stage = document.createElement('div');
-  stage.className = 'mg-lift';
+  stage.className = isCentered ? 'mg-lift mg-lift-dark' : 'mg-lift';
   let isReleased = false;
   let shell: HTMLElement | undefined;
 
@@ -31,6 +32,7 @@ export function liftMessage(message: HTMLElement, bubble: HTMLElement) {
     const reactions = bubble.querySelector<HTMLElement>('.ReactionSelector');
     const reactionBar = bubble.querySelector<HTMLElement>('.ReactionSelector__items-wrapper');
     const items = bubble.querySelector<HTMLElement>('.MessageContextMenu_items')!;
+    const actions = bubble.querySelector<HTMLElement>('.MessageContextMenu_actions');
     const header = document.querySelector<HTMLElement>('.MiddleHeader');
     const messageRect = message.getBoundingClientRect();
     const contentRect = content.getBoundingClientRect();
@@ -40,10 +42,14 @@ export function liftMessage(message: HTMLElement, bubble: HTMLElement) {
     const top = (header ? parseFloat(getComputedStyle(header).top) || 0 : 0) + GAP;
     const reactionsHeight = reactionBar ? reactionBar.offsetHeight + GAP : 0;
     const available = height - top - BOTTOM_MARGIN - reactionsHeight - GAP;
-    const menuHeight = Math.min(items.scrollHeight, available - Math.min(contentRect.height, MIN_MESSAGE_HEIGHT));
+    const actionsHeight = actions ? actions.offsetHeight + (items.offsetHeight ? GAP : 0) : 0;
+    const maxMenuHeight = available - Math.min(contentRect.height, MIN_MESSAGE_HEIGHT);
+    const menuHeight = Math.min(items.scrollHeight + actionsHeight, maxMenuHeight);
     const shownHeight = Math.min(contentRect.height, available - menuHeight);
     const freeHeight = available - menuHeight - shownHeight;
-    const messageTop = top + reactionsHeight + freeHeight / 2;
+    const minTop = top + reactionsHeight;
+    const messageTop = isCentered ? minTop + freeHeight / 2
+      : Math.max(minTop, Math.min(contentRect.top, minTop + freeHeight));
 
     const menuWidth = bubble.offsetWidth;
     const menuLeft = Math.max(SIDE_MARGIN, Math.min(
@@ -81,7 +87,7 @@ export function liftMessage(message: HTMLElement, bubble: HTMLElement) {
 
       container.style.cssText = `left: ${menuLeft}px; top: ${messageTop + shownHeight + GAP}px`;
       bubble.style.transformOrigin = isOwn ? '100% 0' : '0 0';
-      items.style.maxHeight = `${menuHeight}px`;
+      items.style.maxHeight = `${menuHeight - actionsHeight}px`;
       if (reactions) {
         reactions.style.cssText = `left: ${barLeft - menuLeft}px; top: ${-shownHeight - GAP * 2}px`;
       }

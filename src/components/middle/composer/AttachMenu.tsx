@@ -69,7 +69,8 @@ export type OwnProps = {
   canExpandRichInput?: boolean;
   menuPositionX: 'left' | 'right';
   onFileSelect: (files: File[], shouldSendAsFile?: boolean) => void;
-  onFilesSend?: (files: File[], caption: string) => void;
+  onFilesSend?: (files: File[], caption: string, isViewOnce?: boolean) => void;
+  canSendViewOnce?: boolean;
   onDateInsert: (text: ApiFormattedText) => void;
   onTodoListCreate: NoneToVoidFunction;
   onRichInputExpand: NoneToVoidFunction;
@@ -105,6 +106,7 @@ const AttachMenu = ({
   menuPositionX,
   onFileSelect,
   onFilesSend,
+  canSendViewOnce,
   onDateInsert,
   onMenuOpen,
   onMenuClose,
@@ -363,6 +365,7 @@ const AttachMenu = ({
             <GallerySheet
               isOpen={isMenuOpen && isGalleryUsed}
               accept={mediaTypes}
+              canSendViewOnce={canSendViewOnce}
               onSend={onFilesSend}
               onEdit={handleGalleryEdit}
               onClose={closeAttachMenu}

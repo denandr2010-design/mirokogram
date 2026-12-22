@@ -91,6 +91,7 @@ export function hasMessageText(message: MediaContainer) {
   const {
     action, text, sticker, photo, video, audio, voice, document, pollId, todo, dice,
     webPage, contact, invoice, location, game, storyData, giveaway, giveawayResults, paidMedia, widget,
+    disappearing,
   } = message.content;
 
   if (pollId) return false;
@@ -98,7 +99,7 @@ export function hasMessageText(message: MediaContainer) {
   return Boolean(text) || !(
     sticker || photo || video || audio || voice || document || contact || pollId || todo || webPage
     || invoice || location || game || storyData || giveaway || giveawayResults || dice
-    || paidMedia || widget || action?.type === 'phoneCall'
+    || paidMedia || widget || disappearing || action?.type === 'phoneCall'
   );
 }
 

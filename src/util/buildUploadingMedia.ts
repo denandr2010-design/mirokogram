@@ -1,4 +1,6 @@
-import type { ApiAttachment, ApiVideo, MediaContent } from '../api/types';
+import type {
+  ApiAttachment, ApiPhoto, ApiVideo, MediaContent,
+} from '../api/types';
 
 import {
   SUPPORTED_AUDIO_CONTENT_TYPES,
@@ -37,17 +39,16 @@ export default function buildUploadingMedia(attachment: ApiAttachment): MediaCon
       const isPhoto = SUPPORTED_PHOTO_CONTENT_TYPES.has(mimeType);
       if (isPhoto && !shouldSendAsGif) {
         const { width, height } = attachment.quick;
-        return {
-          photo: {
-            mediaType: 'photo',
-            id: LOCAL_MEDIA_UPLOADING_TEMP_ID,
-            sizes: [],
-            thumbnail: { width, height, dataUri: previewBlobUrl || blobUrl },
-            blobUrl,
-            date: Math.round(Date.now() / 1000),
-            isSpoiler: shouldSendAsSpoiler,
-          },
+        const photo: ApiPhoto = {
+          mediaType: 'photo',
+          id: LOCAL_MEDIA_UPLOADING_TEMP_ID,
+          sizes: [],
+          thumbnail: { width, height, dataUri: previewBlobUrl || blobUrl },
+          blobUrl,
+          date: Math.round(Date.now() / 1000),
+          isSpoiler: shouldSendAsSpoiler,
         };
+        return ttlSeconds ? { disappearing: { photo }, ttlSeconds } : { photo };
       }
       if (isRoundVideo || isPhoto || SUPPORTED_VIDEO_CONTENT_TYPES.has(mimeType)) {
         const { width, height, duration } = attachment.quick;
@@ -75,6 +76,8 @@ export default function buildUploadingMedia(attachment: ApiAttachment): MediaCon
             date: Math.round(Date.now() / 1000),
           } : undefined,
         };
+
+        if (ttlSeconds && !isRoundVideo) return { disappearing: { video }, ttlSeconds };
 
         const editDocument = attachment.editState?.document;
         return {

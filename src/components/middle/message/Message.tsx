@@ -205,6 +205,7 @@ import CommentButton from './CommentButton';
 import Contact from './Contact';
 import ContextMenuContainer from './ContextMenuContainer.async';
 import DiceWrapper from './dice/DiceWrapper';
+import DisappearingMedia from './DisappearingMedia';
 import FactCheck from './FactCheck';
 import Game from './Game';
 import Giveaway from './Giveaway';
@@ -1608,6 +1609,7 @@ const Message = ({
         {!isInvertedMedia && (
           <>
             {renderInvertibleMediaContent(hasCustomAppendix)}
+            {message.content.disappearing && <DisappearingMedia message={message} />}
             {isUnsupported && (
               <UnsupportedPlate
                 className="unsupported-plate"

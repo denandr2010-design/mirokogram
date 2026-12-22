@@ -63,7 +63,8 @@ export function buildContentClassName(
 
   const classNames = [MESSAGE_CONTENT_CLASS_NAME];
   const pollMedia = poll?.attachedMedia;
-  const isMedia = storyData || photo || video || location || invoice?.extendedMedia || paidMedia
+  const isMedia = storyData || message.content.disappearing || photo || video || location
+    || invoice?.extendedMedia || paidMedia
     || pollMedia?.photo || pollMedia?.video || pollMedia?.location;
   const hasText = text || location?.mediaType === 'venue' || isGeoLiveActive || hasFactCheck || poll;
   const isMediaWithNoText = isMedia && !hasText;

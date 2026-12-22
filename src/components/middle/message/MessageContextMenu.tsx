@@ -316,10 +316,11 @@ const MessageContextMenu = ({
 
   const [isReady, markIsReady, unmarkIsReady] = useFlag();
   const { isMobile } = useAppLayout();
-  const shouldLift = isMobile && getIsFeatureOn('iosUi') && getIsFeatureOn('menuDim');
+  const shouldLift = isMobile && getIsFeatureOn('iosUi');
   const liftedMessage = useMemo(
     () => (shouldLift ? findLiftableMessage(message.id) : undefined), [shouldLift, message.id],
   );
+  const hasActionRow = Boolean(liftedMessage) && getIsFeatureOn('menuGroup');
   const seenByDatesCount = useMemo(() => (seenByDates ? Object.keys(seenByDates).length : 0), [seenByDates]);
   const totalSeenCount = useMemo(() => {
     const ids = new Set(seenByDates ? Object.keys(seenByDates) : []);
@@ -432,7 +433,7 @@ const MessageContextMenu = ({
 
   useLayoutEffect(() => {
     if (!isOpen || !liftedMessage) return undefined;
-    return liftMessage(liftedMessage, menuRef.current!);
+    return liftMessage(liftedMessage, menuRef.current!, getIsFeatureOn('menuDim'));
   }, [isOpen, liftedMessage]);
 
   useEffect(() => {
@@ -447,6 +448,48 @@ const MessageContextMenu = ({
     onReactionPickerOpen!(position);
     onClose();
   });
+
+  const replyItem = canReply && (
+    <MenuItem icon="reply" testId="message-reply" onClick={onReply}>
+      {lang(canQuote ? 'ContextQuoteAndReply' : 'Reply')}
+    </MenuItem>
+  );
+  const forwardItem = canForward && (
+    <MenuItem icon="forward" testId="message-forward" onClick={onForward}>{lang('Forward')}</MenuItem>
+  );
+  const deleteItem = canDelete && (message.anchorMsgId ? (
+    <MenuItem destructive icon="reload" onClick={onDelete}>
+      <MenuItemTitle>{lang('EphemeralRevert')}</MenuItemTitle>
+      <MenuItemSubtitle>{lang('EphemeralRevertDescription')}</MenuItemSubtitle>
+    </MenuItem>
+  ) : <DeleteMenuItem autoDeleteAt={autoDeleteAt} onDelete={onDelete} />);
+
+  const renderCopyOption = (option: typeof copyOptions[number]) => (
+    isExtendedMenu && option.canCopyWithFormat ? (
+      <NestedMenuItem
+        key={option.label}
+        icon={option.icon}
+        submenu={(
+          <>
+            <MenuItem onClick={() => option.handler('plainText')}>{lang('CopyAsText')}</MenuItem>
+            <MenuItem onClick={() => option.handler('html')}>{lang('CopyAsHtml')}</MenuItem>
+            <MenuItem onClick={() => option.handler('markdown')}>{lang('CopyAsMarkdown')}</MenuItem>
+          </>
+        )}
+      >
+        {lang('Copy')}
+      </NestedMenuItem>
+    ) : (
+      <MenuItem
+        key={option.label}
+        icon={option.icon}
+        onClick={() => option.handler()}
+        withPreventDefaultOnMouseDown
+      >
+        {lang(option.label)}
+      </MenuItem>
+    )
+  );
 
   return (
     <Menu
@@ -513,11 +556,7 @@ const MessageContextMenu = ({
         {canReschedule && (
           <MenuItem icon="schedule" onClick={onReschedule}>{lang('MessageScheduleEditTime')}</MenuItem>
         )}
-        {canReply && (
-          <MenuItem icon="reply" testId="message-reply" onClick={onReply}>
-            {lang(canQuote ? 'ContextQuoteAndReply' : 'Reply')}
-          </MenuItem>
-        )}
+        {!hasActionRow && replyItem}
         {!noReplies && Boolean(repliesThreadInfo?.messagesCount) && (
           <MenuItem icon="replies" onClick={onOpenThread}>
             {lang('ConversationContextViewReplies', {
@@ -581,32 +620,7 @@ const MessageContextMenu = ({
         {canSelectLanguage && (
           <MenuItem icon="web" onClick={onSelectLanguage}>{lang('Language')}</MenuItem>
         )}
-        {copyOptions.map((option) => (
-          isExtendedMenu && option.canCopyWithFormat ? (
-            <NestedMenuItem
-              key={option.label}
-              icon={option.icon}
-              submenu={(
-                <>
-                  <MenuItem onClick={() => option.handler('plainText')}>{lang('CopyAsText')}</MenuItem>
-                  <MenuItem onClick={() => option.handler('html')}>{lang('CopyAsHtml')}</MenuItem>
-                  <MenuItem onClick={() => option.handler('markdown')}>{lang('CopyAsMarkdown')}</MenuItem>
-                </>
-              )}
-            >
-              {lang('Copy')}
-            </NestedMenuItem>
-          ) : (
-            <MenuItem
-              key={option.label}
-              icon={option.icon}
-              onClick={() => option.handler()}
-              withPreventDefaultOnMouseDown
-            >
-              {lang(option.label)}
-            </MenuItem>
-          )
-        ))}
+        {(hasActionRow ? copyOptions.filter(({ icon }) => icon !== 'copy') : copyOptions).map(renderCopyOption)}
         {canPin && <MenuItem icon="pin" testId="message-pin" onClick={onPin}>{lang('DialogPin')}</MenuItem>}
         {canUnpin && <MenuItem icon="unpin" testId="message-unpin" onClick={onUnpin}>{lang('DialogUnpin')}</MenuItem>}
         {canSaveGif && <MenuItem icon="gifs" onClick={onSaveGif}>{lang('ContextSaveGif')}</MenuItem>}
@@ -632,9 +646,7 @@ const MessageContextMenu = ({
             {isDownloading ? lang('ContextCancelDownload') : lang('AccActionDownload')}
           </MenuItem>
         )}
-        {canForward && (
-          <MenuItem icon="forward" testId="message-forward" onClick={onForward}>{lang('Forward')}</MenuItem>
-        )}
+        {!hasActionRow && forwardItem}
         {canRepostToStory && (
           <MenuItem icon="play-story" onClick={onRepostToStory}>{lang('StoryRepostToStory')}</MenuItem>
         )}
@@ -647,12 +659,7 @@ const MessageContextMenu = ({
         />
         {canSelect && <MenuItem icon="select" onClick={onSelect}>{lang('CommonSelect')}</MenuItem>}
         {canReport && <MenuItem icon="flag" onClick={onReport}>{lang('ReportPeerReport')}</MenuItem>}
-        {canDelete && (message.anchorMsgId ? (
-          <MenuItem destructive icon="reload" onClick={onDelete}>
-            <MenuItemTitle>{lang('EphemeralRevert')}</MenuItemTitle>
-            <MenuItemSubtitle>{lang('EphemeralRevertDescription')}</MenuItemSubtitle>
-          </MenuItem>
-        ) : <DeleteMenuItem autoDeleteAt={autoDeleteAt} onDelete={onDelete} />)}
+        {!hasActionRow && deleteItem}
         {message.isEphemeral && (
           <>
             <MenuSeparator size="thick" />
@@ -761,6 +768,14 @@ const MessageContextMenu = ({
           </MenuItem>
         )}
       </div>
+      {hasActionRow && (
+        <div className="MessageContextMenu_actions">
+          {replyItem}
+          {copyOptions.filter(({ icon }) => icon === 'copy').map(renderCopyOption)}
+          {forwardItem}
+          {deleteItem}
+        </div>
+      )}
     </Menu>
   );
 };
