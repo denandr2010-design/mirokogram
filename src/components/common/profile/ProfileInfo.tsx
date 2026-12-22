@@ -71,6 +71,7 @@ import GramIcon from '../icons/GramIcon';
 import Icon from '../icons/Icon.tsx';
 import TopicIcon from '../TopicIcon.tsx';
 import IosProfileHero from './IosProfileHero';
+import OwnProfileVideo from './OwnProfileVideo';
 import ProfileMusicStrip from './ProfileMusicStrip';
 import ProfilePhoto from './ProfilePhoto';
 import ProfilePinnedGifts from './ProfilePinnedGifts.tsx';
@@ -596,6 +597,7 @@ const ProfileInfo = ({
             profileColorSet && !isExpanded && `--rating-text-color: ${profileColorSet.bgColors[0]}`,
             profileColorSet && `--profile-button-base: ${profileColorSet.buttonBaseColor}`,
           )}
+          isOwn={user?.isSelf}
           isExpanded={isExpanded}
           canExpand={hasAvatar}
           isTall={hasWalletBalance}
@@ -684,6 +686,7 @@ const ProfileInfo = ({
       )}
       dir={lang.isRtl ? 'rtl' : undefined}
     >
+      {user?.isSelf && <OwnProfileVideo kind="banner" />}
       {hasPatternBackground && (
         <RadialPatternBackground
           backgroundColors={profileColorSet?.bgColors}

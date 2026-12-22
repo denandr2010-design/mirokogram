@@ -14,6 +14,7 @@ import useSelector from '../../../hooks/data/useSelector';
 import Avatar from '../../common/Avatar';
 import Icon from '../../common/icons/Icon';
 import MoneyAmount from '../../common/MoneyAmount';
+import OwnProfileVideo from '../../common/profile/OwnProfileVideo';
 import Wallpaper from '../../common/Wallpaper';
 
 import styles from './FeaturePreview.module.scss';
@@ -62,7 +63,8 @@ const FOLDERS: [emoji: string, title: string, count?: number][] = [
 ];
 
 const TABS: [key: string, icon: IconName, title: string][] = [
-  ['hideCallsTab', 'phone-filled', 'Звонки'], ['hideNewsTab', 'news', 'Новости'], ['', 'chat-badge', 'Чаты'],
+  ['hideCallsTab', 'phone-filled', 'Звонки'], ['hideNewsTab', 'news', 'Новости'], ['hideMusicTab', 'music', 'Музыка'],
+  ['', 'chat-badge', 'Чаты'],
   ['', 'settings-filled', 'Настройки'],
 ];
 
@@ -334,6 +336,7 @@ const FeaturePreview = ({ page, onSelect }: OwnProps) => {
     return (
       <>
         <div className={buildClassName(styles.profile, 'mg-ownProfile mg-ownBanner')} data-feature="profileBanner">
+          <OwnProfileVideo kind="banner" />
           <div data-feature="avatarRing">
             <Avatar peer={currentUser} size="jumbo" className={styles.profileAvatar} />
           </div>

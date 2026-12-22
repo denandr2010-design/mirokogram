@@ -35,6 +35,7 @@ import Transition from '../ui/Transition';
 import ArchivedChats from './ArchivedChats.async';
 import RecentCalls from './ios/RecentCalls';
 import LeftMain from './main/LeftMain';
+import MusicPage from './music/MusicPage';
 import NewChat from './newChat/NewChat.async';
 import NewsFeed from './news/NewsFeed.async';
 import Settings from './settings/Settings.async';
@@ -79,6 +80,7 @@ enum ContentType {
   Archived,
   News,
   Calls,
+  Music,
 
   NewGroup,
 
@@ -144,6 +146,9 @@ function LeftColumn({
       break;
     case LeftColumnContent.Calls:
       contentType = ContentType.Calls;
+      break;
+    case LeftColumnContent.Music:
+      contentType = ContentType.Music;
       break;
     case LeftColumnContent.Settings:
       contentType = ContentType.Settings;
@@ -573,6 +578,8 @@ function LeftColumn({
         return <NewsFeed isActive={isActive} onReset={handleReset} />;
       case ContentType.Calls:
         return <RecentCalls isActive={isActive} onReset={handleReset} />;
+      case ContentType.Music:
+        return <MusicPage isActive={isActive} onReset={handleReset} />;
       case ContentType.Settings:
         return (
           <Settings

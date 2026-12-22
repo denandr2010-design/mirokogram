@@ -12,6 +12,7 @@ import {
   MEDIA_CACHE_NAME_AVATARS,
 } from '../config';
 import { callApi, cancelApiProgress } from '../api/gramjs';
+import { getExternalMediaUrl } from '../plugins/music/externalMedia';
 import {
   IS_OPUS_SUPPORTED, IS_PROGRESSIVE_SUPPORTED,
 } from './browser/windowEnvironment';
@@ -45,6 +46,9 @@ export function fetch<T extends ApiMediaFormat>(
   onProgress?: ApiOnProgress,
   callbackUniqueId?: string,
 ): Promise<ApiPreparedMedia> {
+  const external = getExternalMediaUrl(url);
+  if (external) return Promise.resolve(external);
+
   if (mediaFormat === ApiMediaFormat.Progressive) {
     return (
       IS_PROGRESSIVE_SUPPORTED
@@ -101,6 +105,8 @@ export function fetch<T extends ApiMediaFormat>(
 }
 
 export function getFromMemory(url: string) {
+  const external = getExternalMediaUrl(url);
+  if (external) return external;
   return memoryCache.get(url) as ApiPreparedMedia;
 }
 
@@ -149,6 +155,8 @@ export function removeCallback(url: string, callbackUniqueId: string) {
 }
 
 export function getProgressiveUrl(url: string) {
+  const external = getExternalMediaUrl(url);
+  if (external) return external;
   const base = new URL(`${PROGRESSIVE_URL_PREFIX}${url}`, window.location.href);
   if (ACCOUNT_SLOT) base.searchParams.set('account', ACCOUNT_SLOT.toString());
   return base.href;

@@ -44,11 +44,13 @@ import { getPeerColorClass } from '../../hooks/usePeerColor';
 import OptimizedVideo from '../ui/OptimizedVideo';
 import AvatarStoryCircle from './AvatarStoryCircle';
 import Icon from './icons/Icon';
+import OwnProfileVideo from './profile/OwnProfileVideo';
 
 import './Avatar.scss';
 import styles from './Avatar.module.scss';
 
 const LOOP_COUNT = 3;
+const MIN_FRAME_VIDEO_SIZE = 72;
 
 export const AVATAR_SIZES = {
   micro: REM,
@@ -401,6 +403,7 @@ const Avatar = ({
           ? <span className="letters">{renderText(content, [isBig ? 'hq_emoji' : 'emoji'])}</span>
           : content}
       </div>
+      {user?.isSelf && !isSavedMessages && pxSize >= MIN_FRAME_VIDEO_SIZE && <OwnProfileVideo kind="frame" />}
       {hasStoryCircle && (
         <AvatarStoryCircle
           peerId={realPeer.id}

@@ -350,6 +350,7 @@ export enum LeftColumnContent {
   NewGroupStep2,
   News,
   Calls,
+  Music,
 }
 
 export enum GlobalSearchContent {

@@ -3,7 +3,7 @@ import type { ChangeEvent } from 'react';
 import {
   type Feature, getFeatureNumber, getFeatureText, getIsFeatureOn, setFeature,
 } from '../../../plugins/features';
-import { getHasOwnPicture, OWN_PICTURE } from '../../../plugins/profileLook';
+import { getHasOwnMedia, OWN_PICTURE } from '../../../plugins/profileLook';
 
 import Slider from '../../gili/primitives/Slider';
 import SliderField from '../../gili/templates/SliderField';
@@ -38,7 +38,7 @@ const FeatureField = ({ feature }: OwnProps) => {
         />
       );
     case 'select': {
-      const options = feature.options.filter(([value]) => value !== OWN_PICTURE || getHasOwnPicture());
+      const options = feature.options.filter(([value]) => value !== OWN_PICTURE || getHasOwnMedia(key));
       return (
         <ChoiceRow
           title={title}

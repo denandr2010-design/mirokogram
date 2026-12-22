@@ -313,7 +313,7 @@ function buildCsp(appEnv: string) {
   style-src 'self' 'unsafe-inline';
   font-src 'self' data:;
   img-src 'self' data: blob: https://ss3.4sqi.net/img/categories_v2/;
-  media-src 'self' blob: data:;
+  media-src 'self' blob: data: https:;
   object-src 'none';
   frame-src http: https:
     bitkeep: bnc: bybitapp: echooo: imtokenv2: mytonwallet-tc:

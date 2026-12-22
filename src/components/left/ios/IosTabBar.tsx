@@ -43,6 +43,7 @@ const IosTabBar = ({
   const isSettings = contentKey === LeftColumnContent.Settings;
   const isChats = contentKey === LeftColumnContent.ChatList || contentKey === undefined;
   const isRootScreen = isChats || contentKey === LeftColumnContent.Calls || contentKey === LeftColumnContent.News
+    || contentKey === LeftColumnContent.Music
     || (isSettings && (settingsScreen === undefined || settingsScreen === SettingsScreens.Main));
   const isShown = isRootScreen && !isChatOpen && !isPanelOpen;
 
@@ -64,6 +65,10 @@ const IosTabBar = ({
     !isNewsAvailable || getIsFeatureOn('hideNewsTab') ? undefined
       : ['news', 'Новости', contentKey === LeftColumnContent.News, () => {
         openLeftColumnContent({ contentKey: LeftColumnContent.News });
+      }],
+    getIsFeatureOn('hideMusicTab') ? undefined
+      : ['music', 'Музыка', contentKey === LeftColumnContent.Music, () => {
+        openLeftColumnContent({ contentKey: LeftColumnContent.Music });
       }],
     ['chat-badge', 'Чаты', isChats, handleChatsClick],
     ['settings-filled', 'Настройки', isSettings, () => openSettingsScreen({ screen: SettingsScreens.Main })],
@@ -113,7 +118,7 @@ const IosTabBar = ({
           </button>
         ))}
       </div>
-      <div ref={lensRef} className={styles.lens} style={`width: ${100 / tabs.length}%`} aria-hidden>
+      <div ref={lensRef} className={styles.lens} style={`width: calc((100% - 0.375rem) / ${tabs.length})`} aria-hidden>
         <div ref={innerRef} className={styles.lensInner} style={`width: ${tabs.length * 100}%`}>
           {tabs.map((tab) => <span key={tab[1]} className={styles.tab}>{renderTab(tab)}</span>)}
         </div>

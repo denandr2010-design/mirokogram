@@ -224,7 +224,7 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
       key: 'profileBanner',
       type: 'select',
       title: 'Фон профиля',
-      options: [...GRADIENT_OPTIONS, ['picture', 'Своя картинка']],
+      options: [...GRADIENT_OPTIONS, ['picture', 'Свой']],
     },
     {
       key: 'profileBannerDim', type: 'slider', title: 'Затемнение фона',
@@ -239,7 +239,12 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
         ['octagon', 'Восьмиугольник'], ['diamond', 'Ромб'], ['star', 'Звезда'], ['shield', 'Щит'],
       ],
     },
-    { key: 'avatarRing', type: 'select', title: 'Рамка аватарки', options: GRADIENT_OPTIONS },
+    {
+      key: 'avatarRing',
+      type: 'select',
+      title: 'Рамка аватарки',
+      options: [...GRADIENT_OPTIONS, ['picture', 'Своя']],
+    },
     { key: 'nameStyle', type: 'select', title: 'Цвет имени', options: GRADIENT_OPTIONS },
     { key: 'nameGlow', type: 'switch', title: 'Свечение имени' },
     { key: 'profileLookInChats', type: 'switch', title: 'Рамка и имя не только в профиле' },
@@ -298,6 +303,7 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
     { key: 'hideTabLabels', type: 'switch', title: 'Без подписей' },
     { key: 'hideCallsTab', type: 'switch', title: 'Скрыть «Звонки»' },
     { key: 'hideNewsTab', type: 'switch', title: 'Скрыть «Новости»' },
+    { key: 'hideMusicTab', type: 'switch', title: 'Скрыть «Музыку»' },
   ],
 }, {
   page: 'folders',

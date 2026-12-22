@@ -9,6 +9,8 @@ import buildClassName from '../../../util/buildClassName';
 
 import useLastCallback from '../../../hooks/useLastCallback';
 
+import OwnProfileVideo from './OwnProfileVideo';
+
 import styles from './IosProfileHero.module.scss';
 
 // The profile header of the iOS app. The scroll of the page drives it without scripts: the avatar shrinks and melts
@@ -16,6 +18,7 @@ import styles from './IosProfileHero.module.scss';
 // photo as wide as the screen.
 
 type OwnProps = {
+  isOwn?: boolean;
   isExpanded?: boolean;
   canExpand?: boolean;
   isTall?: boolean;
@@ -52,7 +55,7 @@ const NAME_BOTTOM = 54;
 const SUBTITLE_BOTTOM = 27;
 
 const IosProfileHero = ({
-  isExpanded, canExpand, isTall, isPlain, className, style, background, gifts, avatar, photo, dashes, title,
+  isOwn, isExpanded, canExpand, isTall, isPlain, className, style, background, gifts, avatar, photo, dashes, title,
   subtitle, extra,
   onExpand, onCollapse, onPrevious, onNext,
 }: OwnProps) => {
@@ -337,7 +340,7 @@ const IosProfileHero = ({
         <div className={styles.backgroundFade}>
           <div ref={backgroundRef} className={styles.background}>
             {background}
-            <div className="mg-ownBanner" />
+            <div className="mg-ownBanner">{isOwn && <OwnProfileVideo kind="banner" />}</div>
           </div>
         </div>
         <div className={styles.edge} />

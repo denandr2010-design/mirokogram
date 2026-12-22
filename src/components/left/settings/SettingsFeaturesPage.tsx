@@ -11,7 +11,7 @@ import { clearDeletedMessages, loadDeletedMessages } from '../../../plugins/dele
 import { getFeaturePageKey } from '../../../plugins/featurePage';
 import { FEATURE_SECTIONS, getIsFeatureOn, subscribeToFeatures } from '../../../plugins/features';
 import { showPluginDialog } from '../../../plugins/pluginHost';
-import { addOwnPicture, getHasOwnPicture } from '../../../plugins/profileLook';
+import { addOwnMedia, getHasOwnMedia, type OwnMediaKind } from '../../../plugins/profileLook';
 
 import useSelector from '../../../hooks/data/useSelector';
 import useDerivedState from '../../../hooks/useDerivedState';
@@ -20,7 +20,7 @@ import useHistoryBack from '../../../hooks/useHistoryBack';
 import useLang from '../../../hooks/useLang';
 import useLastCallback from '../../../hooks/useLastCallback';
 
-import Island, { IslandTitle } from '../../gili/layout/Island';
+import Island, { IslandDescription, IslandTitle } from '../../gili/layout/Island';
 import Row, { RowDividerInset, RowIcon } from '../../gili/layout/Row';
 import Slider from '../../gili/primitives/Slider';
 import SliderField from '../../gili/templates/SliderField';
@@ -41,6 +41,23 @@ const MIN_TEXT_SIZE = 12;
 const MAX_TEXT_SIZE = 24;
 const HIGHLIGHT_DELAY = 250;
 const HIGHLIGHT_DURATION = 1400;
+
+const OWN_MEDIA = [
+  {
+    kind: 'banner',
+    featureKey: 'profileBanner',
+    icon: 'media',
+    title: 'Добавить свой баннер',
+    newTitle: 'Заменить свой баннер',
+  },
+  {
+    kind: 'frame',
+    featureKey: 'avatarRing',
+    icon: 'user',
+    title: 'Добавить свою рамку',
+    newTitle: 'Заменить свою рамку',
+  },
+] as const;
 
 const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
   const { openSettingsScreen, showNotification, updatePerformanceSettings } = getActions();
@@ -92,12 +109,12 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
     ], { duration: HIGHLIGHT_DURATION, delay: HIGHLIGHT_DELAY });
   });
 
-  const handlePictureChange = useLastCallback(async (e: ChangeEvent<HTMLInputElement>) => {
+  const handlePictureChange = useLastCallback(async (e: ChangeEvent<HTMLInputElement>, kind: OwnMediaKind) => {
     const input = e.currentTarget;
     const file = input.files?.[0];
     if (!file) return;
     try {
-      await addOwnPicture(file);
+      await addOwnMedia(kind, file);
     } catch (err) {
       showNotification({ message: err instanceof Error ? err.message : String(err) });
     }
@@ -142,6 +159,33 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
           </Island>
         )}
 
+        {pageKey === 'profile' && (
+          <>
+            <Island>
+              {OWN_MEDIA.map(({ kind, featureKey, icon, title, newTitle }) => (
+                <div key={kind} className={styles.fileRow}>
+                  <Row
+                    before={<RowIcon name={icon} color="blue" />}
+                    title={getHasOwnMedia(featureKey) ? newTitle : title}
+                    dividerInset={RowDividerInset.IconCompact}
+                  />
+                  <input
+                    type="file"
+                    accept="image/*,video/*"
+                    className={styles.file}
+                    aria-label={title}
+                    onChange={(e) => handlePictureChange(e, kind)}
+                  />
+                </div>
+              ))}
+            </Island>
+            <IslandDescription>
+              Подойдут фото, гифка или видео. Рамка-картинка с прозрачной серединой ложится поверх аватарки.
+              Всё это видно только тебе.
+            </IslandDescription>
+          </>
+        )}
+
         {FEATURE_SECTIONS.filter((section) => section.page === pageKey).map(({ title, features }) => (
           <>
             <IslandTitle>{title}</IslandTitle>
@@ -154,25 +198,6 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
             </Island>
           </>
         ))}
-
-        {pageKey === 'profile' && (
-          <Island>
-            <div className={styles.fileRow}>
-              <Row
-                before={<RowIcon name="media" color="blue" />}
-                title={getHasOwnPicture() ? 'Заменить картинку фона' : 'Выбрать картинку для фона'}
-                dividerInset={RowDividerInset.IconCompact}
-              />
-              <input
-                type="file"
-                accept="image/*"
-                className={styles.file}
-                aria-label="Выбрать картинку для фона"
-                onChange={handlePictureChange}
-              />
-            </div>
-          </Island>
-        )}
 
         {pageKey === 'motion' && PERFORMANCE_OPTIONS.map(([section, options]) => (
           <>

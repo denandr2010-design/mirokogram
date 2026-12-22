@@ -1182,6 +1182,13 @@ html.ios-gap {
       }
     }
 
+    // With the keyboard open iOS moves the page itself, and a place counted from the screen ends up over the input
+    .Composer.is-chat-composer > .rich-editor-tooltips-host.is-suggestion {
+      top: auto !important;
+      bottom: calc(100% + 0.5rem) !important;
+      transform: none !important;
+    }
+
     .Composer.is-chat-composer.ios-split {
       padding-inline: 0;
 

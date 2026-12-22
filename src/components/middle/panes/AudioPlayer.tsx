@@ -46,6 +46,8 @@ import { IS_IOS, IS_TOUCH_ENV } from '../../../util/browser/windowEnvironment';
 import buildClassName from '../../../util/buildClassName';
 import * as mediaLoader from '../../../util/mediaLoader';
 import { clearMediaSession } from '../../../util/mediaSession';
+import { getIsFeatureOn } from '../../../plugins/features';
+import { isExternalAudio } from '../../../plugins/music/externalMedia';
 import { getOrderButtonIcon, ORDER_BUTTON_ICONS } from '../../common/helpers/playbackOrder';
 import renderText from '../../common/helpers/renderText';
 
@@ -270,7 +272,8 @@ const AudioPlayer = ({
     noProgressUpdates: true,
   });
 
-  const listenedAudio = noUi && media?.mediaType === 'audio' && !isLocalMessage ? media : undefined;
+  const listenedAudio = noUi && media?.mediaType === 'audio' && !isLocalMessage && !isExternalAudio(media.id)
+    ? media : undefined;
   useMusicListenReporting(listenedAudio, audioElement);
 
   const isPane = !noUi;
@@ -343,6 +346,11 @@ const AudioPlayer = ({
   }, [isPlaying, message?.isDeleting, playPause]);
 
   const handleClick = useLastCallback(() => {
+    if (isMobile && audio && hasPlaybackModes && getIsFeatureOn('iosUi')) {
+      openAudioPlaylistModal();
+      return;
+    }
+
     if (!renderingMessage) {
       if (item?.type === 'instantView') {
         openBrowserTab({ tab: { type: 'instantView', webPageId: item.webPageId } });

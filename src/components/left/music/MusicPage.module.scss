@@ -1,0 +1,249 @@
+@use "../../../styles/ios-glass";
+
+.root {
+  position: relative;
+  height: 100%;
+  background-color: var(--color-background);
+}
+
+.scroll {
+  overflow: hidden auto;
+  height: 100%;
+  padding-top: calc(0.5rem + env(safe-area-inset-top));
+  padding-bottom: calc(9.5rem + env(safe-area-inset-bottom));
+}
+
+.heading {
+  margin: 0;
+  padding: 0.25rem 1rem 0.5rem;
+
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 2.5rem;
+}
+
+.search {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+
+  height: 2.75rem;
+  margin: 0 1rem;
+  padding: 0 0.5rem 0 0.875rem;
+  border-radius: 1.375rem;
+
+  font-size: 1.25rem;
+  color: var(--color-text-secondary);
+
+  background-color: color-mix(in srgb, var(--color-text) 10%, var(--color-background));
+
+  input {
+    flex: 1;
+
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+
+    font: inherit;
+    font-size: 1.0625rem;
+    color: var(--color-text);
+
+    background: none;
+    outline: none;
+  }
+
+  button {
+    display: grid;
+    place-items: center;
+
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: 0;
+
+    font-size: 1.25rem;
+    color: inherit;
+
+    background: none;
+  }
+}
+
+.sources {
+  display: flex;
+
+  margin: 0.75rem 1rem;
+  padding: 0.125rem;
+  border-radius: 1.25rem;
+
+  background-color: color-mix(in srgb, var(--color-text) 10%, var(--color-background));
+}
+
+.source {
+  flex: 1;
+
+  height: 2.125rem;
+  padding: 0;
+  border: 0;
+  border-radius: 1.0625rem;
+
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text);
+
+  background: none;
+  outline: none;
+}
+
+.selected {
+  background-color: color-mix(in srgb, var(--color-text) 16%, var(--color-background));
+}
+
+.flow {
+  position: relative;
+
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+
+  width: calc(100% - 2rem);
+  height: 11rem;
+  margin: 0 1rem 0.75rem;
+  padding: 1.125rem;
+  border: 0;
+  border-radius: 1.75rem;
+
+  font: inherit;
+  color: #fff;
+  text-align: start;
+
+  background: linear-gradient(150deg, #2a1060, #4b1a8f 55%, #13224f);
+  outline: none;
+
+  @include ios-glass.pressable(0.98);
+}
+
+.blob {
+  position: absolute;
+
+  width: 13rem;
+  height: 13rem;
+  border-radius: 45% 55% 60% 40%;
+
+  opacity: 0.75;
+  background: radial-gradient(closest-side, #b36bff, transparent);
+
+  animation: flow-drift 14s ease-in-out infinite alternate;
+  animation-play-state: paused;
+
+  .flowing & {
+    animation-play-state: running;
+  }
+
+  &:nth-child(1) {
+    top: -5rem;
+    right: -2rem;
+  }
+
+  &:nth-child(2) {
+    bottom: -6rem;
+    left: 20%;
+
+    background: radial-gradient(closest-side, #ff5fa8, transparent);
+
+    animation-duration: 11s;
+    animation-delay: -5s;
+  }
+
+  &:nth-child(3) {
+    top: -3rem;
+    left: -4rem;
+
+    background: radial-gradient(closest-side, #3fb8ff, transparent);
+
+    animation-duration: 17s;
+    animation-delay: -9s;
+  }
+}
+
+@keyframes flow-drift {
+  to {
+    transform: translate(3.5rem, 2.5rem) rotate(140deg) scale(1.35);
+  }
+}
+
+.flowText {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.flowTitle {
+  font-size: 2.125rem;
+  font-weight: 800;
+  line-height: 2.5rem;
+}
+
+.flowHint {
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
+  opacity: 0.8;
+}
+
+.flowPlay {
+  position: relative;
+
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+
+  font-size: 1.875rem;
+  color: #2a1060;
+
+  background: #fff;
+}
+
+.add {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+
+  width: 100%;
+  height: 3rem;
+  padding: 0 1rem;
+  border: 0;
+
+  font: inherit;
+  font-size: 1.0625rem;
+  color: var(--color-primary);
+
+  background: none;
+  outline: none;
+
+  > :global(.icon) {
+    font-size: 1.5rem;
+  }
+}
+
+.sectionTitle {
+  margin: 0;
+  padding: 0.75rem 1rem 0.25rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.loading {
+  height: 10rem;
+}
+
+.empty {
+  padding: 2rem;
+  color: var(--color-text-secondary);
+  text-align: center;
+}
