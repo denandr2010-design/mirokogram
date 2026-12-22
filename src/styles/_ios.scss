@@ -505,6 +505,16 @@ html.ios-gap {
       gap: 0.5rem;
       margin-top: 1rem;
 
+      // Three captions don't fit in a row
+      &:has(> .Button:nth-child(3)) {
+        flex-direction: column-reverse;
+
+        > .Button {
+          flex: none;
+          width: 100%;
+        }
+      }
+
       > .Button {
         flex: 1;
 
