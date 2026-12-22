@@ -9,7 +9,9 @@ import { selectMessageTextSize } from '../../../global/selectors/sharedState';
 import { applyMessageTextSize } from '../../../util/messageTextSize';
 import { clearDeletedMessages, loadDeletedMessages } from '../../../plugins/deletedMessages';
 import { getFeaturePageKey } from '../../../plugins/featurePage';
-import { FEATURE_SECTIONS, getIsFeatureOn, setFeature, subscribeToFeatures } from '../../../plugins/features';
+import {
+  FEATURE_SECTIONS, getFeatureText, getIsFeatureOn, setFeature, subscribeToFeatures,
+} from '../../../plugins/features';
 import {
   cleanStore, createStore, getShareState, shareOwnLook, subscribeToLooks, unshareOwnLook,
 } from '../../../plugins/looks/sharedLooks';
@@ -59,6 +61,13 @@ const OWN_MEDIA = [
     icon: 'user',
     title: 'Добавить свою рамку',
     newTitle: 'Заменить свою рамку',
+  },
+  {
+    kind: 'decor',
+    featureKey: 'avatarDecor',
+    icon: 'star',
+    title: 'Добавить своё украшение',
+    newTitle: 'Заменить своё украшение',
   },
 ] as const;
 
@@ -144,6 +153,11 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
     await runShare(createStore, 'Группа создана. Теперь нажми «Показать всем»');
   });
 
+  const handleResetDecor = useLastCallback(() => {
+    setFeature('decorSize', 100);
+    ['decorX', 'decorY', 'decorAngle'].forEach((key) => setFeature(key, 0));
+  });
+
   const handleCleanStore = useLastCallback(async () => {
     const question = 'Из группы Mirokogram Looks удалятся чужая переписка, записи о входе и устаревшие оформления. '
       + 'Твои сообщения и действующие оформления останутся.';
@@ -216,7 +230,7 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
                   />
                   <input
                     type="file"
-                    accept="image/*,video/*"
+                    accept={kind === 'decor' ? 'image/*' : 'image/*,video/*'}
                     className={styles.file}
                     aria-label={title}
                     onChange={(e) => handlePictureChange(e, kind)}
@@ -225,7 +239,8 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
               ))}
             </Island>
             <IslandDescription>
-              Подойдут фото, гифка или видео. Рамка-картинка с прозрачной серединой ложится поверх аватарки.
+              Для баннера и рамки подойдут фото, гифка или видео. Рамка с прозрачной серединой ложится поверх
+              аватарки. Для украшения бери PNG или гифку без фона, место и размер настраиваются ниже.
             </IslandDescription>
             <Island>
               {share.canCreateStore ? (
@@ -287,11 +302,18 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
           <>
             <IslandTitle>{title}</IslandTitle>
             <Island key={title}>
-              {features.map((feature) => (
+              {features.filter(({ dependsOn }) => !dependsOn || getFeatureText(dependsOn)).map((feature) => (
                 <div key={feature.key} className={styles.featureRow} data-feature-row={feature.key}>
                   <FeatureField feature={feature} />
                 </div>
               ))}
+              {features.some(({ key }) => key === 'avatarDecor') && getFeatureText('avatarDecor') && (
+                <Row
+                  title="Сбросить подгонку украшения"
+                  dividerInset={RowDividerInset.Edge}
+                  onClick={handleResetDecor}
+                />
+              )}
             </Island>
           </>
         ))}

@@ -20,6 +20,8 @@ type FeatureBase = {
   key: string;
   title: string;
   description?: string;
+  // The key of a choice without which the row makes no sense
+  dependsOn?: string;
 };
 
 export type Feature = FeatureBase & (
@@ -264,6 +266,50 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
       options: [...GRADIENT_OPTIONS, ['picture', 'Своя']],
     },
     { key: 'avatarDecor', type: 'select', title: 'Украшение аватарки', options: DECOR_OPTIONS },
+    {
+      key: 'decorSize',
+      type: 'slider',
+      title: 'Размер украшения',
+      dependsOn: 'avatarDecor',
+      min: 30,
+      max: 180,
+      step: 2,
+      defaultValue: 100,
+      unit: '%',
+    },
+    {
+      key: 'decorX',
+      type: 'slider',
+      title: 'Украшение влево и вправо',
+      dependsOn: 'avatarDecor',
+      min: -60,
+      max: 60,
+      step: 1,
+      defaultValue: 0,
+      unit: '%',
+    },
+    {
+      key: 'decorY',
+      type: 'slider',
+      title: 'Украшение вверх и вниз',
+      dependsOn: 'avatarDecor',
+      min: -60,
+      max: 60,
+      step: 1,
+      defaultValue: 0,
+      unit: '%',
+    },
+    {
+      key: 'decorAngle',
+      type: 'slider',
+      title: 'Поворот украшения',
+      dependsOn: 'avatarDecor',
+      min: -180,
+      max: 180,
+      step: 5,
+      defaultValue: 0,
+      unit: '°',
+    },
     { key: 'nameFont', type: 'select', title: 'Шрифт имени', options: NAME_FONT_OPTIONS },
     { key: 'nameStyle', type: 'select', title: 'Цвет имени', options: GRADIENT_OPTIONS },
     { key: 'nameGlow', type: 'select', title: 'Свечение имени', options: GLOW_OPTIONS },

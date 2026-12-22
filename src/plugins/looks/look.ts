@@ -10,6 +10,11 @@ export type Look = {
   shape: string;
   ring: string;
   decor: string;
+  // Percents of the avatar and degrees
+  decorSize?: number;
+  decorX?: number;
+  decorY?: number;
+  decorAngle?: number;
   color: string;
   font: string;
   glow: string;
@@ -74,9 +79,13 @@ export const GLOW_BY_COLOR = 'auto';
 
 const SMALL_FONTS = new Set(['unbounded', 'pixel']);
 const MAX_DIM = 80;
+export const MAX_DECOR_SIZE = 180;
+export const MAX_DECOR_SHIFT = 60;
+// In lists a large decoration would cover the neighbors
+const MAX_DECOR_SIZE_IN_LISTS = 120;
 // Twenty units of the drawing on each side stick out of the avatar
 const DECOR_INSET = '-30%';
-const OVERLAY_SIZE = '69%';
+const DECOR_BOX = 1.6;
 
 export function parseLook(json: string): Look | undefined {
   let source: Record<string, unknown>;
@@ -91,6 +100,10 @@ export function parseLook(json: string): Look | undefined {
     const value = source[key];
     return typeof value === 'string' && (value === extra || Object.hasOwn(allowed, value)) ? value : '';
   };
+  const pickNumber = (key: string, min: number, max: number, fallback: number) => {
+    const value = Number(source[key] ?? fallback);
+    return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
+  };
   const decors = Object.fromEntries(DECOR_OPTIONS);
   const dim = Number(source.dim);
   return {
@@ -99,7 +112,11 @@ export function parseLook(json: string): Look | undefined {
     isInList: source.isInList === true,
     shape: pick('shape', { ...AVATAR_SHAPES, squircle: 1 }),
     ring: pick('ring', PROFILE_GRADIENTS, OWN_PICTURE),
-    decor: pick('decor', decors),
+    decor: pick('decor', decors, OWN_PICTURE),
+    decorSize: pickNumber('decorSize', 30, MAX_DECOR_SIZE, 100),
+    decorX: pickNumber('decorX', -MAX_DECOR_SHIFT, MAX_DECOR_SHIFT, 0),
+    decorY: pickNumber('decorY', -MAX_DECOR_SHIFT, MAX_DECOR_SHIFT, 0),
+    decorAngle: pickNumber('decorAngle', -180, 180, 0),
     color: pick('color', PROFILE_GRADIENTS),
     font: pick('font', NAME_FONTS),
     glow: pick('glow', GLOW_COLORS, GLOW_BY_COLOR),
@@ -108,7 +125,7 @@ export function parseLook(json: string): Look | undefined {
 
 export function buildLookRules(
   look: Look,
-  media: { banner?: LookMedia; frame?: LookMedia },
+  media: { banner?: LookMedia; frame?: LookMedia; decor?: LookMedia },
   { avatar, name, profile, row }: LookPlaces,
   isStill: boolean,
 ) {
@@ -148,13 +165,14 @@ export function buildLookRules(
     }
   }
 
-  rules.push(...buildAvatarRules(look, media.frame, avatar, profile, isStill), ...buildNameRules(look, name));
+  rules.push(...buildAvatarRules(look, media, avatar, profile, isStill), ...buildNameRules(look, name));
   return rules.join('\n');
 }
 
 function buildAvatarRules(
-  { shape, ring, decor }: Look, frame: LookMedia | undefined, avatar: string, profile: string, isStill: boolean,
+  look: Look, media: { frame?: LookMedia; decor?: LookMedia }, avatar: string, profile: string, isStill: boolean,
 ) {
+  const { shape, ring, decor } = look;
   const rules: string[] = [];
   const polygon = AVATAR_SHAPES[shape];
   if (polygon) {
@@ -167,7 +185,7 @@ function buildAvatarRules(
   // What lies under the picture is `::before`, and what lies over it is `::after`
   const clip = `border-radius: ${polygon ? 0 : 'var(--radius)'}; ${polygon ? `clip-path: ${polygon};` : ''}`;
   const colors = PROFILE_GRADIENTS[ring];
-  const ownFrame = ring === OWN_PICTURE ? frame : undefined;
+  const ownFrame = ring === OWN_PICTURE ? media.frame : undefined;
   if (ownFrame && !ownFrame.isOverlay) {
     rules.push(`${avatar} > .inner { scale: 0.86; }
       ${avatar}::before { content: ""; position: absolute; z-index: -1; inset: 0; ${clip}
@@ -181,19 +199,22 @@ function buildAvatarRules(
         ${isTurning ? 'animation: mg-ring 4s linear infinite;' : ''} }`);
   }
 
-  const decorImage = getDecorImage(decor);
-  const overlay = ownFrame?.isOverlay ? ownFrame : undefined;
-  const layers = [
-    decorImage && `${decorImage} center / contain no-repeat`,
-    overlay && `url("${overlay.url}") center / ${OVERLAY_SIZE} no-repeat`,
-  ].filter(Boolean);
-  if (layers.length) {
+  if (ownFrame?.isOverlay) {
+    rules.push(`${avatar} > .inner { scale: 0.84; }
+      ${avatar}::before { content: ""; position: absolute; z-index: 1; inset: -5%; pointer-events: none;
+        background: url("${ownFrame.url}") center / contain no-repeat; }`);
+  }
+
+  const decorImage = decor === OWN_PICTURE ? media.decor && getMediaImage(media.decor) : getDecorImage(decor);
+  if (decorImage) {
+    const { decorSize = 100, decorX = 0, decorY = 0, decorAngle = 0 } = look;
+    // The shift is given in percents of the avatar, and `translate` counts them from the wider box of the drawing
     rules.push(`${avatar}::after { content: ""; position: absolute; z-index: 2; inset: ${DECOR_INSET};
-        pointer-events: none; border-radius: 0; background: ${layers.join(', ')}; }`);
-    if (overlay) rules.push(`${avatar} > .inner { scale: 0.84; }`);
-    if (decorImage && !overlay && !isStill) {
-      rules.push(`${avatar}:is(${profile} *)::after { animation: mg-float 2.2s ease-in-out infinite alternate; }`);
-    }
+        pointer-events: none; border-radius: 0; background: ${decorImage} center / contain no-repeat;
+        translate: ${decorX / DECOR_BOX}% ${decorY / DECOR_BOX}%; rotate: ${decorAngle}deg;
+        scale: ${Math.min(decorSize, MAX_DECOR_SIZE_IN_LISTS) / 100}; }
+      ${avatar}:is(${profile} *)::after { scale: ${decorSize / 100};
+        ${isStill ? '' : 'animation: mg-float 2.2s ease-in-out infinite alternate;'} }`);
   }
   if (rules.length) rules.push(`${avatar} { isolation: isolate; }`);
   return rules;
