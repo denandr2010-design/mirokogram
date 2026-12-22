@@ -8,10 +8,12 @@ const BLOCKS_BY_TEXT: Record<string, string> = { light: '#1c1c1e', dark: '#fffff
 const AVATAR_PLACES: AvatarPlace[] = ['profile', 'list', 'chat'];
 
 export function buildLookRules(
-  look: Look, media: { banner?: LookMedia; frame?: LookMedia; page?: LookMedia }, places: LookPlaces, isStill: boolean,
+  look: Look, media: Partial<Record<'banner' | 'frame' | 'page' | 'row', LookMedia>>, places: LookPlaces,
+  isStill: boolean,
 ) {
   return [
-    ...buildBannerRules(look, media.banner, places, isStill),
+    ...buildBannerRules(look, media.banner, places.profile, isStill),
+    ...buildRowRules(look, look.row.back ? media.row : media.banner, places.row),
     ...buildPlaceRules(look, media.frame, places.avatar, isStill),
     ...buildNameRules(look, places.name),
     ...buildPageRules(look, Boolean(media.page), places.page),
@@ -19,17 +21,16 @@ export function buildLookRules(
 }
 
 function buildBannerRules(
-  look: Look, banner: LookMedia | undefined, { profile, row }: LookPlaces, isStill: boolean,
+  look: Look, banner: LookMedia | undefined, profile: string, isStill: boolean,
 ) {
   const rules: string[] = [];
   const isOwn = look.banner === OWN_PICTURE;
-  const colors = getGradientColors(look.banner);
-  const image = isOwn ? banner && getMediaImage(banner) : colors && `linear-gradient(120deg, ${colors})`;
+  const image = buildBackImage(look.banner, banner);
   if (!image) return rules;
 
   const isMoving = !isStill && !isOwn;
   const place = `:is(${profile} .mg-ownBanner, ${profile}.mg-ownBanner)`;
-  const shade = `linear-gradient(rgb(0 0 0 / ${look.dim}%), rgb(0 0 0 / ${look.dim}%))`;
+  const shade = buildShade(look.dim);
   const position = `50% ${look.bannerY}%`;
   const scale = isOwn ? look.bannerZoom / 100 + look.bannerBlur / 200 : 1;
   const lens = `${scale === 1 ? '' : `scale: ${scale}; transform-origin: ${position};`}
@@ -53,14 +54,29 @@ function buildBannerRules(
     rules.push(`${place}::after { content: ""; position: absolute; z-index: -1; inset: 0; background: ${shade}; }`);
     if (banner!.isVideo) rules.push(`${place} > .mg-ownVideo { object-position: ${position}; ${lens} }`);
   }
-  if (look.isInList) {
-    rules.push(`${row} { position: relative; isolation: isolate; }
-      ${row}::before { content: ""; position: absolute; z-index: -1; inset: 0 0 0 28%; border-radius: inherit;
-        pointer-events: none; background: ${shade}, ${image} ${position} / cover; opacity: 0.85;
-        -webkit-mask-image: linear-gradient(90deg, transparent, #000 75%);
-        mask-image: linear-gradient(90deg, transparent, #000 75%); }`);
-  }
   return rules;
+}
+
+function buildRowRules(look: Look, media: LookMedia | undefined, row: string) {
+  const isBanner = !look.row.back;
+  const image = buildBackImage(look.row.back || look.banner, media);
+  if (!look.isInList || !image) return [];
+  const shade = buildShade(isBanner ? look.dim : look.row.dim);
+  return [`${row} { position: relative; isolation: isolate; }
+    ${row}::before { content: ""; position: absolute; z-index: -1; inset: 0 0 0 28%; border-radius: inherit;
+      pointer-events: none; background: ${shade}, ${image} 50% ${isBanner ? look.bannerY : look.row.y}% / cover;
+      opacity: 0.85; -webkit-mask-image: linear-gradient(90deg, transparent, #000 75%);
+      mask-image: linear-gradient(90deg, transparent, #000 75%); }`];
+}
+
+function buildBackImage(back: string, media: LookMedia | undefined) {
+  if (back === OWN_PICTURE) return media && getMediaImage(media);
+  const colors = getGradientColors(back);
+  return colors && `linear-gradient(120deg, ${colors})`;
+}
+
+function buildShade(dim: number) {
+  return `linear-gradient(rgb(0 0 0 / ${dim}%), rgb(0 0 0 / ${dim}%))`;
 }
 
 function buildPlaceRules(look: Look, frame: LookMedia | undefined, avatar: string, isStill: boolean) {
@@ -164,6 +180,9 @@ function buildPageRules(look: Look, hasPicture: boolean, place: string) {
   if (getHasPage(look, hasPicture)) {
     rules.push(`${place} { isolation: isolate; --fade-mask-color: transparent; --profile-info-bg: transparent; }
       ${place} .mg-hero-background { background-color: transparent; }
+      ${place} .mg-hero:not(.mg-hero-open) .mg-hero-background {
+        --page-fade: linear-gradient(#000 60%, transparent); -webkit-mask-image: var(--page-fade);
+        mask-image: var(--page-fade); }
       ${place} .mg-hero-edge { background: linear-gradient(rgb(0 0 0 / 40%), transparent);
         -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
         -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%,

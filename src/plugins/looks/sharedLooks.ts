@@ -37,7 +37,7 @@ const MEDIA_PREFIX = `${TAG} `;
 // The mark at the end tells one file from another, so that what is already in the group isn't sent again
 const MEDIA_TEXT = new RegExp(`^${MEDIA_PREFIX}([a-z]+\\d?)( over)?(?: =[\\da-f]{16})?$`);
 const MEDIA_TITLES: Partial<Record<OwnMediaKind, string>> = {
-  banner: 'Баннер', frame: 'Рамка', page: 'Фон страницы',
+  banner: 'Баннер', frame: 'Рамка', page: 'Фон страницы', row: 'Фон в списке чатов',
 };
 const OVERLAY_MARK = ' over';
 const CACHE_KEY = 'mirokogram-looks';

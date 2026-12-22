@@ -63,6 +63,14 @@ const OWN_MEDIA = [
     tab: 'back',
   },
   {
+    kind: 'row',
+    featureKey: 'rowBanner',
+    icon: 'comments',
+    title: 'Добавить фон для списка чатов',
+    newTitle: 'Заменить фон для списка чатов',
+    tab: 'back',
+  },
+  {
     kind: 'page',
     featureKey: 'pageBack',
     icon: 'media',
@@ -276,8 +284,10 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
               ))}
             </Island>
             <IslandDescription>
-              {profileTab === 'back' ? 'Подойдут фото, гифка или видео.'
-                : 'Подойдут фото, гифка или видео. Рамка с прозрачной серединой ложится поверх аватарки.'}
+              Подойдут фото, гифка или видео.
+              {' '}
+              {profileTab === 'back' ? 'В списке чатов видео не движется, а гифка движется.'
+                : 'Рамка с прозрачной серединой ложится поверх аватарки.'}
             </IslandDescription>
           </>
         )}

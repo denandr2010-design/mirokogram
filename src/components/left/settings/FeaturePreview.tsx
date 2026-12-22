@@ -392,11 +392,25 @@ const FeaturePreview = ({ page, tab, onSelect }: OwnProps) => {
       </div>
     );
 
+    const row = (
+      <div className={buildClassName(styles.lookRow, 'mg-ownProfile mg-ownRow')} data-feature="rowBanner">
+        <Avatar peer={currentUser} size="large" />
+        <div className={styles.lookRowText}>
+          <div className={styles.lookRowTitle}>
+            <span className="mg-ownName">{ownName}</span>
+            {currentUser && <LookBadge userId={currentUser.id} />}
+          </div>
+          <div className={styles.lookRowMessage}>Так меня видят в списке чатов</div>
+        </div>
+      </div>
+    );
+
     if (tab === 'back' || tab === 'blocks') {
       return (
         <div className={buildClassName(styles.page, 'no-scrollbar', 'mg-ownPage')}>
           <LookPage />
           {tab === 'back' && card}
+          {tab === 'back' && row}
           <Island className={styles.pageBlocks} data-feature="blockFill">
             <LookBlocks
               isOwn
@@ -413,16 +427,7 @@ const FeaturePreview = ({ page, tab, onSelect }: OwnProps) => {
     return (
       <>
         {card}
-        <div className={buildClassName(styles.lookRow, 'mg-ownProfile mg-ownRow')} data-feature="bannerInList">
-          <Avatar peer={currentUser} size="large" />
-          <div className={styles.lookRowText}>
-            <div className={styles.lookRowTitle}>
-              <span className="mg-ownName">{ownName}</span>
-              {currentUser && <LookBadge userId={currentUser.id} />}
-            </div>
-            <div className={styles.lookRowMessage}>Так меня видят в списке чатов</div>
-          </div>
-        </div>
+        {row}
         {tab === 'avatar' && (
           <div className={styles.incoming}>
             <Avatar peer={currentUser} size="small" />

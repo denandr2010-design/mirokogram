@@ -1071,6 +1071,35 @@ html.ios-gap {
       display: none !important;
     }
 
+    // Rows go from edge to edge of their block, with the same space on both sides
+    .Profile .ChatExtra .mg-island {
+      --block-margin: 0.5rem;
+
+      overflow: hidden;
+      padding-inline: 0;
+
+      .ListItem-button {
+        padding-inline: 1rem;
+      }
+
+      .ListItem::after {
+        inset-inline-end: 0;
+      }
+
+      .ListItem.narrow::after {
+        inset-inline-start: 3.875rem;
+      }
+
+      .Chat::after,
+      .Chat .ListItem-button::after {
+        display: none !important;
+      }
+
+      .ListItem.narrow .Button.round {
+        margin-inline-end: -0.625rem;
+      }
+    }
+
     .settings-main-scroll {
       overflow-x: hidden;
       height: 100%;

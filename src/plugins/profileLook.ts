@@ -12,8 +12,8 @@ import {
 } from './looks/ownDecors';
 import { getFeatureNumber, getFeatureText, getIsFeatureOn, setFeature, subscribeToFeatures } from './features';
 
-export type OwnMediaKind = 'banner' | 'frame' | 'page' | typeof DECOR_KINDS[number] | typeof BLOCK_KINDS[number];
-export type FeatureMediaKind = 'banner' | 'frame' | 'page';
+export type OwnMediaKind = FeatureMediaKind | typeof DECOR_KINDS[number] | typeof BLOCK_KINDS[number];
+export type FeatureMediaKind = 'banner' | 'frame' | 'page' | 'row';
 
 type OwnMedia = {
   data: Blob;
@@ -33,6 +33,7 @@ const STORE_KEYS: Record<OwnMediaKind, string> = {
   decor4: 'mirokogram-avatar-decor-4',
   decor5: 'mirokogram-avatar-decor-5',
   page: 'mirokogram-profile-page',
+  row: 'mirokogram-list-banner',
   block1: 'mirokogram-profile-block-1',
   block2: 'mirokogram-profile-block-2',
   block3: 'mirokogram-profile-block-3',
@@ -41,10 +42,12 @@ const STORE_KEYS: Record<OwnMediaKind, string> = {
 // The places of own decorations go in the order of `OWN_DECOR_KEYS`
 export const DECOR_KINDS = ['decor', 'decor2', 'decor3', 'decor4', 'decor5'] as const;
 export const BLOCK_KINDS = ['block1', 'block2', 'block3', 'block4'] as const;
-export const OWN_MEDIA_KINDS: OwnMediaKind[] = ['banner', 'frame', 'page', ...DECOR_KINDS, ...BLOCK_KINDS];
+export const OWN_MEDIA_KINDS: OwnMediaKind[] = ['banner', 'frame', 'page', 'row', ...DECOR_KINDS, ...BLOCK_KINDS];
 // They are seen only on the page of a profile
 export const PAGE_MEDIA_KINDS: OwnMediaKind[] = ['page', ...BLOCK_KINDS];
-const MEDIA_FEATURES = { banner: 'profileBanner', frame: 'avatarRing', page: 'pageBack' };
+const MEDIA_FEATURES = {
+  banner: 'profileBanner', frame: 'avatarRing', page: 'pageBack', row: 'rowBanner',
+};
 const MAX_SIDE = 1280;
 const MAX_AVATAR_SIDE = 512;
 const MB = 1024 * 1024;
@@ -99,6 +102,7 @@ export function getIsOwnMediaUsed(kind: OwnMediaKind) {
 export function getIsMediaUsed(look: Look, kind: OwnMediaKind) {
   if (kind === 'banner') return look.banner === OWN_PICTURE;
   if (kind === 'page') return look.page.back === OWN_PICTURE;
+  if (kind === 'row') return look.isInList && look.row.back === OWN_PICTURE;
   const avatars = [look, getAvatarLook(look, 'list'), getAvatarLook(look, 'chat')];
   if (kind === 'frame') return avatars.some(({ ring }) => ring === OWN_PICTURE);
   const blockIndex = BLOCK_KINDS.findIndex((current) => current === kind);
@@ -146,6 +150,7 @@ export async function addOwnDecor(file: File, place: AvatarPlace) {
 export async function addOwnMedia(kind: FeatureMediaKind, file: File, place: AvatarPlace = 'profile') {
   await saveMedia(kind, file);
   setFeature('profileLook', true);
+  if (kind === 'row') setFeature('bannerInList', true);
   if (kind === 'frame' && place !== 'profile') setOwnPlaceLook(place, { ring: OWN_PICTURE });
   else setFeature(MEDIA_FEATURES[kind], OWN_PICTURE);
 }
@@ -299,6 +304,9 @@ export function getOwnLook(): Look {
     bannerBlur: getFeatureNumber('bannerBlur', 0),
     hasSound: getIsFeatureOn('bannerSound'),
     isInList: getIsFeatureOn('bannerInList'),
+    row: {
+      back: getFeatureText('rowBanner'), dim: getFeatureNumber('rowDim', 15), y: getFeatureNumber('rowY', 50),
+    },
     shape: getFeatureText('avatarShape'),
     ring: getFeatureText('avatarRing'),
     ringStyle: getFeatureText('ringStyle'),
@@ -313,6 +321,8 @@ export function getOwnLook(): Look {
       back: getFeatureText('pageBack'),
       dim: getFeatureNumber('pageDim', 20),
       blur: getFeatureNumber('pageBlur', 0),
+      x: getFeatureNumber('pageX', 50),
+      zoom: getFeatureNumber('pageZoom', 100),
       isScrolling: getIsFeatureOn('pageScroll'),
       effect: getFeatureText('pageEffect'),
       text: getFeatureText('pageText'),

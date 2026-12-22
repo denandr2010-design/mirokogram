@@ -38,6 +38,8 @@ export type PageLook = {
   back: string;
   dim: number;
   blur: number;
+  x: number;
+  zoom: number;
   isScrolling: boolean;
   effect: string;
   text: string;
@@ -49,6 +51,8 @@ export type PageLook = {
   hasBlockBorder: boolean;
 };
 
+export type RowLook = { back: string; dim: number; y: number };
+
 export type Look = AvatarLook & {
   banner: string;
   dim: number;
@@ -57,6 +61,8 @@ export type Look = AvatarLook & {
   bannerBlur: number;
   hasSound: boolean;
   isInList: boolean;
+  // Without a background of its own the row of the chat list takes the banner
+  row: RowLook;
   color: string;
   font: string;
   glow: string;
@@ -192,6 +198,7 @@ export function parseLook(json: string): Look | undefined {
     bannerBlur: pickNumber(source.bannerBlur, 0, MAX_BLUR, 0),
     hasSound: source.hasSound === true,
     isInList: source.isInList === true,
+    row: parseRowLook(source.row),
     color: pickGradient(source.color),
     font: pickName(source.font, NAME_FONTS),
     glow: pickColor(source.glow, GLOW_BY_COLOR),
@@ -228,12 +235,23 @@ function parseAvatarLook(source: Source): AvatarLook {
   };
 }
 
+function parseRowLook(value: unknown): RowLook {
+  const source = getFields(value);
+  return {
+    back: pickGradient(source.back, OWN_PICTURE),
+    dim: pickNumber(source.dim, 0, MAX_DIM, 0),
+    y: pickNumber(source.y, 0, 100, 50),
+  };
+}
+
 function parsePageLook(value: unknown): PageLook {
   const source = getFields(value);
   return {
     back: pickGradient(source.back, OWN_PICTURE),
     dim: pickNumber(source.dim, 0, MAX_DIM, 0),
     blur: pickNumber(source.blur, 0, MAX_BLUR, 0),
+    x: pickNumber(source.x, 0, 100, 50),
+    zoom: pickNumber(source.zoom, 100, 250, 100),
     isScrolling: source.isScrolling === true,
     effect: pickName(source.effect, PAGE_EFFECTS),
     text: pickName(source.text, PAGE_TEXTS),

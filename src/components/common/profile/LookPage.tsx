@@ -36,7 +36,7 @@ const LookPage = ({ userId }: OwnProps) => {
 
   const { look, media } = shown;
   const {
-    back, dim, blur, isScrolling, effect,
+    back, dim, blur, x, zoom, isScrolling, effect,
   } = look.page;
   const isStill = getIsFeatureOn('profileStill');
   const picture = back === OWN_PICTURE ? media.page : undefined;
@@ -54,13 +54,17 @@ const LookPage = ({ userId }: OwnProps) => {
           <div
             className={buildClassName('mg-page-back', colors && !isStill && 'mg-page-flowing')}
             style={buildStyle(
-              `background-image: ${image}`, Boolean(blur) && `filter: blur(${blur}px); inset: -${blur * BLUR_REACH}px`,
+              `background-image: ${image}`,
+              Boolean(blur) && `filter: blur(${blur}px); inset: -${blur * BLUR_REACH}px`,
+              Boolean(picture) && `background-position: ${x}% 50%`,
+              Boolean(picture) && zoom !== 100 && `scale: ${zoom / 100}; transform-origin: ${x}% 0`,
             )}
           >
             {picture?.isVideo && !isStill && (
               <video
                 key={picture.url}
                 className="mg-page-video"
+                style={`object-position: ${x}% 50%`}
                 src={picture.url}
                 muted
                 autoPlay

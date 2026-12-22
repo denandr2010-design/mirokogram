@@ -293,11 +293,32 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
       title: 'Звук баннера',
       description: 'Если баннер — видео. У тебя включается сам, у других по кнопке',
     },
+  ],
+}, {
+  page: 'profile',
+  tab: 'back',
+  title: 'Фон в списке чатов',
+  features: [
     {
       key: 'bannerInList',
       type: 'switch',
-      title: 'Баннер в списке чатов',
-      description: 'Его увидят те, у кого есть чат с тобой',
+      title: 'Показывать фон',
+      description: 'За твоим именем в списке. Его увидят те, у кого есть чат с тобой',
+    },
+    {
+      key: 'rowBanner',
+      type: 'select',
+      title: 'Фон',
+      options: [['', 'Баннер профиля'], ...GRADIENT_OPTIONS.slice(1), ['picture', 'Свой']],
+      colors: 'several',
+    },
+    {
+      key: 'rowDim', type: 'slider', title: 'Затемнение',
+      min: 0, max: 80, step: 5, defaultValue: 15, unit: '%',
+    },
+    {
+      key: 'rowY', type: 'slider', title: 'Выше или ниже',
+      min: 0, max: 100, step: 2, defaultValue: 50, unit: '%',
     },
   ],
 }, {
@@ -319,6 +340,14 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
     {
       key: 'pageBlur', type: 'slider', title: 'Размытие',
       min: 0, max: 40, step: 1, defaultValue: 0, unit: '',
+    },
+    {
+      key: 'pageX', type: 'slider', title: 'Левее или правее',
+      min: 0, max: 100, step: 1, defaultValue: 50, unit: '%',
+    },
+    {
+      key: 'pageZoom', type: 'slider', title: 'Приближение',
+      min: 100, max: 250, step: 5, defaultValue: 100, unit: '%',
     },
     {
       key: 'pageScroll',
