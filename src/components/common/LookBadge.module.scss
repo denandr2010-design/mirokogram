@@ -1,23 +1,22 @@
 .root {
   position: relative;
 
-  overflow: hidden;
   display: inline-flex;
   flex-shrink: 0;
 
   width: 1.25rem;
   height: 1.25rem;
   margin-inline-start: 0.25rem;
-  border-radius: 50%;
 
   background: url("../../assets/badges/user.svg") center / contain no-repeat;
 }
 
-// The badge of the owner: a golden edge, and a gleam that runs over it now and then
+// The badge of the owner: a golden nut, and a gleam that runs over it now and then
 .owner {
   width: 1.4375rem;
   height: 1.4375rem;
   background-image: url("../../assets/badges/owner.svg");
+  mask: url("../../assets/badges/owner.svg") center / contain no-repeat;
 
   &::after {
     content: "";
