@@ -20,6 +20,9 @@ import parseHtmlAsFormattedText from '../util/text/parseHtmlAsFormattedText';
 import { callApi } from '../api/gramjs';
 import buildAttachment from '../components/middle/composer/helpers/buildAttachment';
 import { handleNativeCore, stopNativeCores } from './nativeCores';
+import {
+  getIsCodeSaved, readCodes, removeCode, saveCodes,
+} from './pluginCodes';
 
 // A loose signature keeps these few calls from instantiating the typed API map
 const invokeApi = callApi as unknown as (name: string, args: AnyLiteral) => Promise<any>;
@@ -38,6 +41,8 @@ export type PluginInfo = {
   version?: string;
   author?: string;
   description?: string;
+  /** Short name of a sticker set and an index in it */
+  icon?: string;
   sourceUrl?: string;
   code: string;
   isEnabled: boolean;
@@ -187,7 +192,7 @@ function readPlugins(): PluginInfo[] {
     const stored = raw ? JSON.parse(raw) as PluginInfo[] : [];
     return stored.map((plugin) => {
       const data = localStorage.getItem(`${DATA_KEY_PREFIX}${plugin.id}`);
-      return { ...plugin, storage: data ? JSON.parse(data) : plugin.storage || {} };
+      return { ...plugin, code: plugin.code || '', storage: data ? JSON.parse(data) : plugin.storage || {} };
     });
   } catch {
     return [];
@@ -218,11 +223,38 @@ function flushPluginData() {
 function savePlugins() {
   plugins.forEach(({ id }) => dirtyDataIds.add(id));
   flushPluginData();
+  const isListSaved = savePluginList();
+
+  const newCodes = plugins.filter(({ id, code }) => code && !getIsCodeSaved(id, code));
+  if (!newCodes.length) return;
+  saveCodes(newCodes.map(({ id, code }) => [id, code])).then(savePluginList, () => isListSaved).then((isSaved) => {
+    if (isSaved) return;
+    getActions().showNotification({
+      message: 'На устройстве не хватает места, поэтому после перезапуска плагин придётся поставить заново',
+    });
+  });
+}
+
+function savePluginList() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(plugins.map((plugin) => ({ ...plugin, storage: undefined }))));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(plugins.map((plugin) => ({
+      ...plugin,
+      code: !plugin.code || getIsCodeSaved(plugin.id, plugin.code) ? undefined : plugin.code,
+      storage: undefined,
+    }))));
+    return true;
   } catch {
-    // Storage is full or unavailable: plugins stay installed until reload
+    return false;
   }
+}
+
+async function loadPluginCodes() {
+  const missingIds = plugins.filter(({ code }) => !code).map(({ id }) => id);
+  const codes = missingIds.length ? await readCodes(missingIds).catch(() => undefined) : undefined;
+  plugins = plugins.map((plugin) => (plugin.code ? plugin : { ...plugin, code: codes?.get(plugin.id) || '' }));
+  // Those from the times when everything was in `localStorage` move out of it
+  if (plugins.some(({ id, code }) => code && !getIsCodeSaved(id, code))) savePlugins();
+  notify();
 }
 
 function notify() {
@@ -265,6 +297,11 @@ function addLog(id: string, text: string) {
 
 function loadInSandbox(plugin: PluginInfo) {
   if (!isSandboxReady) return;
+  if (!plugin.code) {
+    getRuntime(plugin.id).error = 'Код плагина не сохранился, установи его заново';
+    notify();
+    return;
+  }
   postToSandbox({
     type: 'load',
     id: plugin.id,
@@ -298,7 +335,10 @@ export function initPluginHost() {
   isStartRequested = true;
   window.addEventListener('pagehide', flushPluginData);
   // The chat list comes first: Python takes seconds of processor time to start
-  window.setTimeout(startSandbox, SANDBOX_START_DELAY);
+  const codesPromise = loadPluginCodes();
+  window.setTimeout(() => {
+    void codesPromise.then(startSandbox);
+  }, SANDBOX_START_DELAY);
 }
 
 function restartSandbox(hungPluginId?: string) {
@@ -538,7 +578,8 @@ export function isPythonPlugin(code: string) {
 
 function parsePythonMeta(code: string) {
   const meta: Record<string, string> = {};
-  const metaRegex = /^__(id|name|description|author|version)__\s*=\s*\(?\s*(['"])((?:\\.|(?!\2).)*)\2/gm;
+  const metaRegex
+    = /^__(id|name|description|author|version|icon)__\s*=\s*\(?\s*("""|'''|['"])((?:\\[\s\S]|(?!\2)[\s\S])*)\2/gm;
   let match: RegExpExecArray | null;
   while ((match = metaRegex.exec(code))) {
     meta[match[1]] ??= match[3].replace(/\\(['"\\])/g, '$1').replace(/\\n/g, '\n');
@@ -560,10 +601,11 @@ export function parsePluginMeta(code: string) {
     version: meta.version,
     author: meta.author,
     description: meta.description,
+    icon: meta.icon,
   };
 }
 
-export function installPlugin(code: string, sourceUrl?: string): PluginInfo {
+export function parsePlugin(code: string): PluginInfo {
   const lang: PluginLang = isPythonPlugin(code) ? 'python' : 'js';
   const meta = lang === 'python' ? parsePythonMeta(code) : parsePluginMeta(code);
   if (!meta.id && !meta.name) {
@@ -573,18 +615,26 @@ export function installPlugin(code: string, sourceUrl?: string): PluginInfo {
   }
 
   const id = (meta.id || meta.name).trim().toLowerCase().replace(/[^\w-]+/g, '_');
-  const existing = plugins.find((plugin) => plugin.id === id);
-  const plugin: PluginInfo = {
+  return {
     id,
     lang,
     name: meta.name || id,
     version: meta.version,
     author: meta.author,
-    description: meta.description,
-    sourceUrl,
+    description: meta.description?.trim(),
+    icon: meta.icon,
     code,
     isEnabled: true,
-    storage: existing?.storage || {},
+    storage: {},
+  };
+}
+
+export function installPlugin(code: string, sourceUrl?: string, isEnabled = true): PluginInfo {
+  const parsed = parsePlugin(code);
+  const { id } = parsed;
+  const existing = plugins.find((plugin) => plugin.id === id);
+  const plugin: PluginInfo = {
+    ...parsed, sourceUrl, isEnabled, storage: existing?.storage || {},
   };
 
   plugins = existing
@@ -594,7 +644,7 @@ export function installPlugin(code: string, sourceUrl?: string): PluginInfo {
 
   unloadInSandbox(id);
   updateTlBridge();
-  loadInSandbox(plugin);
+  if (isEnabled) loadInSandbox(plugin);
   notify();
 
   return plugin;
@@ -626,6 +676,7 @@ export function setPluginEnabled(id: string, isEnabled: boolean) {
 export function removePlugin(id: string) {
   plugins = plugins.filter((plugin) => plugin.id !== id);
   savePlugins();
+  removeCode(id);
   localStorage.removeItem(`${DATA_KEY_PREFIX}${id}`);
   unloadInSandbox(id);
   updateTlBridge();

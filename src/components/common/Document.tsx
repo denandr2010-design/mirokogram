@@ -14,6 +14,7 @@ import {
   isDocumentVideo,
 } from '../../global/helpers';
 import { isIpRevealingMedia } from '../../util/media/ipRevealingMedia';
+import { getCanBePlugin, offerPluginFromFile } from '../../plugins/pluginOffer';
 import { getDocumentExtension, getDocumentHasPreview } from './helpers/documentInfo';
 import { preloadDocumentMedia } from './helpers/preloadDocumentMedia';
 
@@ -98,10 +99,12 @@ const Document = ({
   const [isNsfwModalOpen, openNsfwModal, closeNsfwModal] = useFlag();
   const [shouldRenderNsfwModal, markRenderNsfwModal, unmarkRenderNsfwModal] = useFlag();
   const [shouldAlwaysShowNsfw, setShouldAlwaysShowNsfw] = useState(false);
+  const [isReadingPlugin, startReadingPlugin, stopReadingPlugin] = useFlag();
   const isNsfwHidden = isMediaNsfw && !isNsfwRevealed;
 
   const { fileName, size, mimeType } = document;
   const extension = getDocumentExtension(document) || '';
+  const canBePlugin = getCanBePlugin(document);
 
   const isIntersecting = useIsIntersecting(ref, observeIntersection);
   const [wasIntersected, markIntersected] = useFlag();
@@ -163,7 +166,16 @@ const Document = ({
     downloadMedia({ media: document, originMessage: message });
   });
 
+  const handlePluginClick = useLastCallback(async () => {
+    startReadingPlugin();
+    const isOffered = await offerPluginFromFile(document, handleDownload).catch(() => false);
+    stopReadingPlugin();
+    if (!isOffered) handleDownload();
+  });
+
   const handleClick = useLastCallback(() => {
+    if (isReadingPlugin) return;
+
     if (isUploading) {
       if (onCancelUpload) {
         onCancelUpload();
@@ -198,6 +210,11 @@ const Document = ({
       } else if (onMediaClick) {
         (onMediaClick as NoneToVoidFunction)();
       }
+      return;
+    }
+
+    if (canBePlugin && !noDownload) {
+      void handlePluginClick();
       return;
     }
 
@@ -241,7 +258,7 @@ const Document = ({
       isPreviewSpoiler={isNsfwHidden}
       observeIntersection={observeIntersection}
       previewSize={fileSize}
-      isTransferring={isTransferring}
+      isTransferring={isTransferring || isReadingPlugin}
       isUploading={isUploading}
       transferProgress={transferProgress}
       className={className}
@@ -250,6 +267,7 @@ const Document = ({
       isSelected={isSelected}
       actionIcon={withMediaViewer ? (isDocumentVideo(document) ? 'play' : 'eye') : 'download'}
       contextActions={contextActions}
+      isWholeClickable={canBePlugin}
       onClick={!noDownload || withMediaViewer || (isUploading && onCancelUpload) ? handleClick : undefined}
       onDateClick={onDateClick ? handleDateClick : undefined}
     >

@@ -76,6 +76,13 @@
       transition: border-width 0.15s ease-in;
     }
 
+    .file-plugin {
+      align-self: center;
+      margin: auto;
+      font-size: 1.75rem;
+      color: #fff;
+    }
+
     .file-ext {
       font-size: 1rem;
       font-weight: var(--font-weight-medium);

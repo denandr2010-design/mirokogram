@@ -50,6 +50,7 @@ type OwnProps = {
   isUploading?: boolean;
   isSelectable?: boolean;
   isSelected?: boolean;
+  isWholeClickable?: boolean;
   transferProgress?: number;
   actionIcon?: IconName;
   contextActions?: MenuItemContextAction[];
@@ -75,6 +76,7 @@ const File = ({
   isUploading,
   isSelectable,
   isSelected,
+  isWholeClickable,
   transferProgress,
   actionIcon,
   contextActions,
@@ -147,6 +149,7 @@ const File = ({
           />
         ) : (
           <div className={`file-icon ${color}`}>
+            {extension === 'plugin' && <Icon name="bots" className="file-plugin" />}
             {extension.length <= 4 && (
               <span className="file-ext" dir="auto">{extension}</span>
             )}
@@ -170,7 +173,14 @@ const File = ({
         )}
       </div>
       <div className="file-info">
-        <div className="file-title" dir="auto" title={name}>{renderText(name)}</div>
+        <div
+          className="file-title"
+          onClick={isWholeClickable && !isUploading ? onClick : undefined}
+          dir="auto"
+          title={name}
+        >
+          {renderText(name)}
+        </div>
         <div className="file-subtitle" dir="auto">
           <AnimatedFileSize size={size} progress={isTransferring ? transferProgress : undefined} />
           {sender && (
