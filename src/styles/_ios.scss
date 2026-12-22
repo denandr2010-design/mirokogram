@@ -1042,6 +1042,50 @@ html.ios-gap {
 
     // Chat
 
+    // The edges of a chat go dark under the clock and under the input. In the footer the shade starts at its top edge,
+    // wherever a reply above the input puts it.
+    &.mg-chatShade {
+      --chat-shade: 0 0 0;
+
+      .messages-layout::before,
+      .middle-column-footer::before {
+        pointer-events: none;
+        content: "";
+
+        position: absolute;
+        inset-inline: 0;
+
+        background-image:
+          linear-gradient(
+            var(--chat-shade-direction),
+            rgb(var(--chat-shade) / 88%),
+            rgb(var(--chat-shade) / 72%) 35%,
+            rgb(var(--chat-shade) / 34%) 70%,
+            rgb(var(--chat-shade) / 0%)
+          );
+      }
+
+      .messages-layout::before {
+        --chat-shade-direction: to bottom;
+
+        z-index: calc(var(--z-middle-header) - 1);
+        top: 0;
+        height: calc(var(--middle-header-height) + 1.25rem);
+      }
+
+      .middle-column-footer::before {
+        --chat-shade-direction: to top;
+
+        z-index: -1;
+        top: -0.5rem;
+        bottom: 0;
+      }
+    }
+
+    html.theme-light &.mg-chatShade {
+      --chat-shade: 255 255 255;
+    }
+
     // The player comes under the header, as in the native app, and moves only what is below
     .IslandPlayer {
       top: calc(var(--middle-header-height) + var(--middle-header-gap));

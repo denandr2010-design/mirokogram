@@ -157,6 +157,7 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
     {
       key: 'amoled', type: 'switch', title: 'Чёрная тема AMOLED', description: 'Чистый чёрный фон в тёмной теме',
     },
+    { key: 'chatShade', type: 'switch', title: 'Затемнение краёв чата', description: 'Под часами и под полем ввода' },
     {
       key: 'accent',
       type: 'select',
@@ -618,7 +619,7 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
 const STORAGE_KEY = 'tt-features';
 const BODY_CLASS_PREFIX = 'mg-';
 const DEFAULT_VALUES: Record<string, FeatureValue> = {
-  iosUi: IS_IOS, motion: IS_IOS, typingMotion: IS_IOS, menuDim: IS_IOS, liveCamera: IS_IOS,
+  iosUi: IS_IOS, motion: IS_IOS, typingMotion: IS_IOS, menuDim: IS_IOS, liveCamera: IS_IOS, chatShade: IS_IOS,
 };
 
 let values: Record<string, FeatureValue> = readValues();
