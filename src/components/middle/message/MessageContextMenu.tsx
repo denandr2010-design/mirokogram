@@ -433,7 +433,7 @@ const MessageContextMenu = ({
 
   useLayoutEffect(() => {
     if (!isOpen || !liftedMessage) return undefined;
-    return liftMessage(liftedMessage, menuRef.current!, getIsFeatureOn('menuDim'));
+    return liftMessage(liftedMessage, menuRef.current!, getIsFeatureOn('menuDim'), getIsFeatureOn('menuBlur'));
   }, [isOpen, liftedMessage]);
 
   useEffect(() => {

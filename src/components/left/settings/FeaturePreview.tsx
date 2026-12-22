@@ -336,7 +336,14 @@ const FeaturePreview = ({ page, onSelect }: OwnProps) => {
         {!getIsFeatureOn('hideMenuReactions') && (
           <div className={buildClassName(styles.reactions, surface)} data-feature="hideMenuReactions">👍 ❤️ 🔥 😂 👏</div>
         )}
-        {getIsFeatureOn('menuDim') && <div className={styles.darkness} />}
+        {(getIsFeatureOn('menuDim') || getIsFeatureOn('menuBlur')) && (
+          <div
+            className={buildClassName(
+              getIsFeatureOn('menuDim') && styles.darkness, getIsFeatureOn('menuBlur') && styles.smear,
+            )}
+            data-feature="menuBlur"
+          />
+        )}
         <div className={styles.message} data-feature="menuDim">
           {renderBubble('Всё в одном месте', '00:00')}
         </div>

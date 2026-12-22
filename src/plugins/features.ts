@@ -539,7 +539,13 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
       key: 'menuDim',
       type: 'switch',
       title: 'Поднимать сообщение',
-      description: 'Сообщение встаёт по центру, а чат темнеет. Иначе меню открывается на месте',
+      description: 'Сообщение встаёт по центру. Иначе остаётся на своём месте',
+    },
+    {
+      key: 'menuBlur',
+      type: 'switch',
+      title: 'Размывать фон',
+      description: 'Фон и другие сообщения размываются, пока открыто меню',
     },
     { key: 'menuSolid', type: 'switch', title: 'Меню без стекла' },
     { key: 'bigMenu', type: 'switch', title: 'Крупные пункты' },
@@ -731,7 +737,7 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
 const STORAGE_KEY = 'tt-features';
 const BODY_CLASS_PREFIX = 'mg-';
 const DEFAULT_VALUES: Record<string, FeatureValue> = {
-  iosUi: IS_IOS, motion: IS_IOS, typingMotion: IS_IOS, menuDim: IS_IOS, liveCamera: IS_IOS, chatShade: IS_IOS,
+  iosUi: IS_IOS, motion: IS_IOS, typingMotion: IS_IOS, menuBlur: IS_IOS, liveCamera: IS_IOS, chatShade: IS_IOS,
   bannerInList: true, othersLooks: true, othersMedia: true, looksGuard: true, mgBadges: true,
   keepChats: true, saveEdits: true, quoteDeleted: true, messageFilters: true, menuHideSender: true,
 };

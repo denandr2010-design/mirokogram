@@ -390,30 +390,31 @@ html.ios-gap {
       overflow: hidden;
     }
 
-    .mg-lift-dark {
-      &::before {
-        content: "";
+    .mg-lift-dark::before,
+    .mg-lift-blur::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      transition: opacity 0.25s;
 
-        position: absolute;
-        inset: 0;
-
-        background: rgb(0 0 0 / 70%);
-        backdrop-filter: blur(0.75rem);
-
-        transition: opacity 0.25s;
-
-        @starting-style {
-          opacity: 0;
-        }
+      @starting-style {
+        opacity: 0;
       }
     }
 
-    &.no-menu-blur .mg-lift::before {
-      backdrop-filter: none;
+    .mg-lift-dark::before {
+      background: rgb(0 0 0 / 70%);
+    }
+
+    // Measured on Telegram for iPhone: the header and the input are smeared as well
+    .mg-lift-blur::before {
+      background: rgb(0 0 0 / 58%);
+      backdrop-filter: blur(30px) saturate(140%);
     }
 
     .mg-lift-closing::before {
       opacity: 0;
+      transition-duration: 0.18s;
     }
 
     .mg-lift-copy {

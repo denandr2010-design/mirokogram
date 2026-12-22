@@ -2,9 +2,9 @@ import { addExtraClass, removeExtraClass } from '../lib/teact/teact-dom';
 
 import { requestForcedReflow, requestMutation } from '../lib/fasterdom/fasterdom';
 
-// Held down, a message gets the reactions above and the menu under it. It rises over the darkened chat to the middle of
-// the screen, or, if the user prefers, moves only as far as the menu needs. The message itself can't leave its list, so
-// a copy of it flies while the original is hidden.
+// Held down, a message gets the reactions above and the menu under it. The rest of the screen is blurred, and the message
+// stays in its place, moving only as far as the menu needs, or, if the user prefers, rises to the middle. It can't leave
+// its list, so a copy of it flies while the original is hidden.
 
 const GAP = 8;
 const SIDE_MARGIN = 8;
@@ -20,9 +20,9 @@ export function findLiftableMessage(messageId: number) {
     || document.getElementById(`album-media-message-${messageId}`)?.closest<HTMLElement>('.Message') || undefined;
 }
 
-export function liftMessage(message: HTMLElement, bubble: HTMLElement, isCentered: boolean) {
+export function liftMessage(message: HTMLElement, bubble: HTMLElement, isCentered: boolean, isBlurred: boolean) {
   const stage = document.createElement('div');
-  stage.className = isCentered ? 'mg-lift mg-lift-dark' : 'mg-lift';
+  stage.className = ['mg-lift', isCentered && 'mg-lift-dark', isBlurred && 'mg-lift-blur'].filter(Boolean).join(' ');
   let isReleased = false;
   let shell: HTMLElement | undefined;
 

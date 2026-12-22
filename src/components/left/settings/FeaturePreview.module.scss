@@ -108,6 +108,15 @@
   background: rgb(0 0 0 / 70%);
 }
 
+.smear {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+
+  background: rgb(0 0 0 / 58%);
+  backdrop-filter: blur(30px) saturate(140%);
+}
+
 .deleted {
   display: flex;
   opacity: 0.55;
