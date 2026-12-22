@@ -169,7 +169,12 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
     {
       key: 'amoled', type: 'switch', title: 'Чёрная тема AMOLED', description: 'Чистый чёрный фон в тёмной теме',
     },
-    { key: 'chatShade', type: 'switch', title: 'Затемнение краёв чата', description: 'Под часами и под полем ввода' },
+    {
+      key: 'chatShade',
+      type: 'switch',
+      title: 'Затемнение и размытие краёв чата',
+      description: 'Под часами и под полем ввода',
+    },
     {
       key: 'accent',
       type: 'select',

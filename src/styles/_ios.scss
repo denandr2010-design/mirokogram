@@ -1058,11 +1058,17 @@ html.ios-gap {
         background-image:
           linear-gradient(
             var(--chat-shade-direction),
-            rgb(var(--chat-shade) / 88%),
-            rgb(var(--chat-shade) / 72%) 35%,
-            rgb(var(--chat-shade) / 34%) 70%,
-            rgb(var(--chat-shade) / 0%)
+            rgb(var(--chat-shade) / 66%),
+            rgb(var(--chat-shade) / 48%) 40%,
+            rgb(var(--chat-shade) / 22%)
           );
+
+        // The mask lets the blur and the shade out together, so there is no edge where they end
+        mask-image: linear-gradient(var(--chat-shade-direction), #000 45%, rgb(0 0 0 / 70%) 70%, transparent);
+      }
+
+      &:not(.no-glass-effect) :is(.messages-layout, .middle-column-footer)::before {
+        backdrop-filter: blur(0.625rem);
       }
 
       .messages-layout::before {
@@ -1070,14 +1076,14 @@ html.ios-gap {
 
         z-index: calc(var(--z-middle-header) - 1);
         top: 0;
-        height: calc(var(--middle-header-height) + 1.25rem);
+        height: calc(var(--middle-header-height) + 2rem);
       }
 
       .middle-column-footer::before {
         --chat-shade-direction: to top;
 
         z-index: -1;
-        top: -0.5rem;
+        top: -1.25rem;
         bottom: 0;
       }
     }
