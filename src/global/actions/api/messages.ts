@@ -85,6 +85,7 @@ import {
   forgetChat, getDeletedQuote, loadKeptMessages, markOwnDeletion, returnDeletedMessages,
 } from '../../../plugins/deletedMessages';
 import { getIsFeatureOn } from '../../../plugins/features';
+import { markOwnChatDeletion } from '../../../plugins/keptChats';
 import { applyOutgoingFeatures, prependQuote } from '../../../plugins/messageFeatures';
 import { processOutgoingMessage } from '../../../plugins/pluginHost';
 import { getIsAlwaysSilent } from '../../../plugins/pluginRules';
@@ -1429,7 +1430,7 @@ addActionHandler('deleteMessages', (global, actions, payload): ActionReturnType 
     return;
   }
 
-  markOwnDeletion(messageIdsToDelete);
+  markOwnDeletion(chatId, messageIdsToDelete);
   void callApi('deleteMessages', { chat, messageIds: messageIdsToDelete, shouldDeleteForAll });
 
   const editingId = selectEditingId(global, chatId, threadId);
@@ -1537,6 +1538,7 @@ addActionHandler('deleteHistory', async (global, actions, payload): Promise<void
   }
 
   forgetChat(chatId);
+  markOwnChatDeletion(chatId);
   await callApi('deleteHistory', { chat, shouldDeleteForAll });
 
   global = getGlobal();

@@ -477,6 +477,12 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
       title: 'Сохранять удалённые сообщения',
       description: 'Останутся в чате с пометкой, если успели прийти на этот айфон. Кроме исчезающих',
     },
+    {
+      key: 'keepChats',
+      type: 'switch',
+      title: 'Оставлять удалённые чаты',
+      description: 'Человек удалил чат у вас обоих, а у тебя переписка останется: всё, что успело загрузиться',
+    },
     { key: 'deletedMark', type: 'text', title: 'Текст метки', placeholder: 'удалено', isLine: true },
     { key: 'deletedMarkRed', type: 'switch', title: 'Красная метка' },
     { key: 'deletedOpaque', type: 'switch', title: 'Не делать удалённые бледными' },
@@ -695,7 +701,7 @@ const BODY_CLASS_PREFIX = 'mg-';
 const DEFAULT_VALUES: Record<string, FeatureValue> = {
   iosUi: IS_IOS, motion: IS_IOS, typingMotion: IS_IOS, menuDim: IS_IOS, liveCamera: IS_IOS, chatShade: IS_IOS,
   bannerInList: true, othersLooks: true, othersMedia: true, looksGuard: true, mgBadges: true,
-  saveEdits: true, quoteDeleted: true, messageFilters: true, menuHideSender: true,
+  keepChats: true, saveEdits: true, quoteDeleted: true, messageFilters: true, menuHideSender: true,
 };
 
 let values: Record<string, FeatureValue> = readValues();

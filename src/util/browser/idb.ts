@@ -71,4 +71,5 @@ export const PUSH_IDB_STORE = new IdbStore('tt-push');
 export const TON_CONNECT_IDB_STORE = new IdbStore('tt-tonconnect');
 export const WALLET_IDB_STORE = new IdbStore('tt-wallet');
 export const PLUGINS_IDB_STORE = new IdbStore('mirokogram-plugins');
+export const CHATS_IDB_STORE = new IdbStore('mirokogram-chats');
 export const STORY_DRAFTS_IDB_STORE = new IdbStore('tt-story-drafts');

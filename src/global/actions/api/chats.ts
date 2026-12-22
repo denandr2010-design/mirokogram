@@ -54,6 +54,7 @@ import { debounce, pause, throttle } from '../../../util/schedulers';
 import { getServerTime } from '../../../util/serverTime';
 import { extractCurrentThemeParams } from '../../../util/themeStyle';
 import { callApi } from '../../../api/gramjs';
+import { loadKeptChats, noteChatListLoaded, returnKeptChats } from '../../../plugins/keptChats';
 import {
   getIsSavedDialog,
   getUserFirstOrLastName,
@@ -604,6 +605,12 @@ addActionHandler('loadAllChats', async (global, actions, payload): Promise<void>
 
   try {
     await loadChatListPages(global, listType, loadId, whenFirstBatchDone);
+    global = getGlobal();
+    if (listType !== 'saved' && chatListLoadIds[listType] === loadId && global.chats.isFullyLoaded[listType]) {
+      global = returnKeptChats(global);
+      setGlobal(global);
+      noteChatListLoaded(listType);
+    }
   } finally {
     if (chatListLoadIds[listType] === loadId) chatListLoadIds[listType] = undefined;
   }
@@ -684,6 +691,7 @@ async function loadChatListPages<T extends GlobalState>(
   // More chats than fit on a page may have moved during a long load
   if (isLastPage || (lastDate && lastDate < reload.startDate)) {
     global = removeUnseenChats(global, listType, reload.unseenChatIds);
+    global = returnKeptChats(global);
   }
   setGlobal(global);
 }
@@ -3999,6 +4007,7 @@ async function loadChats(
   if (!result) {
     return;
   }
+  if (listType !== 'saved') await loadKeptChats();
 
   // A page of a replaced load does not follow the ones already in the list
   if (!shouldIgnorePagination && chatListLoadIds[listType] !== loadId) {
@@ -4126,6 +4135,7 @@ async function loadChats(
 
     return chunkGlobal;
   });
+  if (listType === 'active') global = returnKeptChats(global);
 
   setGlobal(global);
 

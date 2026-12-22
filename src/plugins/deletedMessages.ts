@@ -1,3 +1,5 @@
+import { getActions, getGlobal, setGlobal } from '../global';
+
 import type { ApiMessage } from '../api/types';
 import type { GlobalState } from '../global/types';
 import type { ThreadId } from '../types';
@@ -6,7 +8,7 @@ import { MAIN_THREAD_ID } from '../api/types';
 import { SERVICE_NOTIFICATIONS_USER_ID } from '../config';
 import { isMessageUnsupported } from '../global/helpers';
 import {
-  addChatMessagesById, deleteChatMessages, updateChatMessage, updateListedIds,
+  addChatMessagesById, deleteChatMessages, removeChatFromChatLists, updateChatMessage, updateListedIds,
 } from '../global/reducers';
 import {
   selectChat, selectChatMessage, selectCommonBoxChatId, selectUser,
@@ -17,6 +19,9 @@ import { isCurrentTabMaster } from '../util/establishMultitabRole';
 import { buildCollectionByKey } from '../util/iteratees';
 import { isLocalMessageId } from '../util/keys/messageKey';
 import { getIsFeatureOn } from './features';
+import {
+  findWipedChats, forgetKeptChat, getIsChatKept, keepWipedChat, removeFromCopy, returnKeptMessages,
+} from './keptChats';
 import { noteMissedEdits } from './messageEdits';
 
 // Messages that other people delete stay in the open chat with a mark, and their texts go to a list on this device.
@@ -48,22 +53,34 @@ const keptByKey = new Map<string, ApiMessage>();
 let messagesBeforeReset: GlobalState['messages']['byChatId'] = {};
 let keptPromise: Promise<void> | undefined;
 
-export function markOwnDeletion(ids: number[]) {
+export function markOwnDeletion(chatId: string, ids: number[]) {
   ids.forEach((id) => ownDeletedIds.add(id));
+  removeFromCopy(chatId, ids);
 }
 
 export function keepDeletedMessages<T extends GlobalState>(global: T, chatId: string | undefined, ids: number[]) {
   const isOn = getIsFeatureOn('keepDeleted');
   const removedIds: number[] = [];
   const kept: DeletedMessage[] = [];
+  const wipedChatIds = isOn && !chatId ? findWipedChats(global, ids, ownDeletedIds) : [];
+  const wipedMessages = new Map<string, ApiMessage[]>(wipedChatIds.map((id) => [id, []]));
+  const removedByChat = new Map<string, number[]>();
 
   ids.forEach((id) => {
     const isOwnDeletion = ownDeletedIds.delete(id);
     const messageChatId = chatId || selectCommonBoxChatId(global, id);
     const message = messageChatId ? selectChatMessage(global, messageChatId, id) : undefined;
+    if (message && wipedMessages.has(message.chatId) && getCanKeep(global, message, true)) {
+      wipedMessages.get(message.chatId)!.push(message);
+      global = updateChatMessage(global, message.chatId, id, { isDeletedByOthers: true });
+      return;
+    }
     if (!isOn || isOwnDeletion || !message || !getCanKeep(global, message)) {
       removedIds.push(id);
-      if (messageChatId) forget(messageChatId, id);
+      if (messageChatId) {
+        forget(messageChatId, id);
+        removedByChat.set(messageChatId, [...(removedByChat.get(messageChatId) || []), id]);
+      }
       return;
     }
 
@@ -74,8 +91,31 @@ export function keepDeletedMessages<T extends GlobalState>(global: T, chatId: st
   });
 
   save(kept);
+  removedByChat.forEach((messageIds, id) => removeFromCopy(id, messageIds));
+  wipedMessages.forEach((messages, id) => {
+    void keepWipedChat(id).catch(() => true).then((isWiped) => {
+      if (!isWiped) keepSingleMessages(messages);
+    });
+  });
 
   return { global, removedIds };
+}
+
+// All of these were the only known messages of a chat that is still there
+function keepSingleMessages(messages: ApiMessage[]) {
+  let global = getGlobal();
+  const incoming = messages.filter(({ isOutgoing }) => !isOutgoing);
+  incoming.forEach(remember);
+  save(incoming.map((message) => describeMessage(global, message)));
+
+  const outgoing = messages.filter(({ isOutgoing }) => isOutgoing);
+  if (!outgoing.length) return;
+  const { chatId } = outgoing[0];
+  const ids = outgoing.map(({ id }) => id);
+  removeFromCopy(chatId, ids);
+  global = deleteChatMessages(global, chatId, ids);
+  setGlobal(global);
+  getActions().requestChatUpdate({ chatId });
 }
 
 export function loadKeptMessages() {
@@ -115,6 +155,7 @@ export function returnDeletedMessages<T extends GlobalState>(
   threadId: ThreadId,
   part: { ids: number[]; offsetId?: number; addOffset?: number },
 ) {
+  if (threadId === MAIN_THREAD_ID) global = returnKeptMessages(global, chatId);
   // The message that the part is counted from belongs to it too, and may itself be gone
   const edgeIds = part.offsetId ? [...part.ids, part.offsetId] : part.ids;
   const known = { ...messagesBeforeReset[chatId]?.byId, ...globalBeforeLoad.messages.byChatId[chatId]?.byId };
@@ -201,10 +242,11 @@ function save(described: DeletedMessage[]) {
   )).catch(() => undefined);
 }
 
-function getCanKeep(global: GlobalState, message: ApiMessage) {
+function getCanKeep(global: GlobalState, message: ApiMessage, withOutgoing = false) {
   const chat = selectChat(global, message.chatId);
   const { content } = message;
-  return !message.isOutgoing && !isMessageUnsupported(message) && !message.ttlPeriod && !content.ttlSeconds
+  return (withOutgoing || !message.isOutgoing)
+    && !isMessageUnsupported(message) && !message.ttlPeriod && !content.ttlSeconds
     && !content.action && !message.isEphemeral
     && !message.isProtected && !chat?.isProtected && message.chatId !== SERVICE_NOTIFICATIONS_USER_ID;
 }
@@ -240,6 +282,10 @@ export async function getKeptMessages(chatId: string) {
 }
 
 export function clearKeptMessages<T extends GlobalState>(global: T, chatId: string) {
+  if (getIsChatKept(chatId)) {
+    forgetKeptChat(chatId);
+    global = removeChatFromChatLists(global, chatId);
+  }
   forgetChat(chatId);
   const byId = global.messages.byChatId[chatId]?.byId || {};
   const ids = Object.values(byId).filter(({ isDeletedByOthers }) => isDeletedByOthers).map(({ id }) => id);

@@ -46,6 +46,7 @@ import { parseInitialLocationHash, parseLocationHash } from '../../util/routing'
 import { reconcileCanceledStoryUploads } from '../../util/storyUploadQueue';
 import updateIcon from '../../util/updateIcon';
 import { initFeatures } from '../../plugins/features';
+import { initKeptChats } from '../../plugins/keptChats';
 import { initSharedLooks } from '../../plugins/looks/sharedLooks';
 import { initMessageTools } from '../../plugins/messageTools';
 import { initTypingEffects } from '../../plugins/nativeCores';
@@ -316,6 +317,7 @@ const Main = ({
     initPluginHost();
     initFeatures();
     initMessageTools();
+    initKeptChats();
     initProfileLook();
     initSharedLooks();
     initTypingEffects();
