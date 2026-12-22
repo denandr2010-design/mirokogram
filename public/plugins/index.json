@@ -1,4 +1,5 @@
 [
+  { "file": "re_mirokogram.js", "name": "re:Mirokogram", "description": "Метка удалённых, история правок, фильтры, теневой бан" },
   { "file": "commands.js", "name": "Полезные команды", "description": ".calc, .time, .shrug, .mock, .rev, .ping" },
   { "file": "autocorrect.js", "name": "Автозамена", "description": "спс → спасибо и свои правила" },
   { "file": "away.js", "name": "Автоответ «Не в сети»", "description": "Отвечает в личках, пока сайт открыт" }

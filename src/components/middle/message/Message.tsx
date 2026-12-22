@@ -149,12 +149,14 @@ import stopEvent from '../../../util/stopEvent';
 import { getRichQuoteTexts } from '../../../util/text/richQuote';
 import { isElementInViewport } from '../../../util/visibility/isElementInViewport';
 import { getIsHiddenByWords } from '../../../plugins/features';
+import { getDeletedStyle, getIsHiddenByPlugins } from '../../../plugins/pluginRules';
 import { getStickerDimensions, REM } from '../../common/helpers/mediaDimensions';
 import renderText from '../../common/helpers/renderText';
 import { getCustomEmojiSize } from '../composer/helpers/customEmoji';
 import { buildContentClassName } from './helpers/buildContentClassName';
 import getSingularPaidMedia from './helpers/getSingularPaidMedia';
 
+import usePluginRules from '../../../plugins/usePluginRules';
 import useAppLayout from '../../../hooks/useAppLayout';
 import useContextMenuHandlers from '../../../hooks/useContextMenuHandlers';
 import useDerivedState from '../../../hooks/useDerivedState';
@@ -847,10 +849,13 @@ const Message = ({
   const hasTextContent = textMessage && hasMessageText(textMessage);
   const hasText = hasTextContent || hasFactCheck;
 
+  usePluginRules();
   const containerClassName = buildClassName(
     'Message message-list-item',
+    getIsHiddenByPlugins(message) && 'mg-hidden',
     getIsHiddenByWords(message.content.text?.text) && 'mg-filtered',
     message.isDeletedByOthers && 'mg-deleted',
+    message.isDeletedByOthers && getDeletedStyle().isOpaque && 'mg-deletedOpaque',
     isFirstInGroup && 'first-in-group',
     isProtected && 'hide-on-print',
     isProtected ? 'is-protected' : 'allow-selection',

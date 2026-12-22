@@ -26,7 +26,7 @@ import { onTickEnd } from '../../../util/schedulers';
 import { getServerTime } from '../../../util/serverTime';
 import { callApi } from '../../../api/gramjs';
 import { keepDeletedMessages } from '../../../plugins/deletedMessages';
-import { dispatchIncomingMessage } from '../../../plugins/pluginHost';
+import { dispatchIncomingMessage, dispatchMessageEdit } from '../../../plugins/pluginHost';
 import {
   addPaidReaction,
   checkIfHasUnreadReactions,
@@ -681,6 +681,7 @@ addActionHandler('apiUpdate', (global, actions, update): ActionReturnType => {
       global = updateWithLocalMedia(global, chatId, id, false, message);
 
       setGlobal(global);
+      if (hasContentChanged && message.editDate) dispatchMessageEdit(currentMessage, chatId, id);
 
       break;
     }

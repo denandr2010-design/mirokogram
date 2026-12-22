@@ -85,8 +85,9 @@ import {
   forgetChat, loadKeptMessages, markOwnDeletion, returnDeletedMessages,
 } from '../../../plugins/deletedMessages';
 import { getIsFeatureOn } from '../../../plugins/features';
-import { applyOutgoingFeatures } from '../../../plugins/messageFeatures';
+import { applyOutgoingFeatures, prependQuote } from '../../../plugins/messageFeatures';
 import { processOutgoingMessage } from '../../../plugins/pluginHost';
+import { getIsAlwaysSilent } from '../../../plugins/pluginRules';
 import {
   checkRichListItem,
   getIsSavedDialog,
@@ -620,6 +621,9 @@ addActionHandler('sendMessage', async (global, actions, payload): Promise<void> 
   // The composer drops the draft, and the reply with it, while plugins are still looking at the text
   const draft = selectDraft(global, chatId!, threadId!);
 
+  if (getIsAlwaysSilent()) payload = { ...payload, isSilent: true };
+
+  let isReplyQuoted = false;
   if (payload.text && chatId && !payload.richMessage) {
     const pluginDraftReply = draft?.replyInfo;
     const pluginResult = await processOutgoingMessage({
@@ -634,6 +638,10 @@ addActionHandler('sendMessage', async (global, actions, payload): Promise<void> 
       payload = { ...payload, text: pluginResult.text, entities: undefined };
     }
     payload = { ...payload, ...applyOutgoingFeatures(payload.text!, payload.entities) };
+    if (pluginResult.quote) {
+      isReplyQuoted = true;
+      payload = { ...payload, ...prependQuote(pluginResult.quote, payload.text!, payload.entities) };
+    }
     global = getGlobal();
   }
 
@@ -656,7 +664,7 @@ addActionHandler('sendMessage', async (global, actions, payload): Promise<void> 
   const forwardedCount = shouldSendForwards && hasQueuedForwards ? forwardMessages.messageIds!.length : undefined;
   const isForwarding = Boolean(forwardedCount);
 
-  const draftReplyInfo = !hasQueuedForwards && !isStoryReply ? draft?.replyInfo : undefined;
+  const draftReplyInfo = !hasQueuedForwards && !isStoryReply && !isReplyQuoted ? draft?.replyInfo : undefined;
   const draftSuggestedPostInfo = !hasQueuedForwards && !isStoryReply
     ? draft?.suggestedPostInfo : undefined;
 

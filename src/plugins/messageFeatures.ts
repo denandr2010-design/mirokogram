@@ -1,6 +1,7 @@
 import { getActions, getGlobal } from '../global';
 
 import type { ApiMessage, ApiMessageEntity } from '../api/types';
+import { ApiMessageEntityTypes } from '../api/types';
 
 import {
   selectAllowedMessageActionsSlow, selectChat, selectChatLastMessageId, selectChatMessage, selectCurrentMessageList,
@@ -33,6 +34,20 @@ export function applyOutgoingFeatures(text: string, entities?: ApiMessageEntity[
   const newEntities = !entities?.length && style && !/^[./]\S/.test(newText)
     ? [{ type: style, offset: 0, length: newText.length } as ApiMessageEntity] : entities;
   return { text: newText, entities: newEntities };
+}
+
+// A deleted message can't be replied to, so its text goes above the answer as a folded quote
+export function prependQuote(quote: string, text: string, entities: ApiMessageEntity[] = []) {
+  const shift = quote.length + 1;
+  return {
+    text: `${quote}\n${text}`,
+    entities: [
+      {
+        type: ApiMessageEntityTypes.Blockquote, offset: 0, length: quote.length, canCollapse: true,
+      } as ApiMessageEntity,
+      ...entities.map((entity) => ({ ...entity, offset: entity.offset + shift })),
+    ],
+  };
 }
 
 export function copyMessageText(message: ApiMessage) {

@@ -75,8 +75,30 @@ body.mg-hidePhone .mg-phone {
   filter: blur(0.375rem);
 }
 
-.Message.mg-deleted .content-inner {
+.Message.mg-deleted:not(.mg-deletedOpaque) .content-inner {
   opacity: 0.55;
+}
+
+.mg-deletedMark {
+  color: var(--color-error);
+}
+
+.sender-group-container:has(.mg-hidden):not(:has(.Message:not(.mg-hidden))) .mg-group-avatar {
+  display: none;
+}
+
+// Stays in the list with no height, so that it still counts as read
+.Message.mg-hidden {
+  pointer-events: none;
+
+  overflow: hidden;
+
+  height: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+
+  visibility: hidden;
 }
 
 body.mg-streamer {

@@ -1,6 +1,12 @@
 import { memo, useEffect } from '../../lib/teact/teact';
 
-import { clickPluginMenuItem, getPluginMenuItems, subscribeToPlugins } from '../../plugins/pluginHost';
+import { getGlobal } from '../../global';
+
+import { selectChatMessage } from '../../global/selectors';
+import { isUserId } from '../../util/entities/ids';
+import {
+  clickPluginMenuItem, getPluginMenuItems, type PluginMenuItem, subscribeToPlugins,
+} from '../../plugins/pluginHost';
 
 import useForceUpdate from '../../hooks/useForceUpdate';
 
@@ -20,7 +26,14 @@ const PluginMenuItems = ({
 
   useEffect(() => subscribeToPlugins(forceUpdate), [forceUpdate]);
 
-  return getPluginMenuItems().filter(({ type }) => types.includes(type)).map((item) => (
+  const message = chatId && messageId ? selectChatMessage(getGlobal(), chatId, messageId) : undefined;
+  const getIsFitting = ({ type, when }: PluginMenuItem) => (
+    types.includes(type)
+    && (when !== 'edited' || message?.isEdited)
+    && (when !== 'incoming' || (message && !message.isOutgoing && message.senderId && isUserId(message.senderId)))
+  );
+
+  return getPluginMenuItems().filter(getIsFitting).map((item) => (
     <MenuItem
       key={`${item.pluginId}-${item.itemId}`}
       icon="bot-commands-filled"

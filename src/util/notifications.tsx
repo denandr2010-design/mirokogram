@@ -37,6 +37,7 @@ import {
   selectTopicFromMessage,
 } from '../global/selectors';
 import { callApi } from '../api/gramjs';
+import { getIsDialogHidden, getIsHiddenByPlugins } from '../plugins/pluginRules';
 import { IS_TAURI } from './browser/globalEnvironment';
 import { IS_SERVICE_WORKER_SUPPORTED, IS_TOUCH_ENV } from './browser/windowEnvironment';
 import jsxToHtml from './element/jsxToHtml';
@@ -339,6 +340,7 @@ export async function notifyAboutMessage({
   const global = getGlobal();
   const { hasWebNotifications } = selectSettingsKeys(global);
   if (!checkIfShouldNotify(chat, message)) return;
+  if (!isReaction && (getIsDialogHidden(chat.id) || getIsHiddenByPlugins(message as ApiMessage))) return;
   const isChatSilent = getIsChatSilent(
     chat, selectNotifyDefaults(global), getChatNotifyException(global, chat),
   );

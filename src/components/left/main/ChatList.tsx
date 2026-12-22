@@ -16,6 +16,8 @@ import {
   SAVED_FOLDER_ID,
 } from '../../../config';
 import buildClassName from '../../../util/buildClassName';
+import { filterHiddenDialogs } from '../../../plugins/pluginRules';
+import usePluginRules from '../../../plugins/usePluginRules';
 import { getOrderKey, getPinnedChatsCount } from '../../../util/folderManager';
 import resetScroll from '../../../util/resetScroll';
 import { ARCHIVE_ANIMATION_ID } from './hooks';
@@ -107,7 +109,9 @@ const ChatList = ({
 
   const folderOrderedIds = useFolderManagerForOrderedIds(resolvedFolderId);
   const unreadOrderedIds = useFolderManagerForUnreadOrderedIds(resolvedFolderId, !isUnreadOnly);
-  const orderedIds = isUnreadOnly ? unreadOrderedIds : folderOrderedIds;
+  usePluginRules();
+  const shownIds = filterHiddenDialogs(isUnreadOnly ? unreadOrderedIds : folderOrderedIds);
+  const orderedIds = useMemo(() => shownIds, [shownIds?.join()]);
   usePeerStoriesPolling(orderedIds);
 
   const chatsHeight = (orderedIds?.length || 0) * CHAT_HEIGHT_PX;

@@ -46,11 +46,70 @@ tg.onMessage(async (msg) => {
 
 Сюда приходят и твои сообщения с других устройств, у них `isOutgoing: true`. Обработчик работает только пока сайт открыт. После долгого перерыва могут прилететь старые сообщения, поэтому проверяй `msg.date` (в секундах).
 
+Можно вернуть и объект: `{ text, quote }`. Текст из `quote` встанет над сообщением свёрнутой цитатой вместо обычного ответа. На какое сообщение отвечают, видно в `replyTo` (там же `isDeleted`).
+
+## Правки
+
+```js
+tg.onEdit(({ chatId, id, senderName, oldText, text, editDate }) => { ... });
+```
+
+## Пункты меню
+
+```js
+tg.menu('Перевести', async ({ chatId, message }) => { ... });
+```
+
+По умолчанию пункт появляется в меню сообщения. Третьим параметром можно передать `{ place: 'chat' }` (меню чата), `{ when: 'edited' }` (только у изменённых) или `{ when: 'incoming' }` (только у сообщений людей).
+
+## Экран настроек
+
+```js
+tg.settings(() => [
+  { type: 'header', text: 'Основное' },
+  { type: 'switch', key: 'isOn', text: 'Включить', default: true, onChange: (value) => { ... } },
+  { type: 'select', key: 'mode', text: 'Режим', items: ['Тихий', 'Громкий'], default: 0 },
+  { type: 'input', key: 'word', text: 'Слово', subtext: 'Пояснение' },
+  { type: 'button', text: 'Сбросить', red: true, onClick: async () => { ... } },
+  { type: 'page', text: 'Ещё', getItems: () => [ ... ] },
+  { type: 'note', text: 'Мелкий текст' },
+]);
+```
+
+Значения с `key` сами попадают в `tg.storage`.
+
+## Окна
+
+```js
+const { button, item, values } = await tg.dialog({
+  title: 'Заголовок', message: 'Текст', positive: 'Да', negative: 'Нет', neutral: 'Ещё',
+  items: ['Первый', 'Второй'],
+  fields: [{ kind: 'input', id: 1, value: '' }, { kind: 'check', id: 2, label: 'Галочка', value: true }],
+});
+// button: -1 — positive, -2 — negative, -3 — neutral
+```
+
+## Скрытие и метки
+
+```js
+tg.setRules({
+  patterns: ['казино|ставк'],     // скрыть входящие по регулярному выражению
+  hiddenInGroups: ['12345'],      // скрыть людей в группах
+  hiddenDialogs: ['12345'],       // убрать диалоги из списка чатов
+  isSilent: true,                 // отправлять без звука
+  deletedMark: '🗑', isDeletedMarkRed: true, isDeletedOpaque: true, // метка удалённых
+});
+```
+
+Каждый вызов заменяет прежние правила плагина. Когда плагин выключают, всё снова видно.
+
 ## Действия
 
 | Метод | Что делает |
 | --- | --- |
 | `tg.sendMessage(chatId, text, { replyTo })` | Отправить сообщение (`replyTo` — id сообщения для ответа) |
+| `tg.deleted.isOn()` / `setOn(bool)` / `list(chatId)` / `clear(chatId)` | Сохранённые удалённые сообщения |
+| `tg.openChat(chatId)` / `tg.copy(text)` | Открыть чат / скопировать текст |
 | `tg.toast(text)` | Показать всплывающее уведомление |
 | `tg.getMe()` | Твой профиль: `{ id, name, username, ... }` |
 | `tg.getUser(id)` / `tg.getChat(id)` | Информация о пользователе или чате |

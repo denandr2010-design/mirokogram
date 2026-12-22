@@ -5,7 +5,9 @@ import { MAIN_THREAD_ID } from '../api/types';
 
 import { SERVICE_NOTIFICATIONS_USER_ID } from '../config';
 import { isMessageUnsupported } from '../global/helpers';
-import { addChatMessagesById, updateChatMessage, updateListedIds } from '../global/reducers';
+import {
+  addChatMessagesById, deleteChatMessages, updateChatMessage, updateListedIds,
+} from '../global/reducers';
 import {
   selectChat, selectChatMessage, selectCommonBoxChatId, selectUser,
 } from '../global/selectors';
@@ -226,6 +228,19 @@ async function store(messages: DeletedMessage[]) {
   await MAIN_IDB_STORE.update<DeletedMessage[]>(STORE_KEY, (previous) => (
     [...messages, ...(previous || [])].slice(0, MAX_STORED)
   ));
+}
+
+export async function getKeptMessages(chatId: string) {
+  await loadKeptMessages();
+  return Array.from(keptByKey.values()).filter((message) => message.chatId === chatId)
+    .sort((a, b) => a.id - b.id);
+}
+
+export function clearKeptMessages<T extends GlobalState>(global: T, chatId: string) {
+  forgetChat(chatId);
+  const byId = global.messages.byChatId[chatId]?.byId || {};
+  const ids = Object.values(byId).filter(({ isDeletedByOthers }) => isDeletedByOthers).map(({ id }) => id);
+  return ids.length ? deleteChatMessages(global, chatId, ids) : global;
 }
 
 export async function loadDeletedMessages() {

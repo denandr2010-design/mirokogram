@@ -1,4 +1,4 @@
-import { getActions, getGlobal } from '../global';
+import { getActions, getGlobal, setGlobal } from '../global';
 
 import type {
   ApiChat, ApiMessage, ApiMessageEntity, ApiUpdatePluginTl, ApiUser, PluginTlObject,
@@ -19,10 +19,13 @@ import { isCurrentTabMaster } from '../util/establishMultitabRole';
 import parseHtmlAsFormattedText from '../util/text/parseHtmlAsFormattedText';
 import { callApi } from '../api/gramjs';
 import buildAttachment from '../components/middle/composer/helpers/buildAttachment';
+import { clearKeptMessages, getKeptMessages } from './deletedMessages';
+import { getIsFeatureOn, setFeature } from './features';
 import { handleNativeCore, stopNativeCores } from './nativeCores';
 import {
   getIsCodeSaved, readCodes, removeCode, saveCodes,
 } from './pluginCodes';
+import { removePluginRules, setPluginRules } from './pluginRules';
 
 // A loose signature keeps these few calls from instantiating the typed API map
 const invokeApi = callApi as unknown as (name: string, args: AnyLiteral) => Promise<any>;
@@ -71,6 +74,8 @@ export type PluginMenuItem = {
   type: string;
   text: string;
   subtext?: string;
+  isJs?: boolean;
+  when?: 'edited' | 'incoming';
 };
 
 export type PluginSettingItem = {
@@ -92,6 +97,8 @@ type OutgoingResult = {
   text?: string;
   entities?: ApiMessageEntity[];
   cancel?: boolean;
+  /** Goes above the text as a folded quote and takes the place of the reply */
+  quote?: string;
 };
 
 export type PluginDialogField = {
@@ -265,13 +272,14 @@ function postToSandbox(message: AnyLiteral) {
   iframe?.contentWindow?.postMessage(message, '*');
 }
 
-function requestSandbox<T>(message: AnyLiteral, fallback: T): Promise<T> {
+function requestSandbox<T>(message: AnyLiteral, fallback: T, isPatient?: boolean): Promise<T> {
   if (!isSandboxReady) return Promise.resolve(fallback);
 
   const reqId = ++requestSeq;
   postToSandbox({ ...message, reqId });
   return new Promise((resolve) => {
     pendingRequests.set(reqId, resolve as (result: unknown) => void);
+    if (isPatient) return;
     setTimeout(() => {
       if (pendingRequests.delete(reqId)) resolve(fallback);
     }, SANDBOX_REQUEST_TIMEOUT);
@@ -326,6 +334,7 @@ function sortByDependencies(list: PluginInfo[]) {
 function unloadInSandbox(id: string) {
   runtime.delete(id);
   stopNativeCores(id);
+  removePluginRules(id);
   menuItems = menuItems.filter((item) => item.pluginId !== id);
   if (isSandboxReady) postToSandbox({ type: 'unload', id });
 }
@@ -696,7 +705,8 @@ export function getPluginSettings(id: string, subId?: number) {
 export async function sendPluginSettingsEvent(id: string, key: string | undefined, value: unknown, cbId?: number) {
   await requestSandbox({
     type: 'settingsEvent', id, key, value, cbId,
-  }, undefined);
+    // The plugin may be asking the user something
+  }, undefined, true);
 }
 
 export function clickPluginMenuItem(item: PluginMenuItem, context: { chatId?: string; messageId?: number }) {
@@ -752,7 +762,14 @@ export async function processOutgoingMessage(message: PluginOutgoingMessage): Pr
   }
 
   const reqId = ++requestSeq;
-  postToSandbox({ type: 'outgoing', reqId, message: { ...message, context: buildContext(message.chatId) } });
+  const replied = message.replyToId ? selectChatMessage(getGlobal(), message.chatId, message.replyToId) : undefined;
+  postToSandbox({
+    type: 'outgoing',
+    reqId,
+    message: {
+      ...message, context: buildContext(message.chatId), replyTo: replied && buildPluginMessage(replied),
+    },
+  });
 
   return new Promise((resolve) => {
     pendingOutgoing.set(reqId, resolve);
@@ -761,6 +778,20 @@ export async function processOutgoingMessage(message: PluginOutgoingMessage): Pr
       getActions().showNotification({ message: 'Плагины не ответили вовремя, сообщение отправлено как есть' });
       resolve({});
     }, OUTGOING_TIMEOUT);
+  });
+}
+
+export function dispatchMessageEdit(oldMessage: ApiMessage, chatId: string, id: number) {
+  if (!isSandboxReady || !isCurrentTabMaster() || chatId === SERVICE_NOTIFICATIONS_USER_ID) return;
+  const message = selectChatMessage(getGlobal(), chatId, id);
+  // What disappears on its own leaves no history
+  if (!message || message.ttlPeriod || message.content.ttlSeconds || message.isProtected) return;
+
+  postToSandbox({
+    type: 'edit',
+    message: {
+      ...buildPluginMessage(message), oldText: oldMessage.content.text?.text || '', editDate: message.editDate,
+    },
   });
 }
 
@@ -790,8 +821,9 @@ function buildPluginMessage(message: ApiMessage) {
     isOutgoing: message.isOutgoing,
     date: message.date,
     text: message.content.text?.text || '',
-    hasMedia: Object.keys(message.content).some((key) => key !== 'text'),
+    hasMedia: Object.entries(message.content).some(([key, value]) => key !== 'text' && value),
     replyToId: message.replyInfo?.type === 'message' ? message.replyInfo.replyToMsgId : undefined,
+    isDeleted: message.isDeletedByOthers,
   };
 }
 
@@ -1093,6 +1125,28 @@ function callHostMethod(method: string, args: unknown[]): unknown {
       const [chatId, limit, offsetId] = args as [string, number, number];
       return fetchPluginHistory(chatId, limit, offsetId);
     }
+    case 'setRules': {
+      const [id, rules] = args as [string, AnyLiteral];
+      if (plugins.some((plugin) => plugin.id === id && plugin.isEnabled)) setPluginRules(id, rules);
+      return true;
+    }
+    case 'getKeepDeleted': {
+      return getIsFeatureOn('keepDeleted');
+    }
+    case 'setKeepDeleted': {
+      const [isOn] = args as [boolean];
+      setFeature('keepDeleted', isOn === true);
+      return true;
+    }
+    case 'getDeleted': {
+      const [chatId] = args as [string];
+      return getKeptMessages(chatId).then((messages) => messages.map(buildPluginMessage));
+    }
+    case 'clearDeleted': {
+      const [chatId] = args as [string];
+      setGlobal(clearKeptMessages(global, chatId));
+      return true;
+    }
     case 'setStorage': {
       const [id, storage] = args as [string, Record<string, unknown>];
       plugins = plugins.map((plugin) => (plugin.id === id ? { ...plugin, storage } : plugin));
@@ -1143,8 +1197,16 @@ function handleSandboxMessage(e: MessageEvent) {
     }
     case 'pyEvent': {
       if (data.event === 'menuItems') {
-        menuItems = data.payload || [];
+        menuItems = [...menuItems.filter(({ isJs }) => isJs), ...(data.payload || [])];
       }
+      notify();
+      break;
+    }
+    case 'jsMenuItems': {
+      menuItems = [
+        ...menuItems.filter(({ pluginId }) => pluginId !== data.id),
+        ...data.items.map((item: AnyLiteral) => ({ ...item, pluginId: data.id, isJs: true })),
+      ];
       notify();
       break;
     }
