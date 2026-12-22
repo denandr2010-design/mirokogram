@@ -1,0 +1,21 @@
+.list {
+  user-select: none;
+  position: relative;
+
+  > * {
+    transition: top 0.2s;
+  }
+}
+
+.row,
+.dragged {
+  height: 2.75rem !important;
+  min-height: 2.75rem !important;
+  padding-inline-end: 3.25rem;
+}
+
+.dragged {
+  border-radius: 0.875rem;
+  background-color: color-mix(in srgb, var(--color-text) 12%, var(--color-island, var(--color-background)));
+  box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 25%);
+}

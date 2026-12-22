@@ -6,8 +6,10 @@ import type { IconName } from '../../../types/icons';
 import { selectCurrentUserId, selectUser } from '../../../global/selectors';
 import buildClassName from '../../../util/buildClassName';
 import {
-  type FeaturePageKey, getFeatureNumber, getFeatureText, getIsFeatureOn, transformOutgoingText,
+  type FeaturePageKey, getFeatureNumber, getFeatureText, getIsFeatureOn, getShownLayout,
+  transformOutgoingText,
 } from '../../../plugins/features';
+import { MENU_MAIN_ITEMS } from '../../../plugins/layoutItems';
 
 import useSelector from '../../../hooks/data/useSelector';
 
@@ -27,21 +29,14 @@ type OwnProps = {
 
 type ListRow = { name: string; text: string; time: string; count?: number; isMuted?: boolean; color: string };
 
-const MENU_ITEMS: [key: string, icon: IconName, title: string][] = [
-  ['menuSave', 'saved-messages', 'В Избранное'], ['menuRepeat', 'reload', 'Повторить'],
-  ['menuTranslate', 'language', 'Перевести'], ['menuPicture', 'media', 'Картинкой'], ['menuAi', 'ai', 'Спросить ИИ'],
-  ['menuTranscribe', 'transcribe', 'Расшифровать'], ['menuCopyId', 'hashtag', 'Скопировать ID'],
-  ['menuCopySender', 'user', 'ID отправителя'], ['menuSpeak', 'speaker', 'Прочитать вслух'],
-  ['menuStats', 'sort-by-number', 'Слова и символы'], ['menuHideSender', 'delete-user', 'Теневой бан'],
-  ['menuDetails', 'info', 'Подробности'],
-];
-const STANDARD_ITEMS: [key: string, icon: IconName, title: string][] = [
-  ['hideMenuPin', 'pin', 'Закрепить'], ['hideMenuLink', 'link', 'Копировать ссылку'],
-  ['hideMenuSelect', 'select', 'Выбрать'],
-];
-const MAIN_ACTIONS: [icon: IconName, title: string][] = [
-  ['reply', 'Ответить'], ['copy', 'Скопировать'], ['forward', 'Переслать'], ['delete', 'Удалить'],
-];
+// `undefined` is the field itself
+const COMPOSER_LAYOUTS: Record<string, (IconName | undefined)[]> = {
+  '': ['attach', undefined, 'microphone'],
+  mirror: ['microphone', undefined, 'attach'],
+  right: [undefined, 'attach', 'microphone'],
+  left: ['microphone', 'attach', undefined],
+};
+const RARE_MENU_ITEMS = ['edit', 'download', 'plugins', 'report'];
 const LIST_ROWS: ListRow[] = [
   {
     name: 'Miroko', text: 'Новая версия уже на сайте, обновись и посмотри, как теперь ездят чаты',
@@ -62,12 +57,6 @@ const SAMPLE_OUTGOING = 'спс, буду к восьми.';
 
 const FOLDERS: [emoji: string, title: string, count?: number][] = [
   ['💬', 'Все', 105], ['👤', 'Чаты'], ['⭐️', 'Miroko', 2],
-];
-
-const TABS: [key: string, icon: IconName, title: string][] = [
-  ['hideCallsTab', 'phone-filled', 'Звонки'], ['hideNewsTab', 'news', 'Новости'], ['hideMusicTab', 'music', 'Музыка'],
-  ['', 'chat-badge', 'Чаты'],
-  ['', 'settings-filled', 'Настройки'],
 ];
 
 // Follows the settings below it at once. Reads them on every render, as the screen redraws it after each change
@@ -118,9 +107,27 @@ const FeaturePreview = ({ page, onSelect }: OwnProps) => {
     );
   }
 
+  function renderHeader() {
+    return (
+      <div className={styles.header}>
+        <span className={buildClassName(styles.title, styles.glass)}>Флудилка</span>
+        {getShownLayout('headerOrder').map(({ id, icon, shownBy }) => (
+          <span
+            key={id}
+            className={buildClassName(styles.round, styles.glass)}
+            data-feature={shownBy || 'headerOrder'}
+          >
+            <Icon name={icon} />
+          </span>
+        ))}
+      </div>
+    );
+  }
+
   function renderChat() {
     return (
       <>
+        {page === 'chats' && renderHeader()}
         {page === 'chats' && !getIsFeatureOn('hideDates') && (
           <div className={styles.date} data-feature="hideDates">Сегодня</div>
         )}
@@ -290,11 +297,11 @@ const FeaturePreview = ({ page, onSelect }: OwnProps) => {
   function renderTabBar() {
     return (
       <div className={buildClassName(styles.tabBar, styles.glass)}>
-        {TABS.filter(([key]) => !key || !getIsFeatureOn(key)).map(([key, icon, title]) => (
+        {getShownLayout('tabOrder').map(({ id, icon, title }) => (
           <div
-            key={title}
-            className={buildClassName(styles.tab, title === 'Чаты' && styles.activeTab)}
-            data-feature={page === 'look' ? 'glassFill' : key || 'hideTabLabels'}
+            key={id}
+            className={buildClassName(styles.tab, id === 'chats' && styles.activeTab)}
+            data-feature={page === 'look' ? 'iconSet' : 'tabOrder'}
           >
             <Icon name={icon} />
             {!getIsFeatureOn('hideTabLabels') && <span>{title}</span>}
@@ -321,7 +328,8 @@ const FeaturePreview = ({ page, onSelect }: OwnProps) => {
 
   function renderMenu() {
     const isGrouped = getIsFeatureOn('menuGroup');
-    const items = MENU_ITEMS.filter(([key]) => getIsFeatureOn(key));
+    const items = getShownLayout('menuOrder').filter(({ id }) => !RARE_MENU_ITEMS.includes(id));
+    const mainItems = items.filter(({ id }) => MENU_MAIN_ITEMS.includes(id));
     const surface = getIsFeatureOn('menuSolid') ? styles.solid : styles.glass;
     return (
       <>
@@ -333,23 +341,20 @@ const FeaturePreview = ({ page, onSelect }: OwnProps) => {
           {renderBubble('Всё в одном месте', '00:00')}
         </div>
         <div className={buildClassName(styles.menu, surface, getIsFeatureOn('bigMenu') && styles.bigMenu)}>
-          {!isGrouped && MAIN_ACTIONS.slice(0, 3).map(([icon, title]) => renderMenuItem(icon, title))}
-          {STANDARD_ITEMS.filter(([key]) => !getIsFeatureOn(key)).map(([key, icon, title]) => (
-            renderMenuItem(icon, title, key)
-          ))}
-          {items.map(([key, icon, title]) => renderMenuItem(icon, title, key))}
-          {!isGrouped && renderMenuItem('delete', 'Удалить')}
+          {(isGrouped ? items.filter((item) => !mainItems.includes(item)) : items).map(({
+            id, icon, title, shownBy, hiddenBy,
+          }) => renderMenuItem(icon, title, shownBy || hiddenBy || 'menuOrder'))}
         </div>
         {isGrouped && (
           <div className={buildClassName(styles.actions, surface)} data-feature="menuGroup">
-            {MAIN_ACTIONS.map(([icon]) => <Icon key={icon} name={icon} />)}
+            {mainItems.map(({ icon }) => <Icon key={icon} name={icon} />)}
           </div>
         )}
       </>
     );
   }
 
-  function renderMenuItem(icon: IconName, title: string, key = 'menuGroup') {
+  function renderMenuItem(icon: IconName, title: string, key: string) {
     return (
       <div key={title} className={styles.menuItem} data-feature={key}>
         <Icon name={icon} />
@@ -393,6 +398,18 @@ const FeaturePreview = ({ page, onSelect }: OwnProps) => {
     );
   }
 
+  function renderField() {
+    return (
+      <div
+        key="field"
+        className={buildClassName(styles.input, styles.glass, getIsFeatureOn('emojiLeft') && styles.emojiFirst)}
+      >
+        <span className={styles.inputText}>{getIsFeatureOn('smartInput') ? '2*(5+9)=' : SAMPLE_OUTGOING}</span>
+        {!getIsFeatureOn('hideEmojiButton') && <span data-feature="emojiLeft"><Icon name="smile" /></span>}
+      </div>
+    );
+  }
+
   function renderInput() {
     return (
       <>
@@ -400,9 +417,12 @@ const FeaturePreview = ({ page, onSelect }: OwnProps) => {
         {getIsFeatureOn('smartInput') && (
           <div className={buildClassName(styles.hint, styles.glass)} data-feature="smartInput">28</div>
         )}
-        <div className={buildClassName(styles.input, styles.glass)}>
-          <span className={styles.inputText}>{getIsFeatureOn('smartInput') ? '2*(5+9)=' : SAMPLE_OUTGOING}</span>
-          {!getIsFeatureOn('hideEmojiButton') && <span data-feature="hideEmojiButton"><Icon name="smile" /></span>}
+        <div className={styles.composer}>
+          {(COMPOSER_LAYOUTS[getFeatureText('composerLayout')] || COMPOSER_LAYOUTS['']).map((icon) => (icon ? (
+            <span key={icon} className={buildClassName(styles.round, styles.glass)} data-feature="composerLayout">
+              <Icon name={icon} />
+            </span>
+          ) : renderField()))}
         </div>
       </>
     );

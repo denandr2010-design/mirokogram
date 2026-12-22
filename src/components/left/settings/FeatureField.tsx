@@ -14,6 +14,8 @@ import TextArea from '../../ui/TextArea';
 import AccentPicker from './AccentPicker';
 import ChoiceRow from './ChoiceRow';
 import FontPicker from './FontPicker';
+import IconSetPicker from './IconSetPicker';
+import OrderField from './OrderField';
 
 import styles from './SettingsFeatures.module.scss';
 
@@ -26,6 +28,7 @@ const FeatureField = ({ feature }: OwnProps) => {
   const { key, title, description } = feature;
 
   if (key === 'accent' && feature.type === 'select') return <AccentPicker options={feature.options} />;
+  if (key === 'iconSet' && feature.type === 'select') return <IconSetPicker options={feature.options} />;
   if (key === 'font' && feature.type === 'select') return <FontPicker options={feature.options} />;
 
   switch (feature.type) {
@@ -65,6 +68,8 @@ const FeatureField = ({ feature }: OwnProps) => {
         </div>
       );
     }
+    case 'order':
+      return <OrderField layoutKey={feature.key} />;
     case 'text':
       return (
         <div className={styles.field}>

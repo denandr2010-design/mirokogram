@@ -7,8 +7,7 @@ import { LeftColumnContent, SettingsScreens } from '../../../types';
 import { selectCurrentMessageList, selectTabState } from '../../../global/selectors';
 import { selectIsNewsFeedAvailable } from '../../../global/selectors/feed';
 import buildClassName from '../../../util/buildClassName';
-import { compact } from '../../../util/iteratees';
-import { getIsFeatureOn } from '../../../plugins/features';
+import { getIsFeatureOn, getShownLayout } from '../../../plugins/features';
 import useFeatures from './useFeatures';
 import useGlassLens from './useGlassLens';
 
@@ -18,6 +17,7 @@ import UnreadCounter from '../../common/UnreadCounter';
 import styles from './IosTabBar.module.scss';
 
 type Tab = [icon: IconName, title: string, isActive: boolean, onClick: NoneToVoidFunction];
+type TabState = [isActive: boolean, onClick: NoneToVoidFunction];
 
 type StateProps = {
   contentKey?: LeftColumnContent;
@@ -57,23 +57,18 @@ const IosTabBar = ({
     openLeftColumnContent({ contentKey: undefined });
   }
 
-  const allTabs: (Tab | undefined)[] = [
-    getIsFeatureOn('hideCallsTab') ? undefined
-      : ['phone-filled', 'Звонки', contentKey === LeftColumnContent.Calls, () => {
-        openLeftColumnContent({ contentKey: LeftColumnContent.Calls });
-      }],
-    !isNewsAvailable || getIsFeatureOn('hideNewsTab') ? undefined
-      : ['news', 'Новости', contentKey === LeftColumnContent.News, () => {
-        openLeftColumnContent({ contentKey: LeftColumnContent.News });
-      }],
-    getIsFeatureOn('hideMusicTab') ? undefined
-      : ['music', 'Музыка', contentKey === LeftColumnContent.Music, () => {
-        openLeftColumnContent({ contentKey: LeftColumnContent.Music });
-      }],
-    ['chat-badge', 'Чаты', isChats, handleChatsClick],
-    ['settings-filled', 'Настройки', isSettings, () => openSettingsScreen({ screen: SettingsScreens.Main })],
-  ];
-  const tabs = compact(allTabs);
+  const openContent = (key: LeftColumnContent): TabState => (
+    [contentKey === key, () => openLeftColumnContent({ contentKey: key })]
+  );
+  const states: Record<string, TabState> = {
+    calls: openContent(LeftColumnContent.Calls),
+    news: openContent(LeftColumnContent.News),
+    music: openContent(LeftColumnContent.Music),
+    chats: [isChats, handleChatsClick],
+    settings: [isSettings, () => openSettingsScreen({ screen: SettingsScreens.Main })],
+  };
+  const tabs = getShownLayout('tabOrder').filter(({ id }) => id !== 'news' || isNewsAvailable)
+    .map(({ id, icon, title }): Tab => [icon, title, ...states[id]]);
 
   const activeIndex = tabs.findIndex(([, , isActive]) => isActive);
 

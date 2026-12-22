@@ -2,7 +2,10 @@ import type { IconName } from '../types/icons';
 
 import { requestMeasure, requestMutation } from '../lib/fasterdom/fasterdom';
 import { IS_IOS } from '../util/browser/windowEnvironment';
+import { buildAccentRule } from './accent';
+import { applyIconSet, ICON_SET_OPTIONS } from './iconSets';
 import { initIosViewport } from './iosViewport';
+import { buildLayoutStyles, LAYOUT_ITEMS, type LayoutKey, readLayout, writeLayout } from './layoutItems';
 import { loadOwnFont } from './ownFont';
 
 // Optional extras in the spirit of exteraGram and other mods. They live in this browser and are off by default,
@@ -25,6 +28,7 @@ export type Feature = FeatureBase & (
   { type: 'switch' }
   | { type: 'select'; options: [value: string, label: string][] }
   | { type: 'slider'; min: number; max: number; step: number; defaultValue: number; unit: string }
+  | { type: 'order'; key: LayoutKey }
   | { type: 'text'; placeholder: string; isLine?: true; isSecret?: true }
 );
 
@@ -69,7 +73,7 @@ export const FEATURE_PAGES: FeaturePage[] = [
     key: 'look',
     group: 'design',
     title: 'Оформление',
-    subtitle: 'Цвета, стекло, скругления, свой CSS',
+    subtitle: 'Цвета, иконки, стекло, свой CSS',
     icon: 'brush',
     color: 'purple',
   },
@@ -93,7 +97,7 @@ export const FEATURE_PAGES: FeaturePage[] = [
     key: 'list',
     group: 'design',
     title: 'Список чатов',
-    subtitle: 'Строки, значки, нижняя панель',
+    subtitle: 'Строки, значки, порядок вкладок',
     icon: 'chat-badge',
     color: 'blue',
   },
@@ -117,7 +121,7 @@ export const FEATURE_PAGES: FeaturePage[] = [
     key: 'chats',
     group: 'chatting',
     title: 'Чаты',
-    subtitle: 'Двойной тап, реакции, суммы в валюте',
+    subtitle: 'Кнопки в шапке, двойной тап, реакции',
     icon: 'comments',
     color: 'green',
   },
@@ -133,7 +137,7 @@ export const FEATURE_PAGES: FeaturePage[] = [
     key: 'menu',
     group: 'chatting',
     title: 'Меню сообщения',
-    subtitle: 'Вид меню, свои и лишние пункты',
+    subtitle: 'Вид, порядок, свои и лишние пункты',
     icon: 'more',
     color: 'pink',
   },
@@ -141,7 +145,7 @@ export const FEATURE_PAGES: FeaturePage[] = [
     key: 'send',
     group: 'chatting',
     title: 'Отправка и ввод',
-    subtitle: 'Автозамены, подпись, калькулятор',
+    subtitle: 'Место кнопок, автозамены, подпись',
     icon: 'send',
     color: 'blue',
   },
@@ -192,6 +196,7 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
         ['#34c759', 'Зелёный'], ['#c9a227', 'Золотой'],
       ],
     },
+    { key: 'iconSet', type: 'select', title: 'Иконки', options: ICON_SET_OPTIONS },
     {
       key: 'avatarRadius',
       type: 'slider',
@@ -345,6 +350,7 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
   page: 'list',
   title: 'Нижняя панель',
   features: [
+    { key: 'tabOrder', type: 'order', title: 'Порядок вкладок' },
     { key: 'hideTabLabels', type: 'switch', title: 'Без подписей' },
     { key: 'hideCallsTab', type: 'switch', title: 'Скрыть «Звонки»' },
     { key: 'hideNewsTab', type: 'switch', title: 'Скрыть «Новости»' },
@@ -409,6 +415,14 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
       key: 'typingDust', type: 'switch', title: 'Стёртые буквы рассыпаются', description: 'Вместе с анимацией ввода',
     },
     { key: 'typingCursor', type: 'switch', title: 'Плавный курсор', description: 'Вместе с анимацией ввода' },
+  ],
+}, {
+  page: 'chats',
+  title: 'Кнопки в шапке чата',
+  features: [
+    { key: 'headerSearch', type: 'switch', title: 'Поиск', description: 'Кнопка рядом с меню чата' },
+    { key: 'headerCall', type: 'switch', title: 'Звонок', description: 'В личных чатах' },
+    { key: 'headerOrder', type: 'order', title: 'Порядок кнопок' },
   ],
 }, {
   page: 'chats',
@@ -533,6 +547,10 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
   ],
 }, {
   page: 'menu',
+  title: 'Порядок пунктов',
+  features: [{ key: 'menuOrder', type: 'order', title: 'Порядок пунктов' }],
+}, {
+  page: 'menu',
   title: 'Свои пункты',
   features: [
     { key: 'menuSave', type: 'switch', title: 'В Избранное' },
@@ -620,6 +638,20 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
       placeholder: 'https://api.openai.com/v1',
       isLine: true,
     },
+  ],
+}, {
+  page: 'send',
+  title: 'Кнопки у поля ввода',
+  features: [
+    {
+      key: 'composerLayout',
+      type: 'select',
+      title: 'Скрепка и микрофон',
+      options: [
+        ['', 'Как обычно'], ['mirror', 'Наоборот'], ['right', 'Справа'], ['left', 'Слева'],
+      ],
+    },
+    { key: 'emojiLeft', type: 'switch', title: 'Смайлы перед текстом' },
   ],
 }, {
   page: 'send',
@@ -733,6 +765,20 @@ export function getFeatureNumber(key: string, defaultValue: number) {
   return typeof value === 'number' ? value : defaultValue;
 }
 
+export function getShownLayout(key: LayoutKey) {
+  return readLayout(key, getFeatureText(key)).filter(({ hiddenBy, shownBy }) => (
+    !(hiddenBy && getIsFeatureOn(hiddenBy)) && (!shownBy || getIsFeatureOn(shownBy))
+  ));
+}
+
+export function setShownLayout(key: LayoutKey, shownIds: string[]) {
+  setFeature(key, writeLayout(readLayout(key, getFeatureText(key)), shownIds));
+}
+
+export function getIsLayoutChanged(key: LayoutKey) {
+  return readLayout(key, getFeatureText(key)).some(({ id }, index) => id !== LAYOUT_ITEMS[key][index].id);
+}
+
 export function getAllFeatures() {
   return FEATURE_SECTIONS.flatMap(({ features }) => features);
 }
@@ -802,6 +848,9 @@ function applyFeatures() {
   ['separate', 'line'].forEach((style) => {
     document.body.classList.toggle(`mg-folderStyle-${style}`, getFeatureText('folderStyle') === style);
   });
+  ['mirror', 'right', 'left'].forEach((place) => {
+    document.body.classList.toggle(`mg-composer-${place}`, getFeatureText('composerLayout') === place);
+  });
   ['small', 'large'].forEach((size) => {
     document.body.classList.toggle(`mg-folderSize-${size}`, getFeatureText('folderSize') === size);
   });
@@ -811,6 +860,7 @@ function applyFeatures() {
     document.head.appendChild(styleElement);
   }
   styleElement.textContent = buildStyles();
+  applyIconSet(getFeatureText('iconSet'));
   updateBarColor();
   updateWakeLock();
 }
@@ -836,17 +886,7 @@ function buildStyles() {
   const speed = getFeatureNumber('speed', SPEED_DEFAULT);
 
   // Imported settings are text from outside, so only known values reach the page styles
-  if (getIsKnownOption('accent', accent)) {
-    rules.push(`body, #MiddleColumn, #MiddleColumn .Composer, .Message:not(.own) {
-      --ios-accent: ${accent};
-      --color-primary: ${accent} !important;
-      --color-primary-shade: color-mix(in srgb, ${accent} 92%, black);
-      --color-primary-shade-darker: color-mix(in srgb, ${accent} 84%, black);
-      --color-primary-opacity: color-mix(in srgb, ${accent} 50%, transparent);
-      --color-links: ${accent};
-      --color-chat-active: ${accent};
-    }`);
-  }
+  if (getIsKnownOption('accent', accent)) rules.push(buildAccentRule(accent));
   if (getIsKnownOption('font', font)) {
     // Has to win over the `body.is-ios` rule
     rules.push(`html[lang] body { --font-family: ${font}, system-ui, sans-serif !important;
@@ -874,6 +914,7 @@ function buildStyles() {
     rules.push(`.Message { --border-radius-messages: ${bubbleRadius}px;
       --border-radius-messages-small: ${Math.min(bubbleRadius, 6)}px; }`);
   }
+  rules.push(buildLayoutStyles(getFeatureText));
   rules.push(getFeatureText('customCss'));
   return rules.join('\n');
 }

@@ -1287,6 +1287,34 @@ html.ios-gap {
       }
     }
 
+    // Extra buttons share one capsule, and the title moves to what is left
+    .MiddleHeader:has(.mg-header-search, .mg-header-call) {
+      .header-tools .HeaderActions {
+        border-radius: 1.375rem;
+
+        @include ios-glass.surface;
+
+        > .Button {
+          width: 2.375rem;
+          margin: 0;
+
+          background: none !important;
+          backdrop-filter: none !important;
+          box-shadow: none !important;
+        }
+      }
+
+      .ChatInfo .info {
+        left: calc(50% - 1rem);
+        max-width: calc(100vw - 15rem);
+      }
+    }
+
+    .MiddleHeader:has(.mg-header-search):has(.mg-header-call) .ChatInfo .info {
+      left: calc(50% - 2.125rem);
+      max-width: calc(100vw - 17.25rem);
+    }
+
     .animated-close-icon.state-back {
       background: transparent;
     }
@@ -1352,6 +1380,54 @@ html.ios-gap {
         flex-basis: calc(100% - 7.25rem);
         flex-grow: 0;
         margin-inline: 3.625rem;
+      }
+    }
+
+    // See `composerLayout` in `features.ts`
+
+    &.mg-composer-mirror,
+    &.mg-composer-left {
+      .Composer.is-chat-composer.ios-split > .main-button {
+        order: -1;
+        margin-inline: 0 0.375rem;
+      }
+    }
+
+    &.mg-composer-mirror,
+    &.mg-composer-right {
+      .Composer.is-chat-composer.ios-split .AttachMenu {
+        order: 9;
+      }
+
+      .Composer.is-chat-composer.ios-split .AttachMenu--button {
+        margin-inline: 0.875rem 0;
+      }
+    }
+
+    &.mg-composer-mirror:not(.mg-emojiLeft),
+    &.mg-composer-right:not(.mg-emojiLeft) {
+      .Composer.is-chat-composer.ios-split .message-input-wrapper {
+        padding-inline-start: 0.875rem;
+      }
+    }
+
+    &.mg-composer-right .Composer.is-chat-composer.ios-split {
+      &::after {
+        inset-inline: 0 6.75rem;
+      }
+
+      .ComposerEmbeddedMessage {
+        margin-inline: 0.25rem 7rem;
+      }
+    }
+
+    &.mg-composer-left .Composer.is-chat-composer.ios-split {
+      &::after {
+        inset-inline: 6.75rem 0;
+      }
+
+      .ComposerEmbeddedMessage {
+        margin-inline: 7rem 0.25rem;
       }
     }
   }

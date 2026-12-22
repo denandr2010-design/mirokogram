@@ -33,8 +33,11 @@ import {
   selectUserFullInfo,
 } from '../../global/selectors';
 import { ARE_CALLS_SUPPORTED } from '../../util/browser/windowEnvironment';
+import buildClassName from '../../util/buildClassName';
 import { isUserId } from '../../util/entities/ids';
 import focusNoScroll from '../../util/focusNoScroll';
+import { getIsFeatureOn } from '../../plugins/features';
+import useFeatures from '../left/ios/useFeatures';
 
 import useKeyboardShortcutHint from '../../hooks/useKeyboardShortcutHint';
 import useKeyboardShortcuts from '../../hooks/useKeyboardShortcuts';
@@ -136,6 +139,8 @@ const HeaderActions = ({
     openCocoonModal,
   } = getActions();
   const menuButtonRef = useRef<HTMLButtonElement>();
+
+  useFeatures();
 
   const lang = useLang();
   const searchLabel = useKeyboardShortcutHint(lang('ConversationSearchPlaceholder'), 'searchInChat');
@@ -337,31 +342,29 @@ const HeaderActions = ({
           </MenuItem>
         </DropdownMenu>
       )}
-      {!isMobile && (
-        <>
-          {canSearch && (
-            <Button
-              round
-              ripple={isRightColumnShown}
-              color="translucent"
-              size="smaller"
-              onClick={handleSearchClick}
-              ariaLabel={searchLabel}
-              iconName="search"
-              testId="chat-search-button"
-            />
-          )}
-          {canCall && (
-            <Button
-              round
-              color="translucent"
-              size="smaller"
-              onClick={handleRequestCall}
-              ariaLabel={lang('Call')}
-              iconName="phone"
-            />
-          )}
-        </>
+      {canSearch && (!isMobile || getIsFeatureOn('headerSearch')) && (
+        <Button
+          className="mg-header-search"
+          round
+          ripple={isRightColumnShown}
+          color="translucent"
+          size="smaller"
+          onClick={handleSearchClick}
+          ariaLabel={searchLabel}
+          iconName="search"
+          testId="chat-search-button"
+        />
+      )}
+      {canCall && (!isMobile || getIsFeatureOn('headerCall')) && (
+        <Button
+          className="mg-header-call"
+          round
+          color="translucent"
+          size="smaller"
+          onClick={handleRequestCall}
+          ariaLabel={lang('Call')}
+          iconName="phone"
+        />
       )}
       {!isForForum && Boolean(pendingJoinRequests) && (
         <Button
@@ -379,7 +382,7 @@ const HeaderActions = ({
       )}
       <Button
         ref={menuButtonRef}
-        className={isMenuOpen ? 'active' : ''}
+        className={buildClassName('mg-header-more', isMenuOpen && 'active')}
         round
         ripple={!isMobile}
         size="smaller"

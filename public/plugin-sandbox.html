@@ -367,6 +367,9 @@ self.onmessage = async (e) => {
       setRules(rules) {
         return callHost('setRules', [id, rules || {}]);
       },
+      setLook(look) {
+        return callHost('setLook', [id, look || {}], true);
+      },
       deleted: {
         isOn: () => callHost('getKeepDeleted', []),
         setOn: (isOn) => callHost('setKeepDeleted', [Boolean(isOn)]),

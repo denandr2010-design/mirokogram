@@ -367,3 +367,14 @@ body.mg-typingCursor .messages-layout [contenteditable] {
   from { transform: translateY(1.5%); }
   to { transform: translateY(-2.5%); }
 }
+
+body.mg-emojiLeft .Composer.is-chat-composer {
+  .symbol-menu-button,
+  .mobile-symbol-menu-button {
+    order: -1;
+  }
+
+  .AttachMenu {
+    order: -2;
+  }
+}

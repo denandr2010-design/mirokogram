@@ -25,6 +25,7 @@ import { handleNativeCore, stopNativeCores } from './nativeCores';
 import {
   getIsCodeSaved, readCodes, removeCode, saveCodes,
 } from './pluginCodes';
+import { initPluginLooks, removePluginLook, setPluginLook } from './pluginLooks';
 import { removePluginRules, setPluginRules } from './pluginRules';
 
 // A loose signature keeps these few calls from instantiating the typed API map
@@ -335,11 +336,13 @@ function unloadInSandbox(id: string) {
   runtime.delete(id);
   stopNativeCores(id);
   removePluginRules(id);
+  removePluginLook(id);
   menuItems = menuItems.filter((item) => item.pluginId !== id);
   if (isSandboxReady) postToSandbox({ type: 'unload', id });
 }
 
 export function initPluginHost() {
+  initPluginLooks(askWithTimeout, (id) => setPluginEnabled(id, false));
   if (isStartRequested) return;
   isStartRequested = true;
   window.addEventListener('pagehide', flushPluginData);
@@ -492,6 +495,22 @@ export function showPluginDialog(dialog: PluginDialog) {
 
 export async function askInDialog(question: string, positive: string) {
   const { button } = await showPluginDialog({ message: question, positive, negative: 'Отмена' });
+  return button === -1;
+}
+
+// The dialog that answers «no» by itself when nobody presses anything
+async function askWithTimeout(question: string, seconds: number) {
+  const dialog: PluginDialog = {
+    title: 'Оставить это оформление?', message: question, positive: 'Оставить', negative: 'Вернуть',
+  };
+  let secondsLeft = seconds;
+  const timer = window.setInterval(() => {
+    if (getCurrentPluginDialog() !== dialog || document.hidden) return;
+    secondsLeft -= 1;
+    if (!secondsLeft) closePluginDialog({});
+  }, 1000);
+  const { button } = await showPluginDialog(dialog);
+  window.clearInterval(timer);
   return button === -1;
 }
 
@@ -1129,6 +1148,11 @@ function callHostMethod(method: string, args: unknown[]): unknown {
       const [id, rules] = args as [string, AnyLiteral];
       if (plugins.some((plugin) => plugin.id === id && plugin.isEnabled)) setPluginRules(id, rules);
       return true;
+    }
+    case 'setLook': {
+      const [id, look] = args as [string, AnyLiteral];
+      const owner = plugins.find((plugin) => plugin.id === id && plugin.isEnabled);
+      return owner ? setPluginLook(id, owner.name, look) : false;
     }
     case 'getKeepDeleted': {
       return getIsFeatureOn('keepDeleted');
