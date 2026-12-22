@@ -239,6 +239,13 @@ async function handle(data) {
     case 'menuClick':
       await invoke(web.menu_click, data.pluginId, data.itemId, JSON.stringify(data.context || {}));
       break;
+    case 'files':
+      web.restore_files(JSON.stringify(data.files));
+      break;
+    case 'windowEvent':
+      await invoke(web.window_event, data.windowId, data.viewId, data.event,
+        data.value === undefined ? '' : JSON.stringify(data.value));
+      break;
     case 'cache':
       web.update_cache(JSON.stringify(data.context || {}));
       break;
@@ -269,7 +276,7 @@ self.onmessage = async (e) => {
     postMessage({ type: 'log', id: data.id || data.pluginId || '', level: 'error', text: String(err) });
   });
   // Plugins load strictly one by one; everything else may overlap
-  if (data.type === 'load' || data.type === 'unload') {
+  if (data.type === 'load' || data.type === 'unload' || data.type === 'files') {
     loadChain = loadChain.then(run);
   } else {
     void run();
@@ -558,7 +565,7 @@ self.onmessage = async (e) => {
 
   function ensurePyWorker(sdkBase) {
     if (py.worker || py.failed) return py.worker;
-    const queue = [];
+    const queue = py.files ? [{ type: 'files', files: py.files }] : [];
     // Stands in for the worker until one of the kinds starts
     py.worker = { postMessage: (message) => queue.push(message) };
     startPyWorker(0, sdkBase, queue);
@@ -850,6 +857,12 @@ self.onmessage = async (e) => {
         });
         break;
       }
+      case 'files':
+        py.files = data.files;
+        break;
+      case 'windowEvent':
+        py.worker?.postMessage(data);
+        break;
       case 'outgoing': {
         let result;
         try {

@@ -109,6 +109,7 @@ import HistoryCalendar from './HistoryCalendar.async';
 import NewContactModal from './NewContactModal.async';
 import PluginDialog from './PluginDialog';
 import PluginInstallSheet from './PluginInstallSheet';
+import PluginWindows from './PluginWindows';
 import PremiumLimitReachedModal from './premium/common/PremiumLimitReachedModal.async';
 import GiveawayModal from './premium/GiveawayModal.async';
 import PremiumMainModal from './premium/PremiumMainModal.async';
@@ -724,6 +725,7 @@ const Main = ({
       <DraftRecipientPicker requestedDraft={requestedDraft} />
       <Dialogs />
       <AiChat />
+      <PluginWindows />
       <PluginDialog />
       <PluginInstallSheet />
       <AudioPlayer noUi />

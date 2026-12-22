@@ -461,7 +461,11 @@ Python-плагины от exteraGram ставятся так же, как JS: �
 - `requests` и `urllib` для запросов в интернет, в том числе отправка файлов (сервер должен разрешать CORS);
 - подсказки команд над полем ввода: команды берутся у плагина «Подсказки команд», из `builtins.EXTERA_COMMAND_HINTS` и у JS-плагинов.
 
-**Не работает** (на сайте этого просто нет): перехват Java-методов (`hook_method`), свои андроидные экраны и окна поверх чата. Такие вызовы не роняют плагин, а пишут предупреждение в его логи.
+- свои окна из Android-виджетов: `AlertDialogBuilder.set_view`, `BottomSheet`, `Dialog` и экраны на `BaseFragment` (`createView`). Внутри — `LinearLayout`, `FrameLayout`, `ScrollView`, `TextView`, `EditText`, `Button`, `ImageView`, `CheckBox`, `Switch`, `SeekBar`, `ProgressBar`, строки `TextCell`, `TextCheckCell`, `HeaderCell`, а ещё `LayoutHelper`, `GradientDrawable`, `Theme.getColor` и `Spannable`. Нажатия, ввод и изменения работают вживую;
+- `WebView` с `loadDataWithBaseURL`, `loadUrl`, `evaluateJavascript` (без ответа) и `addJavascriptInterface` (без возврата значений);
+- файлы плагина до 256 КБ каждый и 2 МБ на всех сохраняются между запусками.
+
+**Не работает** (на сайте этого просто нет): перехват Java-методов (`hook_method`), изменение экранов самого Telegram, рисование на `Canvas`, списки `RecyclerView`, анимации виджетов, картинки `Bitmap`. Такие вызовы не роняют плагин, а перехваты пишут предупреждение в его логи.
 
 **Закрыто специально:** вход, пароли, сессии, оплата, удаление каналов и чат с кодами входа. Но плагин может читать переписку и писать от твоего имени, поэтому ставь только те, которым доверяешь.
 

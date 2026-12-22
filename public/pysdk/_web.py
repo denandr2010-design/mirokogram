@@ -99,6 +99,17 @@ def schedule(fn, delay=0, thread=None):
     js.pyHost.spawn(create_proxy(run), max(int(delay or 0), 0))
 
 
+def schedule_page(fn, delay=16):
+    """Runs work of the emulation itself, which belongs to no plugin."""
+    def run(*args):
+        try:
+            fn()
+        except Exception:
+            log_exception("page: ")
+
+    js.pyHost.spawn(create_proxy(run), delay)
+
+
 def toast(text):
     host_call("toast", [str(text)])
 
@@ -583,6 +594,8 @@ def unload_plugin(plugin_id):
     if record is None:
         return
     _tg.remove_plugin_observers(plugin_id)
+    import _views
+    _views.close_plugin_windows(plugin_id)
     if os.path.exists(f"/storage/plugins/{plugin_id}.plugin"):
         os.remove(f"/storage/plugins/{plugin_id}.plugin")
     with plugin_scope(plugin_id):
@@ -742,6 +755,15 @@ def update_state(state_json):
 
 # ---------------------------------------------------------------- callbacks from host
 
+def restore_files(files_json):
+    _files.restore(json.loads(files_json))
+
+
+def window_event(window_id, view_id, event, value_json):
+    import _views
+    _views.handle_event(window_id, view_id, event, json.loads(value_json) if value_json else None)
+
+
 def on_call_result(cb_id, result_json, error):
     entry = _pending_callbacks.pop(int(cb_id), None)
     if entry is None:
@@ -885,4 +907,5 @@ def menu_click(plugin_id, item_id, context_json):
 
 
 import _compat  # noqa: E402,F401  (patches threading/urllib once the bridge exists)
+import _files  # noqa: E402
 import _tg  # noqa: E402

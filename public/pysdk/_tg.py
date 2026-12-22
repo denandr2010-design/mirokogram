@@ -461,6 +461,9 @@ def set_dialog(data):
 
 
 def update_state(data):
+    if data.get("theme"):
+        from _views import Theme
+        Theme.colors = data["theme"]
     for key in ("visible", "chatId", "draft"):
         if key in data:
             state[key] = data[key]
@@ -477,7 +480,9 @@ def sorted_dialogs(folder_id=None):
 # ---------------------------------------------------------------- screens
 
 class Activity(_Context):
-    pass
+    def setRequestedOrientation(self, value):
+        from _views import set_orientation
+        set_orientation(value)
 
 
 class LaunchActivity(Activity):
@@ -521,6 +526,28 @@ class _EnterView:
 
 
 class BaseFragment(Emulated):
+    _bar = None
+    _window = None
+
+    def __init__(self, *args):
+        pass
+
+    @property
+    def actionBar(self):
+        if self._bar is None:
+            from _views import _ActionBar
+            self._bar = _ActionBar()
+        return self._bar
+
+    def getActionBar(self):
+        return self.actionBar
+
+    def finishFragment(self, *args):
+        if self._window is not None:
+            self._window.close()
+
+    removeSelfFromStack = finishFragment
+
     def getParentActivity(self):
         return _activity
 

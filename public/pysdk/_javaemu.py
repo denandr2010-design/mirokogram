@@ -783,6 +783,25 @@ class _AndroidUtilities(Emulated):
     def dp(value):
         return int(value * 3)
 
+    @staticmethod
+    def dpf2(value):
+        return value * 3.0
+
+    @staticmethod
+    def getTypeface(path, *args):
+        from _views import Typeface
+        return Typeface("mono" if "mono" in str(path) else "", "medium" in str(path) or "bold" in str(path))
+
+    @staticmethod
+    def bold():
+        from _views import Typeface
+        return Typeface.DEFAULT_BOLD
+
+    @staticmethod
+    def showKeyboard(view=None):
+        if hasattr(view, "requestFocus"):
+            view.requestFocus()
+
 
 class _Locale:
     def __init__(self, language=None, country=""):
@@ -1000,8 +1019,9 @@ def _java_module():
     def dynamic_proxy(*interfaces):
         return ProxyBase
 
-    def static_proxy(*args, **kwargs):
-        return ProxyBase
+    def static_proxy(base=None, *interfaces, **kwargs):
+        # A Python class that grows from a view or a screen keeps what is emulated of it
+        return base if isinstance(base, type) and issubclass(base, (Emulated, JavaStub)) else ProxyBase
 
     def identity(value=None, *args, **kwargs):
         return value
@@ -1037,99 +1057,6 @@ def _lazy(module_name, attribute):
     return getattr(importlib.import_module(module_name), attribute)
 
 
-# ---------------------------------------------------------------- views
-
-class View(JavaStub):
-    """Keeps only what a dialog needs: texts, hints and children. Everything else is ignored."""
-
-    def __init__(self, *args, **kwargs):
-        super().__init__()
-        object.__setattr__(self, "children", [])
-        object.__setattr__(self, "text", "")
-        object.__setattr__(self, "hint", "")
-        object.__setattr__(self, "checked", False)
-        object.__setattr__(self, "click_listener", None)
-
-    def addView(self, child, *args):
-        self.children.append(child)
-
-    def removeAllViews(self):
-        self.children.clear()
-
-    def setText(self, text, *args):
-        object.__setattr__(self, "text", "" if text is None else str(text))
-
-    def append(self, text):
-        self.setText(self.text + str(text))
-
-    def getText(self):
-        return JavaString(self.text)
-
-    def length(self):
-        return len(self.text)
-
-    def setHint(self, hint):
-        object.__setattr__(self, "hint", str(hint or ""))
-
-    def setChecked(self, checked):
-        object.__setattr__(self, "checked", bool(checked))
-
-    def getChildCount(self):
-        return len(self.children)
-
-    def getChildAt(self, index):
-        return self.children[index] if 0 <= index < len(self.children) else None
-
-    def removeView(self, child):
-        if child in self.children:
-            self.children.remove(child)
-
-    def setOnClickListener(self, listener):
-        object.__setattr__(self, "click_listener", listener)
-
-    def performClick(self):
-        listener = self.click_listener
-        if listener is not None:
-            getattr(listener, "onClick", listener)(self)
-        return True
-
-    def getContext(self):
-        import _tg
-        return _tg._activity
-
-    def isChecked(self):
-        return self.checked
-
-    def post(self, runnable, *args):
-        _AndroidUtilities.runOnUIThread(runnable)
-        return True
-
-    postDelayed = post
-
-    def walk(self):
-        yield self
-        for child in self.children:
-            if isinstance(child, View):
-                yield from child.walk()
-
-    def __bool__(self):
-        return True
-
-    def __eq__(self, other):
-        return self is other
-
-    def __hash__(self):
-        return id(self)
-
-
-class _ViewMeta(StubClassMeta):
-    pass
-
-
-def _views(*names):
-    return {name: _ViewMeta(name, (View,), {"__module__": "android.widget"}) for name in names}
-
-
 _EMULATED = {
     "java": _java_module,
     "java.util": lambda: _module_with("java.util", ArrayList=ArrayList, HashMap=HashMap,
@@ -1141,13 +1068,6 @@ _EMULATED = {
                                       Class=_stub_class("Class")),
     "java.io": lambda: _module_with("java.io", File=_lazy("_tg", "File")),
     "android.content": lambda: _module_with("android.content", Context=_Context, ClipData=_ClipData),
-    "android.widget": lambda: _module_with("android.widget", **_views(
-        "LinearLayout", "FrameLayout", "RelativeLayout", "ScrollView", "TextView", "EditText", "Button", "ImageView",
-        "CheckBox", "Switch", "HorizontalScrollView", "GridLayout")),
-    "android.view": lambda: _module_with("android.view", View=_ViewMeta("View", (View,), {
-        "__module__": "android.view", "VISIBLE": 0, "INVISIBLE": 4, "GONE": 8,
-        "OnClickListener": Emulated, "OnLongClickListener": Emulated, "OnTouchListener": Emulated,
-    })),
     "dalvik.system": lambda: _module_with(
         "dalvik.system", DexClassLoader=ClassLoader, InMemoryDexClassLoader=ClassLoader, PathClassLoader=ClassLoader),
     "com.textanimation": lambda: _module_with(
@@ -1217,3 +1137,4 @@ def install():
     if not any(isinstance(finder, JavaFinder) for finder in sys.meta_path):
         sys.meta_path.insert(0, JavaFinder())
     importlib.import_module("_javalib")
+    importlib.import_module("_views")

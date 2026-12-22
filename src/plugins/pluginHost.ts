@@ -19,11 +19,12 @@ import { isCurrentTabMaster } from '../util/establishMultitabRole';
 import parseHtmlAsFormattedText from '../util/text/parseHtmlAsFormattedText';
 import { callApi } from '../api/gramjs';
 import buildAttachment from '../components/middle/composer/helpers/buildAttachment';
+import { type AndroidTheme, getAndroidTheme } from './androidTheme';
 import { clearKeptMessages, getKeptMessages } from './deletedMessages';
 import { getIsFeatureOn, setFeature } from './features';
 import { handleNativeCore, stopNativeCores } from './nativeCores';
 import {
-  getIsCodeSaved, readCodes, removeCode, saveCodes,
+  getIsCodeSaved, type PluginFiles, readCodes, readPluginFiles, removeCode, saveCodes, savePluginFiles,
 } from './pluginCodes';
 import { initPluginLooks, removePluginLook, setPluginLook } from './pluginLooks';
 import { removePluginRules, setPluginRules } from './pluginRules';
@@ -130,6 +131,61 @@ export type PluginDialogResult = {
   values?: Record<number, string | boolean>;
 };
 
+export type PluginViewStyle = Record<string, unknown>;
+
+/** An Android view as `_views.py` describes it: the keys are short, since trees are sent whole */
+export type PluginView = {
+  /** Id */
+  i: number;
+  /** Kind */
+  t: string;
+  s: PluginViewStyle;
+  c?: PluginView[];
+  /** Text and styles of its parts */
+  x?: string;
+  sp?: [start: number, end: number, look: PluginViewStyle][];
+  /** Changes when the plugin itself has set the text of a field */
+  r?: number;
+  /** Value of a switch or a progress */
+  v?: number;
+  hint?: string;
+  icon?: string;
+  tint?: string;
+  shape?: PluginViewStyle;
+  val?: string;
+  sub?: string;
+  red?: number;
+  click?: number;
+  long?: number;
+  off?: number;
+  pass?: number;
+  /** Latest scripts for a page, and how many there have been */
+  js?: string[];
+  n?: number;
+};
+
+export type PluginPage = {
+  html?: string;
+  url?: string;
+  /** Objects of the plugin that the page may call */
+  names: string[];
+};
+
+export type PluginWindow = {
+  id: number;
+  pluginId: string;
+  kind: 'dialog' | 'sheet' | 'screen';
+  title: string;
+  message: string;
+  buttons: Record<string, string>;
+  isCancelable: boolean;
+  /** Made for a phone lying on its side */
+  isWide?: boolean;
+  actions: { id: number; icon?: string }[];
+  view?: PluginView;
+  isClosed?: boolean;
+};
+
 export type PluginCommandHint = {
   pluginCommand: string;
   description: string;
@@ -161,6 +217,8 @@ const PYSDK_PATH = './pysdk/';
 const OUTGOING_TIMEOUT = 20000;
 const SANDBOX_REQUEST_TIMEOUT = 20000;
 const MAX_LOGS = 50;
+const MAX_WINDOWS = 8;
+const WINDOW_CLOSE_TIME = 300;
 const MAX_HISTORY = 100;
 const CHANNEL_ID_BASE = 10n ** 12n;
 const STATE_SYNC_INTERVAL = 1000;
@@ -189,7 +247,11 @@ let lastSyncedMessages: GlobalState['messages'] | undefined;
 let stateSyncTimer: number | undefined;
 let sentDialogs = new Map<string, string>();
 let sentState: string | undefined;
+let sentTheme: AndroidTheme | undefined;
 let dialogQueue: { dialog: PluginDialog; resolve: (result: PluginDialogResult) => void }[] = [];
+let pluginWindows: PluginWindow[] = [];
+const pluginPages = new Map<number, PluginPage>();
+let pluginFiles: PluginFiles | undefined;
 let hintsCache: { promise: Promise<CommandHintsResult>; time: number } | undefined;
 let hintStyle: PluginHintStyle | undefined;
 let openedPluginId: string | undefined;
@@ -257,6 +319,7 @@ function savePluginList() {
 }
 
 async function loadPluginCodes() {
+  pluginFiles = await readPluginFiles();
   const missingIds = plugins.filter(({ code }) => !code).map(({ id }) => id);
   const codes = missingIds.length ? await readCodes(missingIds).catch(() => undefined) : undefined;
   plugins = plugins.map((plugin) => (plugin.code ? plugin : { ...plugin, code: codes?.get(plugin.id) || '' }));
@@ -461,9 +524,11 @@ function syncState() {
     draft: (input?.textContent || '').trim().slice(0, MAX_DRAFT_LENGTH),
   };
   const stateSignature = JSON.stringify(state);
-  if (!dialogs.length && stateSignature === sentState) return;
+  const theme = getAndroidTheme();
+  if (!dialogs.length && stateSignature === sentState && theme === sentTheme) return;
   sentState = stateSignature;
-  postToSandbox({ type: 'state', state: { ...state, dialogs } });
+  postToSandbox({ type: 'state', state: { ...state, dialogs, ...(theme !== sentTheme && { theme }) } });
+  sentTheme = theme;
 }
 
 // The app's own screens may use the bridge too
@@ -512,6 +577,40 @@ async function askWithTimeout(question: string, seconds: number) {
   const { button } = await showPluginDialog(dialog);
   window.clearInterval(timer);
   return button === -1;
+}
+
+export function getPluginPage(viewId: number) {
+  return pluginPages.get(viewId);
+}
+
+export function getPluginWindows() {
+  return pluginWindows;
+}
+
+export function sendPluginWindowEvent(windowId: number, event: string, viewId = 0, value?: unknown) {
+  postToSandbox({ type: 'windowEvent', windowId, viewId, event, value });
+}
+
+export function closePluginWindow(id: number) {
+  if (!pluginWindows.some((current) => current.id === id && !current.isClosed)) return;
+  pluginWindows = pluginWindows.map((current) => (current.id === id ? { ...current, isClosed: true } : current));
+  notify();
+  // It has to be there for its closing animation
+  window.setTimeout(() => {
+    pluginWindows = pluginWindows.filter((current) => current.id !== id || !current.isClosed);
+    if (!pluginWindows.length) pluginPages.clear();
+    notify();
+  }, WINDOW_CLOSE_TIME);
+}
+
+function showPluginWindow(shown: PluginWindow) {
+  if (!plugins.some(({ id, isEnabled }) => id === shown.pluginId && isEnabled)) return;
+  const isKnown = pluginWindows.some(({ id }) => id === shown.id);
+  if (!isKnown && pluginWindows.length >= MAX_WINDOWS) throw new Error('Слишком много окон');
+  pluginWindows = isKnown
+    ? pluginWindows.map((current) => (current.id === shown.id && !current.isClosed ? shown : current))
+    : [...pluginWindows, shown];
+  notify();
 }
 
 export function getCurrentPluginDialog() {
@@ -1149,6 +1248,23 @@ function callHostMethod(method: string, args: unknown[]): unknown {
       if (plugins.some((plugin) => plugin.id === id && plugin.isEnabled)) setPluginRules(id, rules);
       return true;
     }
+    case 'showWindow': {
+      showPluginWindow(args[0] as PluginWindow);
+      return true;
+    }
+    case 'saveFiles': {
+      pluginFiles = args[0] as PluginFiles;
+      return savePluginFiles(pluginFiles);
+    }
+    case 'setWindowPage': {
+      const [viewId, page] = args as [number, PluginPage];
+      pluginPages.set(viewId, page);
+      return true;
+    }
+    case 'closeWindow': {
+      closePluginWindow(Number(args[0]));
+      return true;
+    }
     case 'setLook': {
       const [id, look] = args as [string, AnyLiteral];
       const owner = plugins.find((plugin) => plugin.id === id && plugin.isEnabled);
@@ -1192,7 +1308,9 @@ function handleSandboxMessage(e: MessageEvent) {
       isSandboxReady = true;
       runtime.clear();
       menuItems = [];
+      pluginWindows = [];
       updateTlBridge();
+      if (pluginFiles) postToSandbox({ type: 'files', files: pluginFiles });
       sortByDependencies(plugins.filter((plugin) => plugin.isEnabled)).forEach(loadInSandbox);
       notify();
       break;

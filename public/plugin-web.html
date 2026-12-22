@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https: data: blob:; style-src 'unsafe-inline' https:; img-src https: data: blob:; media-src https: data: blob:; font-src https: data:; connect-src https: data: blob:; worker-src blob:">
+<script>
+// A page that an Android plugin shows in its WebView. It runs in an opaque-origin iframe (sandbox="allow-scripts"), so it
+// sees neither the app nor its storage. What it says goes to the plugin through the app.
+(() => {
+  'use strict';
+
+  const send = (message) => window.parent.postMessage({ type: 'pluginWeb', ...message }, '*');
+
+  function setup({ html, names }) {
+    names.forEach((name) => {
+      window[name] = new Proxy({}, {
+        get: (_, method) => (typeof method === 'string' && method !== 'then'
+          ? (...args) => { send({ event: 'js', value: [name, method, args] }); } : undefined),
+      });
+    });
+
+    window.alert = (text) => { send({ event: 'alert', value: String(text) }); };
+
+    const memory = new Map();
+    const storage = {
+      getItem: (key) => (memory.has(String(key)) ? memory.get(String(key)) : null),
+      setItem: (key, value) => { memory.set(String(key), String(value)); },
+      removeItem: (key) => { memory.delete(String(key)); },
+      clear: () => memory.clear(),
+      key: (index) => [...memory.keys()][index] ?? null,
+      get length() { return memory.size; },
+    };
+    ['localStorage', 'sessionStorage'].forEach((name) => {
+      try { Object.defineProperty(window, name, { value: storage, configurable: true }); } catch (err) { /* kept as is */ }
+    });
+
+    // Plugins hear about their own addresses, such as `exteragram://close`
+    const report = (url) => !/^(https?|about|blob|data|javascript):/i.test(url) && (send({ event: 'url', value: url }), true);
+    window.navigation?.addEventListener('navigate', (e) => {
+      if (report(e.destination.url) && e.cancelable) e.preventDefault();
+    });
+    window.addEventListener('click', (e) => {
+      const link = e.target.closest?.('a[href]');
+      if (link && report(link.href)) e.preventDefault();
+    }, true);
+
+    document.open();
+    document.write(html);
+    document.close();
+    window.addEventListener('load', () => send({ event: 'loaded' }));
+  }
+
+  window.addEventListener('message', (e) => {
+    if (e.source !== window.parent || !e.data) return;
+    if (e.data.type === 'html' && timer) {
+      clearInterval(timer);
+      timer = undefined;
+      setup(e.data);
+    }
+    // eslint-disable-next-line no-eval
+    if (e.data.type === 'run') (0, eval)(e.data.code);
+  });
+  // The app may start to listen a moment later
+  let timer = setInterval(() => send({ event: 'ready' }), 200);
+  send({ event: 'ready' });
+})();
+</script>
+</head>
+<body></body>
+</html>

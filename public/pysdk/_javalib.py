@@ -579,8 +579,29 @@ class TextUtils(Emulated):
 
 
 class SpannableStringBuilder(StringBuilder):
-    def setSpan(self, *args):
-        pass
+    """Remembers the styles put on parts of the text, `_views` hands them over to the page."""
+
+    SPAN_EXCLUSIVE_EXCLUSIVE = 33
+    SPAN_INCLUSIVE_INCLUSIVE = 18
+
+    def __init__(self, text=""):
+        super().__init__(text)
+        self._spans = list(getattr(text, "_spans", ()))
+
+    @staticmethod
+    def valueOf(text):
+        return SpannableStringBuilder(text)
+
+    def append(self, value, *args):
+        offset = len(self._text)
+        self._spans += [(start + offset, end + offset, span) for start, end, span in getattr(value, "_spans", ())]
+        super().append(value)
+        if args and not isinstance(args[0], (int, str)):
+            self._spans.append((offset, len(self._text), args[0]))
+        return self
+
+    def setSpan(self, span, start, end, *flags):
+        self._spans.append((int(start), int(end), span))
 
     def __getattr__(self, name):
         if name.startswith("_"):
@@ -703,98 +724,6 @@ class BulletinFactory(Emulated):
 type.__setattr__(BulletinFactory, "global", staticmethod(lambda: BulletinFactory()))
 
 
-class Dialog(Emulated):
-    """android.app.Dialog and the bottom sheets: texts, fields and buttons of their views are drawn by the page."""
-
-    BUTTON_POSITIVE, BUTTON_NEGATIVE, BUTTON_NEUTRAL = -1, -2, -3
-
-    def __init__(self, *args):
-        from ui.alert import AlertDialogBuilder
-        self._builder = AlertDialogBuilder()
-        self._is_showing = False
-        self._builder.set_on_dismiss_listener(self._handle_dismiss)
-        self._dismiss_listener = None
-
-    def _handle_dismiss(self, dialog):
-        self._is_showing = False
-        listener = self._dismiss_listener
-        if listener is not None:
-            getattr(listener, "onDismiss", listener)(self)
-
-    def setCustomView(self, view, *args):
-        self._builder.set_view(view)
-        return self
-
-    setContentView = setView = setCustomView
-
-    def setTitle(self, title, *args):
-        self._builder.set_title(title)
-        return self
-
-    def setMessage(self, message):
-        self._builder.set_message(message)
-        return self
-
-    def setItems(self, items, *args):
-        listener = args[-1] if args else None
-        self._builder.set_items(items, listener)
-        return self
-
-    def setOnDismissListener(self, listener):
-        self._dismiss_listener = listener
-        return self
-
-    def show(self):
-        self._is_showing = True
-        self._builder.show()
-        return self
-
-    def create(self):
-        return self
-
-    def dismiss(self, *args):
-        self._is_showing = False
-        self._builder.dismiss()
-
-    cancel = hide = dismiss
-
-    def isShowing(self):
-        return self._is_showing
-
-    def getContext(self):
-        import _tg
-        return _tg._activity
-
-    def getWindow(self):
-        return JavaStub()
-
-    def findViewById(self, *args):
-        return None
-
-    def __getattr__(self, name):
-        if name.startswith("_"):
-            raise AttributeError(name)
-        return (lambda *args: self) if name.startswith("set") else JavaStub()
-
-    def __bool__(self):
-        return True
-
-
-class BottomSheet(Dialog):
-    pass
-
-
-class _BottomSheetBuilder(BottomSheet):
-    def create(self):
-        return self
-
-    def getDismissRunnable(self):
-        return self.dismiss
-
-
-BottomSheet.Builder = _BottomSheetBuilder
-
-
 class ItemOptions(Emulated):
     """The popup menu of Telegram: drawn as a list of items in a dialog."""
 
@@ -876,17 +805,6 @@ class ChatObject(Emulated):
     @staticmethod
     def getPublicUsername(chat, *args):
         return getattr(chat, "username", None)
-
-
-class Theme(Emulated):
-    @staticmethod
-    def getColor(key, *args):
-        return -1
-
-    @staticmethod
-    def isCurrentThemeDark():
-        import js
-        return bool(getattr(js, "isDarkTheme", True))
 
 
 class Utilities(Emulated):
@@ -1041,7 +959,8 @@ def present_fragment(fragment, *args):
     if dialog_id:
         _web.host_call("openChat", [_web.android_to_web(dialog_id)])
         return True
-    return False
+    from _views import open_fragment
+    return open_fragment(fragment)
 
 
 # ---------------------------------------------------------------- registration
@@ -1083,11 +1002,8 @@ _extend("android.text", TextUtils=TextUtils, SpannableStringBuilder=SpannableStr
         SpannableString=SpannableStringBuilder, Html=Html)
 _extend("android.util", TypedValue=TypedValue, Log=Log, Base64=Base64)
 _extend("android.widget", Toast=Toast)
-_extend("android.app", Dialog=Dialog)
 _extend("org.telegram.messenger", ChatObject=ChatObject, Utilities=Utilities, FileLog=FileLog)
 _extend("org.telegram.messenger.browser", Browser=Browser)
-_extend("org.telegram.ui.ActionBar", BottomSheet=BottomSheet, Theme=Theme)
-_extend("org.telegram.ui.Components", BulletinFactory=BulletinFactory, ItemOptions=ItemOptions,
-        EditTextBoldCursor=_javaemu._views("EditText")["EditText"])
+_extend("org.telegram.ui.Components", BulletinFactory=BulletinFactory, ItemOptions=ItemOptions)
 _extend("com.exteragram.messenger.plugins", PluginsController=PluginsController)
 _extend("com.exteragram.messenger.plugins.ui", PluginSettingsActivity=PluginSettingsActivity)

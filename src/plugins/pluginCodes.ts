@@ -25,3 +25,17 @@ export function removeCode(id: string) {
   savedCodes.delete(id);
   void PLUGINS_IDB_STORE.del(id).catch(() => undefined);
 }
+
+export type PluginFiles = Record<string, string>;
+
+const FILES_KEY = '#files';
+
+/** Files that Python plugins write, by path, in base64 */
+export function readPluginFiles() {
+  return PLUGINS_IDB_STORE.get<PluginFiles>(FILES_KEY).catch(() => undefined);
+}
+
+export async function savePluginFiles(files: PluginFiles) {
+  await PLUGINS_IDB_STORE.set(FILES_KEY, files);
+  return true;
+}
