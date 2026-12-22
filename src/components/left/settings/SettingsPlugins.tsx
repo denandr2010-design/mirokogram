@@ -49,7 +49,7 @@ type CatalogEntry = {
 };
 
 const CATALOG_URL = './plugins/index.json';
-const DOCS_URL = './plugins/README.md';
+const DOCS_URL = 'https://github.com/denandr2010-design/mirokogram/blob/master/public/plugins/README.md';
 
 // The whole traceback is in the logs
 function getErrorSummary(error: string) {
