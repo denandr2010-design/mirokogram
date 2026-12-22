@@ -37,6 +37,7 @@ import { useFolderManagerForUnreadCounters } from '../../../hooks/useFolderManag
 import useLang from '../../../hooks/useLang';
 import useLastCallback from '../../../hooks/useLastCallback';
 
+import PluginMenuItems from '../../common/PluginMenuItems';
 import AttachBotItem from '../../middle/composer/AttachBotItem';
 import ConfirmDialog from '../../ui/ConfirmDialog';
 import MenuItem from '../../ui/MenuItem';
@@ -45,6 +46,8 @@ import NestedMenuItem from '../../ui/NestedMenuItem';
 import Switcher from '../../ui/Switcher';
 import Toggle from '../../ui/Toggle';
 import AccountMenuItems from './AccountMenuItems';
+
+const DRAWER_PLUGIN_ITEMS = ['DRAWER_MENU', 'MAIN_MENU'];
 
 type OwnProps = {
   onSelectSettings: NoneToVoidFunction;
@@ -192,6 +195,7 @@ const LeftSideMenuItems = ({
           <MenuSeparator />
         </>
       )}
+      <PluginMenuItems types={DRAWER_PLUGIN_ITEMS} />
       <MenuItem
         icon="user"
         onClick={handleSelectMyProfile}

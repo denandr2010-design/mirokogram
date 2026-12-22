@@ -6,6 +6,9 @@ import io
 import json as _json
 import mimetypes
 import os
+import re
+import sys
+import types
 import uuid
 from urllib.parse import urlencode
 
@@ -128,6 +131,12 @@ class Response:
     def close(self):
         pass
 
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
     def __bool__(self):
         return self.ok
 
@@ -169,8 +178,21 @@ def _encode_multipart(fields, files):
     return b"".join(chunks), f"multipart/form-data; boundary={boundary}"
 
 
+_RAW_FILE = re.compile(r"https?://(?:www\.)?github\.com/([^/]+)/([^/]+)/(?:raw|blob)/(?:refs/heads/)?(.+)")
+
+
+def _reachable(url):
+    """GitHub redirects raw files without allowing browsers to follow, while the target host allows them."""
+    found = _RAW_FILE.match(url)
+    return "https://raw.githubusercontent.com/{}/{}/{}".format(*found.groups()) if found else url
+
+
 def request(method, url, params=None, data=None, json=None, headers=None, timeout=None, files=None, **kwargs):
     headers = dict(headers or {})
+    url = _reachable(str(url))
+    if url.split("?")[0].endswith(".dex"):
+        # Compiled Android code is never run here, see `_cores`, so there is nothing to download
+        return Response(200, "OK", {}, b"dex\n035\0", url)
     if params:
         url += ("&" if "?" in url else "?") + urlencode(params, doseq=True)
 
@@ -258,6 +280,9 @@ class Session:
     def delete(self, url, **kwargs):
         return self.request("DELETE", url, **kwargs)
 
+    def mount(self, prefix, adapter):
+        pass
+
     def close(self):
         pass
 
@@ -269,3 +294,21 @@ class Session:
 
 
 session = Session
+
+
+def _submodule(name, **attrs):
+    module = types.ModuleType(f"requests.{name}")
+    module.__dict__.update(attrs)
+    sys.modules[module.__name__] = module
+    return module
+
+
+class HTTPAdapter:
+    def __init__(self, *args, **kwargs):
+        pass
+
+
+__path__ = []
+_submodule("exceptions", **{name: value for name, value in vars(exceptions).items() if not name.startswith("_")})
+adapters = _submodule("adapters", HTTPAdapter=HTTPAdapter)
+sessions = _submodule("sessions", Session=Session)

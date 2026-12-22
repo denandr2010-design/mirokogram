@@ -1,5 +1,6 @@
 import type { IconName } from '../types/icons';
 
+import { requestMeasure, requestMutation } from '../lib/fasterdom/fasterdom';
 import { IS_IOS } from '../util/browser/windowEnvironment';
 import { initIosViewport } from './iosViewport';
 import { loadOwnFont } from './ownFont';
@@ -8,6 +9,8 @@ import { loadOwnFont } from './ownFont';
 // except for the iPhone look on iPhones.
 
 const GLASS_FILL_DEFAULT = 60;
+const GLASS_BLUR_DEFAULT = 3;
+const SPEED_DEFAULT = 100;
 export const OWN_FONT = 'MirokogramFont';
 
 export type FeatureValue = boolean | number | string;
@@ -25,9 +28,13 @@ export type Feature = FeatureBase & (
   | { type: 'text'; placeholder: string; isLine?: true; isSecret?: true }
 );
 
-export type FeaturePageKey = 'look' | 'fonts' | 'list' | 'chats' | 'menu' | 'send' | 'ai' | 'privacy';
+export type FeaturePageKey = 'look' | 'fonts' | 'list' | 'chats' | 'menu' | 'send' | 'ai' | 'privacy'
+  | 'motion' | 'profile';
+
+export type FeaturePageGroup = 'design' | 'chatting' | 'system';
 
 export type FeaturePage = {
+  group: FeaturePageGroup;
   key: FeaturePageKey;
   title: string;
   subtitle: string;
@@ -41,19 +48,91 @@ export type FeatureSection = {
   features: Feature[];
 };
 
+const GRADIENT_OPTIONS: [string, string][] = [
+  ['', 'Нет'], ['sunset', 'Закат'], ['ocean', 'Океан'], ['neon', 'Неон'], ['forest', 'Лес'], ['space', 'Космос'],
+  ['gold', 'Золото'], ['rainbow', 'Радуга'], ['mono', 'Металл'],
+];
+
 export const FEATURE_PAGES: FeaturePage[] = [
-  { key: 'look', title: 'Оформление', subtitle: 'Цвета, стекло, скругления, свой CSS', icon: 'brush', color: 'purple' },
-  { key: 'fonts', title: 'Шрифты', subtitle: 'Готовые и свой файл', icon: 'text', color: 'orange' },
   {
-    key: 'list', title: 'Список чатов', subtitle: 'Строки, папки, истории, счётчики', icon: 'chat-badge', color: 'blue',
+    key: 'look',
+    group: 'design',
+    title: 'Оформление',
+    subtitle: 'Цвета, стекло, скругления, свой CSS',
+    icon: 'brush',
+    color: 'purple',
   },
-  { key: 'chats', title: 'Чаты', subtitle: 'Удалённые, реакции, суммы в валюте', icon: 'comments', color: 'green' },
-  { key: 'menu', title: 'Меню сообщения', subtitle: 'Вид меню и свои пункты', icon: 'more', color: 'pink' },
-  { key: 'send', title: 'Отправка и ввод', subtitle: 'Автозамены, подпись, калькулятор', icon: 'send', color: 'blue' },
-  { key: 'ai', title: 'ИИ и перевод', subtitle: 'Свой ключ, чат, язык перевода', icon: 'ai', color: 'purple' },
   {
-    key: 'privacy', title: 'Экран и приватность', subtitle: 'Режим стримера, номера, ссылки',
-    icon: 'lock', color: 'gray',
+    key: 'fonts',
+    group: 'design',
+    title: 'Шрифты',
+    subtitle: 'Готовые и свой файл',
+    icon: 'text',
+    color: 'orange',
+  },
+  {
+    key: 'profile',
+    group: 'design',
+    title: 'Мой профиль',
+    subtitle: 'Фон, рамка аватарки, цвет имени',
+    icon: 'user',
+    color: 'green',
+  },
+  {
+    key: 'list',
+    group: 'design',
+    title: 'Список чатов',
+    subtitle: 'Строки, папки, нижняя панель',
+    icon: 'chat-badge',
+    color: 'blue',
+  },
+  {
+    key: 'motion',
+    group: 'design',
+    title: 'Анимации и скорость',
+    subtitle: 'Плавность, стикеры, автовоспроизведение',
+    icon: 'animations-filled',
+    color: 'pink',
+  },
+  {
+    key: 'chats',
+    group: 'chatting',
+    title: 'Чаты',
+    subtitle: 'Удалённые, реакции, суммы в валюте',
+    icon: 'comments',
+    color: 'green',
+  },
+  {
+    key: 'menu',
+    group: 'chatting',
+    title: 'Меню сообщения',
+    subtitle: 'Вид меню, свои и лишние пункты',
+    icon: 'more',
+    color: 'pink',
+  },
+  {
+    key: 'send',
+    group: 'chatting',
+    title: 'Отправка и ввод',
+    subtitle: 'Автозамены, подпись, калькулятор',
+    icon: 'send',
+    color: 'blue',
+  },
+  {
+    key: 'ai',
+    group: 'chatting',
+    title: 'ИИ и перевод',
+    subtitle: 'Свой ключ, чат, язык перевода',
+    icon: 'ai',
+    color: 'purple',
+  },
+  {
+    key: 'privacy',
+    group: 'system',
+    title: 'Экран и приватность',
+    subtitle: 'Режим стримера, номера, ссылки',
+    icon: 'lock',
+    color: 'gray',
   },
 ];
 
@@ -107,11 +186,63 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
       key: 'glassFill', type: 'slider', title: 'Плотность стекла',
       min: 10, max: 100, step: 5, defaultValue: GLASS_FILL_DEFAULT, unit: '%',
     },
-    { key: 'hideTabLabels', type: 'switch', title: 'Нижняя панель без подписей' },
+    {
+      key: 'glassBlur',
+      type: 'slider',
+      title: 'Размытие стекла',
+      min: 0,
+      max: 16,
+      step: 1,
+      defaultValue: GLASS_BLUR_DEFAULT,
+      unit: 'px',
+    },
+    { key: 'accentSwitches', type: 'switch', title: 'Переключатели цвета акцента' },
     { key: 'snow', type: 'switch', title: 'Снег', description: 'Падает поверх приложения и не мешает нажимать' },
     {
       key: 'customCss', type: 'text', title: 'Свой CSS', placeholder: '.Message { opacity: 0.9 }',
     },
+  ],
+}, {
+  page: 'profile',
+  title: 'Профиль',
+  features: [
+    {
+      key: 'profileLook',
+      type: 'switch',
+      title: 'Своё оформление профиля',
+      description: 'Видно только тебе на этом устройстве',
+    },
+    {
+      key: 'profileBanner',
+      type: 'select',
+      title: 'Фон профиля',
+      options: [...GRADIENT_OPTIONS, ['picture', 'Своя картинка']],
+    },
+    {
+      key: 'profileBannerDim', type: 'slider', title: 'Затемнение фона',
+      min: 0, max: 80, step: 5, defaultValue: 15, unit: '%',
+    },
+    {
+      key: 'avatarShape',
+      type: 'select',
+      title: 'Форма аватарки',
+      options: [
+        ['', 'Как у всех'], ['squircle', 'Скруглённый квадрат'], ['hexagon', 'Шестиугольник'],
+        ['octagon', 'Восьмиугольник'], ['diamond', 'Ромб'], ['star', 'Звезда'], ['shield', 'Щит'],
+      ],
+    },
+    { key: 'avatarRing', type: 'select', title: 'Рамка аватарки', options: GRADIENT_OPTIONS },
+    { key: 'nameStyle', type: 'select', title: 'Цвет имени', options: GRADIENT_OPTIONS },
+    { key: 'nameGlow', type: 'switch', title: 'Свечение имени' },
+    { key: 'profileLookInChats', type: 'switch', title: 'Рамка и имя не только в профиле' },
+    { key: 'profileStill', type: 'switch', title: 'Без движения', description: 'Меньше тратит батарею' },
+  ],
+}, {
+  page: 'profile',
+  title: 'Свои сообщения',
+  features: [
+    { key: 'ownBubbles', type: 'switch', title: 'Свой цвет пузырьков' },
+    { key: 'bubbleStyle', type: 'select', title: 'Цвет пузырьков', options: GRADIENT_OPTIONS },
   ],
 }, {
   page: 'fonts',
@@ -141,11 +272,57 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
     },
     { key: 'squarePins', type: 'switch', title: 'Без фона у закреплённых' },
     { key: 'hideStories', type: 'switch', title: 'Скрыть истории' },
+    { key: 'hideArchive', type: 'switch', title: 'Скрыть архив', description: 'Он останется в «Меню»' },
+    { key: 'hideDividers', type: 'switch', title: 'Без линий между чатами' },
+    { key: 'hideTicks', type: 'switch', title: 'Скрыть галочки' },
+    { key: 'hideChatTime', type: 'switch', title: 'Скрыть время' },
+    { key: 'hideOnlineDots', type: 'switch', title: 'Скрыть точку «в сети»' },
+    { key: 'hideVerified', type: 'switch', title: 'Скрыть галочки официальных' },
     { key: 'hideFolders', type: 'switch', title: 'Скрыть вкладки папок' },
     { key: 'hideFab', type: 'switch', title: 'Скрыть кнопку нового сообщения' },
     { key: 'hidePreview', type: 'switch', title: 'Скрыть текст последнего сообщения' },
     { key: 'hideMutedBadges', type: 'switch', title: 'Скрыть счётчики чатов без звука' },
     { key: 'hideEmojiStatus', type: 'switch', title: 'Скрыть эмодзи-статусы и звёзды Premium' },
+  ],
+}, {
+  page: 'list',
+  title: 'Нижняя панель',
+  features: [
+    { key: 'hideTabLabels', type: 'switch', title: 'Без подписей' },
+    { key: 'hideCallsTab', type: 'switch', title: 'Скрыть «Звонки»' },
+    { key: 'hideNewsTab', type: 'switch', title: 'Скрыть «Новости»' },
+  ],
+}, {
+  page: 'motion',
+  title: 'Скорость',
+  features: [
+    {
+      key: 'motion',
+      type: 'switch',
+      title: 'Анимации на каждое действие',
+      description: 'Кнопки, меню, окна и переключатели пружинят',
+    },
+    {
+      key: 'speed',
+      type: 'slider',
+      title: 'Скорость анимаций',
+      min: 50,
+      max: 200,
+      step: 10,
+      defaultValue: SPEED_DEFAULT,
+      unit: '%',
+    },
+    {
+      key: 'screenMotion',
+      type: 'select',
+      title: 'Переход между экранами',
+      options: [['', 'Сдвиг, как в iOS'], ['fade', 'Растворение']],
+    },
+    { key: 'typingMotion', type: 'switch', title: 'Буквы выезжают при вводе' },
+    {
+      key: 'typingDust', type: 'switch', title: 'Стёртые буквы рассыпаются', description: 'Вместе с анимацией ввода',
+    },
+    { key: 'typingCursor', type: 'switch', title: 'Плавный курсор', description: 'Вместе с анимацией ввода' },
   ],
 }, {
   page: 'chats',
@@ -188,6 +365,10 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
     },
     { key: 'noSwipeReply', type: 'switch', title: 'Отключить свайп для ответа' },
     { key: 'hideGroupAvatars', type: 'switch', title: 'Скрыть аватарки в группах' },
+    { key: 'hideViews', type: 'switch', title: 'Скрыть счётчик просмотров' },
+    { key: 'hideMessageTime', type: 'switch', title: 'Скрыть время сообщений' },
+    { key: 'hideDates', type: 'switch', title: 'Скрыть даты между сообщениями' },
+    { key: 'hideRanks', type: 'switch', title: 'Скрыть звания в группах' },
     { key: 'hideReactions', type: 'switch', title: 'Скрыть реакции' },
     { key: 'hideShareButton', type: 'switch', title: 'Скрыть кнопку пересылки у постов' },
     { key: 'hideComments', type: 'switch', title: 'Скрыть кнопку комментариев' },
@@ -214,6 +395,8 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
     },
     { key: 'menuDim', type: 'switch', title: 'Размывать чат под меню' },
     { key: 'menuSolid', type: 'switch', title: 'Меню без стекла' },
+    { key: 'bigMenu', type: 'switch', title: 'Крупные пункты' },
+    { key: 'hideMenuReactions', type: 'switch', title: 'Без панели реакций' },
   ],
 }, {
   page: 'menu',
@@ -240,6 +423,16 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
       title: 'Расшифровать голосовое',
       description: 'Без Premium, через Gemini с твоим ключом',
     },
+  ],
+}, {
+  page: 'menu',
+  title: 'Убрать лишнее',
+  features: [
+    { key: 'hideMenuPin', type: 'switch', title: 'Без «Закрепить»' },
+    { key: 'hideMenuLink', type: 'switch', title: 'Без «Копировать ссылку»' },
+    { key: 'hideMenuSelect', type: 'switch', title: 'Без «Выбрать»' },
+    { key: 'hideMenuReport', type: 'switch', title: 'Без «Пожаловаться»' },
+    { key: 'hideMenuSeen', type: 'switch', title: 'Без списка просмотревших' },
   ],
 }, {
   page: 'ai',
@@ -325,6 +518,8 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
       placeholder: 'спс = спасибо\nкст = кстати',
     },
     { key: 'signature', type: 'text', title: 'Подпись к сообщениям', placeholder: 'Добавляется в конец' },
+    { key: 'hideEmojiButton', type: 'switch', title: 'Скрыть кнопку эмодзи' },
+    { key: 'hideSendAs', type: 'switch', title: 'Скрыть выбор «от чьего имени»' },
     { key: 'noLinkPreview', type: 'switch', title: 'Без предпросмотра ссылок' },
     { key: 'confirmVoice', type: 'switch', title: 'Спрашивать перед записью голосового' },
     { key: 'confirmStickers', type: 'switch', title: 'Спрашивать перед отправкой стикера и GIF' },
@@ -339,6 +534,13 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
       title: 'Режим стримера',
       description: 'Размывает имена, аватарки и сообщения, пока не нажмёшь',
     },
+    {
+      key: 'blurInactive',
+      type: 'switch',
+      title: 'Размывать при сворачивании',
+      description: 'Чаты не видно в списке открытых приложений',
+    },
+    { key: 'hideOthersStatus', type: 'switch', title: 'Скрыть «в сети» под именем' },
     { key: 'hidePhone', type: 'switch', title: 'Скрыть номера телефонов' },
     { key: 'showIds', type: 'switch', title: 'ID в профиле', description: 'Нажми на него, чтобы скопировать' },
     {
@@ -353,7 +555,7 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
 
 const STORAGE_KEY = 'tt-features';
 const BODY_CLASS_PREFIX = 'mg-';
-const DEFAULT_VALUES: Record<string, FeatureValue> = { iosUi: IS_IOS };
+const DEFAULT_VALUES: Record<string, FeatureValue> = { iosUi: IS_IOS, motion: IS_IOS, typingMotion: IS_IOS };
 
 let values: Record<string, FeatureValue> = readValues();
 const listeners = new Set<NoneToVoidFunction>();
@@ -435,6 +637,7 @@ export function initFeatures() {
   void loadOwnFont();
   applyFeatures();
   document.addEventListener('visibilitychange', updateWakeLock);
+  new MutationObserver(updateBarColor).observe(document.documentElement, { attributeFilter: ['class'] });
 }
 
 function applyFeatures() {
@@ -445,12 +648,28 @@ function applyFeatures() {
     document.body.classList.toggle(`${BODY_CLASS_PREFIX}${key}`, getIsFeatureOn(key));
   });
 
+  const isFade = getFeatureText('screenMotion') === 'fade';
+  document.body.classList.toggle('mg-screenFade', isFade);
+  document.body.classList.toggle('mg-screenSlide', !isFade && getIsFeatureOn('iosUi'));
+  document.body.classList.toggle('mg-oneLineChats', getFeatureText('chatLines') === 'one');
+
   if (!styleElement) {
     styleElement = document.createElement('style');
     document.head.appendChild(styleElement);
   }
   styleElement.textContent = buildStyles();
+  updateBarColor();
   updateWakeLock();
+}
+
+// An old home screen icon paints the strip under the clock with this color
+export function updateBarColor() {
+  requestMeasure(() => {
+    const color = getComputedStyle(document.body).getPropertyValue('--color-background').trim();
+    requestMutation(() => {
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color);
+    });
+  });
 }
 
 function buildStyles() {
@@ -460,10 +679,13 @@ function buildStyles() {
   const avatarRadius = getFeatureNumber('avatarRadius', 50);
   const bubbleRadius = getFeatureNumber('bubbleRadius', -1);
   const glassFill = getFeatureNumber('glassFill', GLASS_FILL_DEFAULT);
+  const glassBlur = getFeatureNumber('glassBlur', GLASS_BLUR_DEFAULT);
+  const speed = getFeatureNumber('speed', SPEED_DEFAULT);
 
   // Imported settings are text from outside, so only known values reach the page styles
   if (getIsKnownOption('accent', accent)) {
-    rules.push(`body, #MiddleColumn .Composer, .Message:not(.own) {
+    rules.push(`body, #MiddleColumn, #MiddleColumn .Composer, .Message:not(.own) {
+      --ios-accent: ${accent};
       --color-primary: ${accent} !important;
       --color-primary-shade: color-mix(in srgb, ${accent} 92%, black);
       --color-primary-shade-darker: color-mix(in srgb, ${accent} 84%, black);
@@ -473,15 +695,27 @@ function buildStyles() {
     }`);
   }
   if (getIsKnownOption('font', font)) {
-    rules.push(`body { --font-family: ${font}, system-ui, sans-serif; font-family: var(--font-family); }`);
+    // Has to win over the `body.is-ios` rule
+    rules.push(`html[lang] body { --font-family: ${font}, system-ui, sans-serif !important;
+      --font-family-rounded: var(--font-family) !important; }`);
   }
   if (avatarRadius !== 50) rules.push(`.Avatar { --radius: ${avatarRadius}% !important; }`);
+  if (glassBlur !== GLASS_BLUR_DEFAULT) {
+    rules.push(`body.mg-iosUi:not(.no-glass-effect) {
+      --ios-glass-filter: blur(${glassBlur}px) saturate(165%) !important; }`);
+  }
+  if (speed !== SPEED_DEFAULT) {
+    const getDuration = (duration: number) => Math.round(duration * SPEED_DEFAULT / speed);
+    rules.push(`html body.is-ios, html body:not(.is-ios) {
+      --layer-transition: ${getDuration(420)}ms cubic-bezier(0.32, 0.72, 0, 1) !important;
+      --layer-transition-behind: ${getDuration(420)}ms cubic-bezier(0.32, 0.72, 0, 1) !important;
+      --slide-transition: ${getDuration(350)}ms cubic-bezier(0.32, 0.72, 0, 1) !important;
+      --select-transition: ${getDuration(200)}ms ease-out !important;
+    }`);
+  }
   if (glassFill !== GLASS_FILL_DEFAULT) {
     rules.push(`html:not(.theme-dark) body.mg-iosUi { --ios-glass-fill: rgb(255 255 255 / ${glassFill}%); }
       html.theme-dark body.mg-iosUi { --ios-glass-fill: rgb(58 58 62 / ${glassFill}%); }`);
-  }
-  if (getFeatureText('chatLines') === 'one') {
-    rules.push('.Chat .last-message { -webkit-line-clamp: 1 !important; }');
   }
   if (bubbleRadius >= 0) {
     rules.push(`.Message { --border-radius-messages: ${bubbleRadius}px;

@@ -1,6 +1,7 @@
 import type { ThemeKey } from '../types';
 
 import { getPhase, requestMeasure, requestMutation } from '../lib/fasterdom/fasterdom';
+import { updateBarColor } from '../plugins/features';
 import themeColors from '../styles/themes.json';
 
 export const THEME_SWITCH_DURATION_MS = 200;
@@ -59,6 +60,10 @@ function applyBrowserThemeColors() {
   } else {
     root.style.removeProperty('--browser-top-color');
     root.style.removeProperty('--browser-bottom-color');
+  }
+  if (document.body.classList.contains('mg-iosUi')) {
+    updateBarColor();
+    return;
   }
   const themeColorTag = document.querySelector('meta[name="theme-color"]');
   themeColorTag?.setAttribute('content', browserThemeColors?.top || baseBrowserColor);

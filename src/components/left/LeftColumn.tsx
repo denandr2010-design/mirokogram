@@ -231,12 +231,12 @@ function LeftColumn({
         case SettingsScreens.Language:
         case SettingsScreens.Stickers:
         case SettingsScreens.Experimental:
-        case SettingsScreens.Plugins:
         case SettingsScreens.Features:
           openSettingsScreen({ screen: SettingsScreens.Main });
           return;
 
         case SettingsScreens.FeaturesPage:
+        case SettingsScreens.Plugins:
           openSettingsScreen({ screen: SettingsScreens.Features });
           return;
         case SettingsScreens.GeneralChatBackground:

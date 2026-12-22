@@ -3,6 +3,7 @@ import type { ChangeEvent } from 'react';
 import {
   type Feature, getFeatureNumber, getFeatureText, getIsFeatureOn, setFeature,
 } from '../../../plugins/features';
+import { getHasOwnPicture, OWN_PICTURE } from '../../../plugins/profileLook';
 
 import Slider from '../../gili/primitives/Slider';
 import SliderField from '../../gili/templates/SliderField';
@@ -36,15 +37,17 @@ const FeatureField = ({ feature }: OwnProps) => {
           onChange={(isChecked) => setFeature(key, isChecked)}
         />
       );
-    case 'select':
+    case 'select': {
+      const options = feature.options.filter(([value]) => value !== OWN_PICTURE || getHasOwnPicture());
       return (
         <ChoiceRow
           title={title}
-          options={feature.options.map(([, label]) => label)}
-          selectedIndex={Math.max(0, feature.options.findIndex(([value]) => value === getFeatureText(key)))}
-          onChange={(index) => setFeature(key, feature.options[index][0])}
+          options={options.map(([, label]) => label)}
+          selectedIndex={Math.max(0, options.findIndex(([value]) => value === getFeatureText(key)))}
+          onChange={(index) => setFeature(key, options[index][0])}
         />
       );
+    }
     case 'slider': {
       const value = getFeatureNumber(key, feature.defaultValue);
       return (

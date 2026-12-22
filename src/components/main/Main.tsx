@@ -46,7 +46,10 @@ import { parseInitialLocationHash, parseLocationHash } from '../../util/routing'
 import { reconcileCanceledStoryUploads } from '../../util/storyUploadQueue';
 import updateIcon from '../../util/updateIcon';
 import { initFeatures } from '../../plugins/features';
+import { initTypingEffects } from '../../plugins/nativeCores';
 import { initPluginHost } from '../../plugins/pluginHost';
+import { initProfileLook } from '../../plugins/profileLook';
+import { followSystemLanguage } from '../../plugins/systemLanguage';
 import { REM } from '../common/helpers/mediaDimensions';
 import { updateTopReserveWithScrollCompensation } from '../middle/helpers/messageListReserves';
 
@@ -309,6 +312,9 @@ const Main = ({
   useEffect(() => {
     initPluginHost();
     initFeatures();
+    initProfileLook();
+    initTypingEffects();
+    followSystemLanguage();
   }, []);
 
   // Preload Calls bundle to initialize sounds for iOS

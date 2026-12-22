@@ -8,23 +8,30 @@ import { showPluginDialog } from './pluginHost';
 const KEYBOARD_MIN_HEIGHT = 150;
 const FOCUS_CHECK_DELAY = 900;
 const ICON_CHECK_DELAY = 4000;
+const ZOOM_CHECK_DELAY = 300;
 const ICON_NOTICE_KEY = 'mirokogram-icon-notice';
 const NOTCH_MIN_SCREEN_HEIGHT = 812;
+const MAX_SCREEN_GAP = 120;
 
 let wasKeyboardOpen = false;
 let lastStyle = '';
+let screenGap = 0;
 let focusTimer: number | undefined;
+let zoomTimer: number | undefined;
 
 export function initIosViewport() {
   const { visualViewport } = window;
   if (!IS_IOS || !visualViewport) return;
 
+  if (IS_PWA) document.documentElement.classList.add('ios-app');
   visualViewport.addEventListener('resize', update);
   visualViewport.addEventListener('scroll', update);
   document.addEventListener('focusin', () => {
     window.clearTimeout(focusTimer);
     focusTimer = window.setTimeout(dropIdleFocus, FOCUS_CHECK_DELAY);
   });
+  window.addEventListener('resize', update);
+  document.addEventListener('gesturestart', preventZoom, { passive: false });
   update();
   window.setTimeout(checkIcon, ICON_CHECK_DELAY);
 }
@@ -33,12 +40,7 @@ export function initIosViewport() {
 // under the clock, and a plain strip stays there whatever the page does.
 function checkIcon() {
   if (!IS_PWA || window.innerWidth > window.innerHeight || localStorage.getItem(ICON_NOTICE_KEY)) return;
-  const probe = document.createElement('div');
-  probe.style.cssText = 'position:fixed;visibility:hidden;height:env(safe-area-inset-top)';
-  document.body.appendChild(probe);
-  const inset = probe.offsetHeight;
-  probe.remove();
-  if (inset || window.screen.height < NOTCH_MIN_SCREEN_HEIGHT) return;
+  if (measureTopInset() || window.screen.height < NOTCH_MIN_SCREEN_HEIGHT) return;
 
   localStorage.setItem(ICON_NOTICE_KEY, '1');
   void showPluginDialog({
@@ -50,29 +52,73 @@ function checkIcon() {
   });
 }
 
+function measureTopInset() {
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;visibility:hidden;height:env(safe-area-inset-top)';
+  document.body.appendChild(probe);
+  const inset = probe.offsetHeight;
+  probe.remove();
+  return inset;
+}
+
+// With the page under the clock, iOS lays it out as if the clock strip were still taken: it ends that much above the
+// bottom of the screen
+function getScreenGap() {
+  if (!IS_PWA || window.innerWidth > window.innerHeight) return 0;
+  const gap = Math.round(window.screen.height - document.documentElement.clientHeight);
+  return gap > 0 && gap <= MAX_SCREEN_GAP && measureTopInset() ? gap : 0;
+}
+
+function preventZoom(e: Event) {
+  e.preventDefault();
+}
+
+// iOS ignores `user-scalable=no` for its own gestures, and a page left enlarged can't be put back by hand.
+// Any change of the viewport tag makes it apply the scale again.
+function resetZoom() {
+  const { visualViewport } = window;
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+  if (!meta || !visualViewport || visualViewport.scale <= 1.01) return;
+  meta.content = meta.content.includes('maximum-scale=1.0,')
+    ? meta.content.replace('maximum-scale=1.0,', 'maximum-scale=1,')
+    : meta.content.replace('maximum-scale=1,', 'maximum-scale=1.0,');
+}
+
 function getKeyboardHeight() {
   const { visualViewport } = window;
   // A zoomed page is smaller for another reason
   if (!visualViewport || visualViewport.scale > 1.01) return 0;
-  return Math.max(0, Math.round(document.documentElement.clientHeight - visualViewport.height));
+  return Math.max(0, Math.round(document.documentElement.clientHeight + screenGap - visualViewport.height));
 }
 
 function update() {
+  if (window.visualViewport!.scale > 1.01) {
+    window.clearTimeout(zoomTimer);
+    zoomTimer = window.setTimeout(resetZoom, ZOOM_CHECK_DELAY);
+    return;
+  }
+  if (!wasKeyboardOpen) screenGap = getScreenGap();
   const keyboardHeight = getKeyboardHeight();
   const isKeyboardOpen = keyboardHeight >= KEYBOARD_MIN_HEIGHT;
-  const offsetTop = isKeyboardOpen ? Math.max(0, Math.round(window.visualViewport!.offsetTop)) : 0;
+  const { pageTop, offsetTop: viewOffsetTop } = window.visualViewport!;
+  // Fixed layers inside a taller `body` move with the document
+  const offsetTop = isKeyboardOpen ? Math.max(0, Math.round(screenGap ? pageTop : viewOffsetTop)) : 0;
 
   // Every write makes the browser restyle the whole page, and these events come in bursts
-  const newStyle = `${offsetTop} ${isKeyboardOpen ? keyboardHeight : 0}`;
+  const newStyle = `${offsetTop} ${isKeyboardOpen ? keyboardHeight : 0} ${screenGap}`;
   if (newStyle !== lastStyle) {
     lastStyle = newStyle;
     requestMutation(() => {
       const { style } = document.documentElement;
+      style.setProperty('--ios-screen-height', `${window.screen.height}px`);
+      document.documentElement.classList.toggle('ios-gap', Boolean(screenGap));
       style.setProperty('--ios-page-shift', `${offsetTop}px`);
       style.setProperty('--ios-keyboard-height', `${isKeyboardOpen ? keyboardHeight : 0}px`);
     });
   }
 
+  // The keyboard leaves a taller document scrolled
+  if (!isKeyboardOpen && window.scrollY) window.scrollTo(0, 0);
   if (wasKeyboardOpen && !isKeyboardOpen) dropIdleFocus();
   wasKeyboardOpen = isKeyboardOpen;
 }

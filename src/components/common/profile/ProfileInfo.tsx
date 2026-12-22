@@ -544,6 +544,7 @@ const ProfileInfo = ({
     <div
       className={buildClassName(
         'ProfileInfo',
+        user?.isSelf && 'mg-ownProfile',
         styles.root,
         !isExpanded && styles.minimized,
         isPlain && styles.plain,

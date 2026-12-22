@@ -1,11 +1,20 @@
+import { useState } from '../../../lib/teact/teact';
+import { getGlobal } from '../../../global';
+
 import type { IconName } from '../../../types/icons';
 
+import { selectCurrentUserId, selectUser } from '../../../global/selectors';
 import buildClassName from '../../../util/buildClassName';
 import {
   type FeaturePageKey, getFeatureNumber, getFeatureText, getIsFeatureOn, transformOutgoingText,
 } from '../../../plugins/features';
 
+import useSelector from '../../../hooks/data/useSelector';
+
+import Avatar from '../../common/Avatar';
 import Icon from '../../common/icons/Icon';
+import MoneyAmount from '../../common/MoneyAmount';
+import Wallpaper from '../../common/Wallpaper';
 
 import styles from './FeaturePreview.module.scss';
 
@@ -21,6 +30,10 @@ const MENU_ITEMS: [key: string, icon: IconName, title: string][] = [
   ['menuTranscribe', 'transcribe', 'Расшифровать'], ['menuCopyId', 'hashtag', 'Скопировать ID'],
   ['menuCopySender', 'user', 'ID отправителя'], ['menuSpeak', 'speaker', 'Прочитать вслух'],
   ['menuStats', 'sort-by-number', 'Слова и символы'], ['menuDetails', 'info', 'Подробности'],
+];
+const STANDARD_ITEMS: [key: string, icon: IconName, title: string][] = [
+  ['hideMenuPin', 'pin', 'Закрепить'], ['hideMenuLink', 'link', 'Копировать ссылку'],
+  ['hideMenuSelect', 'select', 'Выбрать'],
 ];
 const MAIN_ACTIONS: [icon: IconName, title: string][] = [
   ['reply', 'Ответить'], ['copy', 'Скопировать'], ['forward', 'Переслать'], ['delete', 'Удалить'],
@@ -40,10 +53,19 @@ const LIST_ROWS: ListRow[] = [
 ];
 const SAMPLE_OUTGOING = 'спс, буду к восьми.';
 
+const TABS: [key: string, icon: IconName, title: string][] = [
+  ['hideCallsTab', 'phone-filled', 'Звонки'], ['hideNewsTab', 'news', 'Новости'], ['', 'chat-badge', 'Чаты'],
+  ['', 'settings-filled', 'Настройки'],
+];
+
+// Follows the settings below it at once. Reads them on every render, as the screen redraws it after each change
 const FeaturePreview = ({ page }: OwnProps) => {
+  const currentUserId = useSelector(selectCurrentUserId);
+  const currentUser = currentUserId ? selectUser(getGlobal(), currentUserId) : undefined;
+  const [isShifted, setIsShifted] = useState(false);
   const isStreamer = getIsFeatureOn('streamer');
 
-  function renderBubble(text: string, time: string, isOwn?: boolean, extra?: React.ReactNode) {
+  function renderBubble(text: React.ReactNode, time: string, isOwn?: boolean, extra?: React.ReactNode) {
     const radius = getFeatureNumber('bubbleRadius', 15);
     const tail = getIsFeatureOn('noTails') ? radius : 4;
     const meta = [
@@ -58,7 +80,9 @@ const FeaturePreview = ({ page }: OwnProps) => {
         {extra}
         <span className={isStreamer ? styles.blurred : undefined}>{text}</span>
         <span className={styles.meta}>
-          {meta}
+          {!isOwn && page === 'chats' && !getIsFeatureOn('hideViews') && <Icon name="eye" />}
+          {!isOwn && page === 'chats' && !getIsFeatureOn('hideViews') && '1.2K '}
+          {!getIsFeatureOn('hideMessageTime') && meta}
           {isOwn && <Icon name="message-read" />}
         </span>
       </div>
@@ -79,13 +103,23 @@ const FeaturePreview = ({ page }: OwnProps) => {
   function renderChat() {
     return (
       <>
+        {page === 'chats' && !getIsFeatureOn('hideDates') && <div className={styles.date}>Сегодня</div>}
         <div className={styles.incoming}>
           {!getIsFeatureOn('hideGroupAvatars') && renderAvatar('Самир', '#ff8a5c')}
-          {renderBubble('Доброе утро! Ты видел, сколько стоит билет? $10', '23:11', undefined, (
-            <span className={buildClassName(styles.name, isStreamer && styles.blurred)}>Самир</span>
-          ))}
+          {renderBubble(
+            <>
+              Доброе утро! Билет стоит
+              {' '}
+              {getIsFeatureOn('money') ? <MoneyAmount text="$10" amount={10} currency="USD" /> : '$10'}
+            </>, '23:11', undefined, (
+              <span className={buildClassName(styles.name, isStreamer && styles.blurred)}>
+                Самир
+                {page === 'chats' && !getIsFeatureOn('hideRanks') && <span className={styles.rank}>админ</span>}
+              </span>
+            ),
+          )}
         </div>
-        {renderBubble('В Токио уже утро 😎', '23:26', true)}
+        {renderBubble('Берём, в Токио уже утро 😎', '23:26', true)}
         {page === 'chats' && !getIsFeatureOn('hideReactions') && <div className={styles.reaction}>👍 2</div>}
         {page === 'chats' && getIsFeatureOn('keepDeleted') && (
           <div className={styles.deleted}>{renderBubble('Это сообщение удалили · удалено', '23:27')}</div>
@@ -116,22 +150,62 @@ const FeaturePreview = ({ page }: OwnProps) => {
         )}
         {LIST_ROWS.map((row) => (
           <div key={row.name} className={styles.row}>
-            {renderAvatar(row.name, row.color)}
-            <div className={styles.rowText}>
-              <div className={isStreamer ? styles.blurred : styles.rowName}>{row.name}</div>
+            <div className={styles.rowAvatar}>
+              {renderAvatar(row.name, row.color)}
+              {!row.isMuted && !getIsFeatureOn('hideOnlineDots') && <span className={styles.online} />}
+            </div>
+            <div className={buildClassName(styles.rowText, !getIsFeatureOn('hideDividers') && styles.divided)}>
+              <div className={buildClassName(styles.rowName, isStreamer && styles.blurred)}>
+                {row.name}
+                {!row.isMuted && !getIsFeatureOn('hideVerified') && (
+                  <Icon name="check-filled" className={styles.verified} />
+                )}
+              </div>
               {!getIsFeatureOn('hidePreview') && (
                 <div className={buildClassName(styles.rowMessage, isOneLine && styles.oneLine)}>{row.text}</div>
               )}
             </div>
             <div className={styles.rowMeta}>
-              {row.time}
+              <span>
+                {!row.isMuted && !getIsFeatureOn('hideTicks') && <Icon name="message-read" />}
+                {!getIsFeatureOn('hideChatTime') && row.time}
+              </span>
               {Boolean(row.count) && !(row.isMuted && getIsFeatureOn('hideMutedBadges')) && (
                 <span className={buildClassName(styles.badge, row.isMuted && styles.muted)}>{row.count}</span>
               )}
             </div>
           </div>
         ))}
+        {renderTabBar()}
       </div>
+    );
+  }
+
+  function renderTabBar() {
+    return (
+      <div className={buildClassName(styles.tabBar, styles.glass)}>
+        {TABS.filter(([key]) => !key || !getIsFeatureOn(key)).map(([, icon, title]) => (
+          <div key={title} className={buildClassName(styles.tab, title === 'Чаты' && styles.activeTab)}>
+            <Icon name={icon} />
+            {!getIsFeatureOn('hideTabLabels') && <span>{title}</span>}
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  function renderMotion() {
+    return (
+      <button type="button" className={styles.motion} onClick={() => setIsShifted(!isShifted)}>
+        <span className={styles.screenBehind}>Список чатов</span>
+        <span
+          className={buildClassName(
+            styles.screen, isShifted && styles.shifted, getFeatureText('screenMotion') === 'fade' && styles.fading,
+          )}
+        >
+          Нажми — экран переедет с этой скоростью
+        </span>
+      </button>
     );
   }
 
@@ -141,14 +215,17 @@ const FeaturePreview = ({ page }: OwnProps) => {
     const surface = getIsFeatureOn('menuSolid') ? styles.solid : styles.glass;
     return (
       <>
-        <div className={getIsFeatureOn('menuDim') ? styles.dimmed : undefined}>
+        {!getIsFeatureOn('hideMenuReactions') && (
+          <div className={buildClassName(styles.reactions, surface)}>👍 ❤️ 🔥 😂 👏</div>
+        )}
+        <div className={buildClassName(styles.message, getIsFeatureOn('menuDim') && styles.dimmed)}>
           {renderBubble('Всё в одном месте', '00:00')}
         </div>
-        <div className={buildClassName(styles.menu, surface)}>
+        <div className={buildClassName(styles.menu, surface, getIsFeatureOn('bigMenu') && styles.bigMenu)}>
           {!isGrouped && MAIN_ACTIONS.slice(0, 3).map(([icon, title]) => renderMenuItem(icon, title))}
+          {STANDARD_ITEMS.filter(([key]) => !getIsFeatureOn(key)).map(([, icon, title]) => renderMenuItem(icon, title))}
           {items.map(([, icon, title]) => renderMenuItem(icon, title))}
           {!isGrouped && renderMenuItem('delete', 'Удалить')}
-          {isGrouped && !items.length && renderMenuItem('select', 'Выбрать')}
         </div>
         {isGrouped && (
           <div className={buildClassName(styles.actions, surface)}>
@@ -168,13 +245,32 @@ const FeaturePreview = ({ page }: OwnProps) => {
     );
   }
 
+  function renderProfile() {
+    const hasOwnBubble = getIsFeatureOn('ownBubbles');
+    return (
+      <>
+        <div className={buildClassName(styles.profile, 'mg-ownProfile')}>
+          <Avatar peer={currentUser} size="jumbo" className={styles.profileAvatar} />
+          <div className={buildClassName(styles.profileName, 'fullName', 'mg-ownName')}>
+            {[currentUser?.firstName, currentUser?.lastName].filter(Boolean).join(' ')}
+          </div>
+          <div className={buildClassName(styles.profileStatus, 'status')}>в сети</div>
+        </div>
+        <div className={buildClassName(styles.bubble, styles.own, styles.sample, hasOwnBubble && 'mg-previewOwn')}>
+          Так выглядят мои сообщения
+        </div>
+      </>
+    );
+  }
+
   function renderInput() {
     return (
       <>
         {renderBubble(transformOutgoingText(SAMPLE_OUTGOING), '18:20', true)}
         {getIsFeatureOn('smartInput') && <div className={buildClassName(styles.hint, styles.glass)}>28</div>}
         <div className={buildClassName(styles.input, styles.glass)}>
-          {getIsFeatureOn('smartInput') ? '2*(5+9)=' : SAMPLE_OUTGOING}
+          <span className={styles.inputText}>{getIsFeatureOn('smartInput') ? '2*(5+9)=' : SAMPLE_OUTGOING}</span>
+          {!getIsFeatureOn('hideEmojiButton') && <Icon name="smile" />}
         </div>
       </>
     );
@@ -193,11 +289,23 @@ const FeaturePreview = ({ page }: OwnProps) => {
     );
   }
 
+  const pageRenderers: Partial<Record<FeaturePageKey, () => React.ReactNode>> = {
+    profile: renderProfile,
+    motion: renderMotion,
+    fonts: renderFonts,
+    list: renderList,
+    menu: renderMenu,
+    send: renderInput,
+    ai: renderAi,
+  };
+
   return (
-    <div className={styles.root} aria-hidden>
-      {page === 'fonts' ? renderFonts() : page === 'list' ? renderList() : page === 'menu' ? renderMenu()
-        : page === 'send' ? renderInput() : page === 'ai' ? renderAi() : renderChat()}
-    </div>
+    <Wallpaper className={styles.root} isStatic>
+      <div className={styles.content}>
+        {(pageRenderers[page] || renderChat)()}
+        {page === 'look' && renderTabBar()}
+      </div>
+    </Wallpaper>
   );
 };
 

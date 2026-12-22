@@ -94,3 +94,13 @@
   display: block;
   padding: 0.5rem 1rem;
 }
+
+.warning {
+  margin: 0 0.75rem 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: 0.875rem;
+
+  font-size: 0.875rem;
+
+  background-color: rgb(255 159 10 / 16%);
+}

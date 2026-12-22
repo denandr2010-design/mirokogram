@@ -1,15 +1,31 @@
 # Web emulation of the exteraGram plugins SDK `ui.settings` module.
 # The public API follows exteraGram's SDK (GPL-3.0-or-later, https://github.com/exteraSquad/exteraGram).
 
-from dataclasses import dataclass, field
+import dataclasses
+from dataclasses import field
 from typing import Any, Callable, List
+
+from _javaemu import JavaStub
+
+
+def dataclass(cls):
+    """Skips arguments that newer versions of the SDK add, so that one of them doesn't break a whole screen."""
+    cls = dataclasses.dataclass(cls)
+    init = cls.__init__
+    names = {item.name for item in dataclasses.fields(cls) if item.init}
+
+    def __init__(self, *args, **kwargs):
+        init(self, *args, **{name: value for name, value in kwargs.items() if name in names})
+
+    cls.__init__ = __init__
+    return cls
 
 
 @dataclass
 class Switch:
-    key: str
-    text: str
-    default: bool
+    key: str = ""
+    text: str = ""
+    default: bool = False
     subtext: str = None
     icon: str = None
     on_change: Callable[[bool], None] = field(default=None, compare=False, repr=False)
@@ -20,10 +36,10 @@ class Switch:
 
 @dataclass
 class Selector:
-    key: str
-    text: str
-    default: int
-    items: List[str]
+    key: str = ""
+    text: str = ""
+    default: int = 0
+    items: List[str] = ()
     icon: str = None
     on_change: Callable[[int], None] = field(default=None, compare=False, repr=False)
     type: str = field(default="selector", init=False)
@@ -96,6 +112,8 @@ class Custom:
 
 
 class SimpleSettingFactory:
+    instance = JavaStub()
+
     def __init__(self, *args, **kwargs):
         pass
 

@@ -44,6 +44,7 @@ import useLastCallback from '../../../hooks/useLastCallback';
 
 import AvatarList from '../../common/AvatarList';
 import Icon from '../../common/icons/Icon';
+import PluginMenuItems from '../../common/PluginMenuItems';
 import Menu from '../../ui/Menu';
 import MenuItem, { MenuItemSubtitle, MenuItemTitle } from '../../ui/MenuItem';
 import MenuSeparator from '../../ui/MenuSeparator';
@@ -52,7 +53,6 @@ import Skeleton from '../../ui/placeholder/Skeleton';
 import DeleteMenuItem from './DeleteMenuItem';
 import FeatureMessageMenuItems from './FeatureMessageMenuItems';
 import LastEditTimeMenuItem from './LastEditTimeMenuItem';
-import PluginMessageMenuItems from './PluginMessageMenuItems';
 import { prewarmReactionPicker } from './reactions/ReactionPicker.async';
 import ReactionSelector from './reactions/ReactionSelector';
 import ReadTimeMenuItem from './ReadTimeMenuItem';
@@ -164,6 +164,7 @@ type OwnProps = {
   noForwardsNotice?: string;
 };
 
+const MESSAGE_PLUGIN_ITEMS = ['MESSAGE_CONTEXT_MENU'];
 const SCROLLBAR_WIDTH = 10;
 const REACTION_SELECTOR_WIDTH_REM = 19.25;
 const ANIMATION_DURATION = 200;
@@ -630,7 +631,12 @@ const MessageContextMenu = ({
           <MenuItem icon="play-story" onClick={onRepostToStory}>{lang('StoryRepostToStory')}</MenuItem>
         )}
         <FeatureMessageMenuItems message={message} canForward={canForward} onClose={onClose} />
-        <PluginMessageMenuItems message={message} onClose={onClose} />
+        <PluginMenuItems
+          types={MESSAGE_PLUGIN_ITEMS}
+          chatId={message.chatId}
+          messageId={message.id}
+          onClick={onClose}
+        />
         {canSelect && <MenuItem icon="select" onClick={onSelect}>{lang('CommonSelect')}</MenuItem>}
         {canReport && <MenuItem icon="flag" onClick={onReport}>{lang('ReportPeerReport')}</MenuItem>}
         {canDelete && (message.anchorMsgId ? (

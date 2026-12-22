@@ -106,7 +106,7 @@ export default function useOuterHandlers(
   }
 
   function handleDoubleTap() {
-    if (isEphemeral) return;
+    if (isEphemeral || runDoubleTapFeature(chatId, messageId, canReply)) return;
     sendDefaultReaction({
       chatId,
       messageId,

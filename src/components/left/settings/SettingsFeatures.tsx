@@ -2,14 +2,17 @@ import type { ChangeEvent } from 'react';
 import { memo, useEffect, useState } from '../../../lib/teact/teact';
 import { getActions } from '../../../global';
 
+import { SettingsScreens } from '../../../types';
+
 import { copyTextToClipboard } from '../../../util/clipboard';
 import { createAdminFolder } from '../../../plugins/adminFolder';
 import { openAiChat } from '../../../plugins/aiChat';
 import { openFeaturePage } from '../../../plugins/featurePage';
 import {
-  exportFeatures, FEATURE_PAGES, FEATURE_SECTIONS, importFeatures, resetFeatures, subscribeToFeatures,
+  exportFeatures, FEATURE_PAGES, FEATURE_SECTIONS, type FeaturePageGroup, importFeatures, resetFeatures,
+  subscribeToFeatures,
 } from '../../../plugins/features';
-import { askInDialog, showPluginDialog } from '../../../plugins/pluginHost';
+import { askInDialog, getPlugins, showPluginDialog } from '../../../plugins/pluginHost';
 
 import useForceUpdate from '../../../hooks/useForceUpdate';
 import useHistoryBack from '../../../hooks/useHistoryBack';
@@ -19,7 +22,6 @@ import Island, { IslandDescription, IslandTitle } from '../../gili/layout/Island
 import Row, { RowDividerInset, RowIcon } from '../../gili/layout/Row';
 import InputText from '../../ui/InputText';
 import FeatureField from './FeatureField';
-import FeaturePreview from './FeaturePreview';
 
 import styles from './SettingsFeatures.module.scss';
 
@@ -28,8 +30,12 @@ type OwnProps = {
   onReset: () => void;
 };
 
+const PAGE_GROUPS: [group: FeaturePageGroup, title: string][] = [
+  ['design', 'Внешний вид'], ['chatting', 'Общение'], ['system', 'Приложение'],
+];
+
 const SettingsFeatures = ({ isActive, onReset }: OwnProps) => {
-  const { showNotification } = getActions();
+  const { showNotification, openSettingsScreen } = getActions();
 
   const forceUpdate = useForceUpdate();
   const [query, setQuery] = useState('');
@@ -67,13 +73,13 @@ const SettingsFeatures = ({ isActive, onReset }: OwnProps) => {
     if (await askInDialog('Выключить все функции и сбросить их настройки?', 'Сбросить')) resetFeatures();
   });
 
+  const pluginCount = getPlugins().filter(({ isEnabled }) => isEnabled).length;
   const lowerQuery = query.trim().toLowerCase();
   const foundFeatures = lowerQuery ? FEATURE_SECTIONS.flatMap(({ features }) => features)
     .filter(({ title, description }) => `${title} ${description || ''}`.toLowerCase().includes(lowerQuery)) : undefined;
 
   return (
     <div className="settings-content custom-scroll">
-      <FeaturePreview page="look" />
       <Island>
         <div className={styles.field}>
           <InputText
@@ -91,33 +97,51 @@ const SettingsFeatures = ({ isActive, onReset }: OwnProps) => {
         ) : <IslandDescription>Такой функции пока нет</IslandDescription>
       ) : (
         <>
-          <Island>
-            {FEATURE_PAGES.map(({
-              key, title, subtitle, icon, color,
-            }) => (
-              <Row
-                key={key}
-                before={<RowIcon name={icon} color={color} />}
-                title={title}
-                subtitle={subtitle}
-                dividerInset={RowDividerInset.IconCompact}
-                onClick={() => openFeaturePage(key)}
-              />
-            ))}
-          </Island>
+          {PAGE_GROUPS.map(([group, groupTitle]) => (
+            <>
+              <IslandTitle>{groupTitle}</IslandTitle>
+              <Island key={group}>
+                {FEATURE_PAGES.filter((page) => page.group === group).map(({
+                  key, title, subtitle, icon, color,
+                }) => (
+                  <Row
+                    key={key}
+                    before={<RowIcon name={icon} color={color} />}
+                    title={title}
+                    subtitle={subtitle}
+                    dividerInset={RowDividerInset.IconCompact}
+                    onClick={() => openFeaturePage(key)}
+                  />
+                ))}
+                {group === 'system' && (
+                  <Row
+                    before={<RowIcon name="bot-commands-filled" color="orange" />}
+                    title="Плагины"
+                    subtitle="Свои команды, плагины exteraGram"
+                    after={pluginCount || undefined}
+                    dividerInset={RowDividerInset.IconCompact}
+                    testId="settings-plugins"
+                    onClick={() => openSettingsScreen({ screen: SettingsScreens.Plugins })}
+                  />
+                )}
+              </Island>
+            </>
+          ))}
 
           <IslandTitle>Инструменты</IslandTitle>
           <Island>
             <Row
+              before={<RowIcon name="ai" color="purple" />}
               title="ИИ-чат"
               subtitle="Вопросы нейросети по твоему ключу"
-              dividerInset={RowDividerInset.Edge}
+              dividerInset={RowDividerInset.IconCompact}
               onClick={() => openAiChat()}
             />
             <Row
+              before={<RowIcon name="folder-filled" color="blue" />}
               title="Создать папку «Админ»"
               subtitle="Группы и каналы, где ты владелец или админ"
-              dividerInset={RowDividerInset.Edge}
+              dividerInset={RowDividerInset.IconCompact}
               onClick={createAdminFolder}
             />
           </Island>
@@ -125,13 +149,24 @@ const SettingsFeatures = ({ isActive, onReset }: OwnProps) => {
           <IslandTitle>Настройки функций</IslandTitle>
           <Island>
             <Row
+              before={<RowIcon name="copy" color="green" />}
               title="Скопировать"
               subtitle="Чтобы перенести или поделиться. Ключ ИИ не копируется"
-              dividerInset={RowDividerInset.Edge}
+              dividerInset={RowDividerInset.IconCompact}
               onClick={handleExport}
             />
-            <Row title="Загрузить" dividerInset={RowDividerInset.Edge} onClick={handleImport} />
-            <Row title="Сбросить всё" dividerInset={RowDividerInset.Edge} onClick={handleReset} />
+            <Row
+              before={<RowIcon name="download" color="blue" />}
+              title="Загрузить"
+              dividerInset={RowDividerInset.IconCompact}
+              onClick={handleImport}
+            />
+            <Row
+              before={<RowIcon name="reload" color="red" />}
+              title="Сбросить всё"
+              dividerInset={RowDividerInset.IconCompact}
+              onClick={handleReset}
+            />
           </Island>
           <IslandDescription>
             Функции работают только на этом устройстве. Часть изменений в открытом чате видна после повторного входа.

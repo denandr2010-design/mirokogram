@@ -6,7 +6,7 @@ from collections import OrderedDict
 
 import _web
 from _javaemu import (
-    ArrayList, HashMap, JavaClass, JavaStub, LongSparseArray, MessageObject, TLObject, TLRPC, _Context,
+    ArrayList, Emulated, HashMap, JavaClass, JavaString, JavaStub, LongSparseArray, MessageObject, TLObject, TLRPC, _Context,
     document_attribute,
 )
 
@@ -217,7 +217,7 @@ def input_user(user):
     return TLRPC.TL_inputUser(user_id=int(user_id), access_hash=0)
 
 
-class ConnectionsManager:
+class ConnectionsManager(Emulated):
     RequestFlagFailOnServerErrors = 2
     RequestFlagInvokeAfter = 64
 
@@ -481,7 +481,11 @@ class Activity(_Context):
 
 
 class LaunchActivity(Activity):
-    pass
+    @staticmethod
+    def getLastFragment():
+        return last_fragment()
+
+    getSafeLastFragment = getLastFragment
 
 
 _activity = LaunchActivity()
@@ -493,7 +497,7 @@ class _EditField:
         return len(state["draft"] or "")
 
     def getText(self):
-        return state["draft"] or ""
+        return JavaString(state["draft"] or "")
 
     def getClass(self):
         return JavaClass(type(self))
@@ -516,9 +520,17 @@ class _EnterView:
         return JavaStub()
 
 
-class BaseFragment:
+class BaseFragment(Emulated):
     def getParentActivity(self):
         return _activity
+
+    def presentFragment(self, fragment, *args):
+        import _javalib
+        return _javalib.present_fragment(fragment, *args)
+
+    def showDialog(self, dialog, *args):
+        dialog.show()
+        return dialog
 
     def getContext(self):
         return _activity
@@ -526,20 +538,19 @@ class BaseFragment:
     def getCurrentAccount(self):
         return 0
 
-    def getClass(self):
-        return JavaClass(type(self))
-
-    def __getattr__(self, name):
-        if name.startswith("__"):
-            raise AttributeError(name)
-        return JavaStub()
-
 
 class DialogsActivity(BaseFragment):
     pass
 
 
 class ChatActivity(BaseFragment):
+    def __init__(self, arguments=None, *args):
+        # Plugins open a chat with ChatActivity(bundle)
+        arguments = arguments if isinstance(arguments, dict) else {}
+        user_id = arguments.get("user_id")
+        chat_id = arguments.get("chat_id")
+        self.dialog_id = int(user_id) if user_id else -int(chat_id) if chat_id else 0
+
     def getDialogId(self):
         return _web.web_to_android(state["chatId"])
 
@@ -563,7 +574,7 @@ def last_fragment():
 
 # ---------------------------------------------------------------- files
 
-class File:
+class File(Emulated):
     def __init__(self, *parts):
         self._path = os.path.join(*[part.getAbsolutePath() if isinstance(part, File) else str(part)
                                     for part in parts if part is not None])
@@ -580,8 +591,32 @@ class File:
     def getParentFile(self):
         return File(os.path.dirname(self._path))
 
+    def getParent(self):
+        return os.path.dirname(self._path)
+
+    def getCanonicalPath(self):
+        return os.path.realpath(self._path)
+
     def exists(self):
         return os.path.exists(self._path)
+
+    canRead = canWrite = exists
+
+    def createNewFile(self):
+        if self.exists():
+            return False
+        open(self._path, "wb").close()
+        return True
+
+    def setReadOnly(self):
+        return True
+
+    def renameTo(self, target):
+        os.replace(self._path, str(target))
+        return True
+
+    def isFile(self):
+        return os.path.isfile(self._path)
 
     def isDirectory(self):
         return os.path.isdir(self._path)
@@ -592,6 +627,8 @@ class File:
     def mkdirs(self):
         os.makedirs(self._path, exist_ok=True)
         return True
+
+    mkdir = mkdirs
 
     def delete(self):
         if not self.exists():
@@ -638,7 +675,7 @@ def file_name_for(obj):
     return described[0] if described else ""
 
 
-class ImageLocation:
+class ImageLocation(Emulated):
     def __init__(self, size=None, owner=None):
         self.size = size
         self.owner = owner
@@ -656,7 +693,7 @@ class ImageLocation:
         return ImageLocation(size, photo)
 
 
-class FileLoader:
+class FileLoader(Emulated):
     _loading = set()
 
     PRIORITY_LOW = 0
@@ -734,7 +771,7 @@ class FileLoader:
 
 # ---------------------------------------------------------------- stickers and reactions
 
-class MediaDataController:
+class MediaDataController(Emulated):
     TYPE_IMAGE = 0
     TYPE_MASK = 1
     TYPE_FAVE = 2

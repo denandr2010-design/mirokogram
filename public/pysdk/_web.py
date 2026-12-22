@@ -76,6 +76,8 @@ def emit(event_type, payload):
 
 def schedule(fn, delay=0, thread=None):
     """Runs fn later on its own stack, so that it may sleep or wait without blocking anything else."""
+    if not callable(fn):
+        return
     plugin_id = current_plugin_id()
     record = plugins.get(plugin_id)
 
@@ -301,6 +303,10 @@ class MessagesControllerEmu:
 
 
 class SendMessagesHelperEmu:
+    def generatePhotoSizes(self, path, *args):
+        """The page prepares pictures itself when they are sent, so the photo only remembers its file."""
+        return TLRPC.TL_photo(sizes=ArrayList(), _path=str(path))
+
     def sendMessage(self, params, *args):
         import client_utils
         client_utils._send_params(params)
@@ -465,6 +471,22 @@ def _find_plugin_class(module):
     return None
 
 
+def requirements(code):
+    """Packages that the author lists in `__requirements__`, without the ones that are here already."""
+    import ast
+    import re
+    found = re.search(r"^__requirements__\s*=\s*(\[[^\]]*\]|\([^)]*\)|[\"'][^\"'\n]*[\"'])", code, re.M)
+    if not found:
+        return "[]"
+    try:
+        value = ast.literal_eval(found[1])
+    except (SyntaxError, ValueError):
+        return "[]"
+    names = value.split(",") if isinstance(value, str) else value
+    ready = {"requests", "pillow"}
+    return json.dumps([str(name).strip() for name in names if str(name).strip() and str(name).lower() not in ready])
+
+
 def missing_imports(code):
     """Top-level names that the plugin imports and that neither Python nor the SDK has."""
     import ast
@@ -489,6 +511,11 @@ def missing_imports(code):
     return json.dumps(missing)
 
 
+def _forget_module(plugin_id, module):
+    if sys.modules.get(plugin_id) is module:
+        del sys.modules[plugin_id]
+
+
 def load_plugin(plugin_id, code, storage_json):
     unload_plugin(plugin_id)
     settings = json.loads(storage_json or "{}")
@@ -497,13 +524,20 @@ def load_plugin(plugin_id, code, storage_json):
         file.write(code)
     module_name = f"_plugin_{plugin_id}"
     module = types.ModuleType(module_name)
-    module.__file__ = f"{plugin_id}.plugin"
+    module.__file__ = f"/storage/plugins/{plugin_id}.plugin"
     record = PluginRecord(plugin_id, None, module, settings)
     plugins[plugin_id] = record
 
     with plugin_scope(plugin_id):
         try:
             sys.modules[module_name] = module
+            # The SDK classes are at hand even without an import, as on Android
+            import base_plugin
+            for name in ("BasePlugin", "HookResult", "HookStrategy", "MethodHook", "MethodReplacement"):
+                module.__dict__[name] = getattr(base_plugin, name)
+            # Libraries such as zwylib are plugins that others import by id
+            if plugin_id not in sys.modules and plugin_id.isidentifier():
+                sys.modules[plugin_id] = module
             exec(compile(code, f"{plugin_id}.plugin", "exec"), module.__dict__)
             # Module-level `__name__ = "..."` metadata replaces the module name; keep the plugin's value
             meta = _extract_meta(module)
@@ -525,6 +559,7 @@ def load_plugin(plugin_id, code, storage_json):
             error = traceback.format_exc(limit=6)
             plugins.pop(plugin_id, None)
             sys.modules.pop(module_name, None)
+            _forget_module(plugin_id, module)
             return json.dumps({"error": error})
 
     has_settings = False
@@ -561,10 +596,20 @@ def unload_plugin(plugin_id):
         except Exception:
             log_exception("on_plugin_unload: ", plugin_id)
     sys.modules.pop(record.module.__name__, None)
+    _forget_module(plugin_id, record.module)
     emit_menu_items()
 
 
 # ---------------------------------------------------------------- outgoing
+
+def _reply_object(dialog_id, message_id):
+    """The message being answered with its media: plugins edit pictures from replies."""
+    try:
+        tl_message = _tg.find_message(dialog_id, message_id)
+    except Exception:
+        tl_message = None
+    return MessageObject(0, tl_message or TLRPC.TL_message(id=message_id, dialog_id=dialog_id))
+
 
 def handle_outgoing(message_json):
     from base_plugin import HookStrategy
@@ -584,7 +629,7 @@ def handle_outgoing(message_json):
     params = SendMessagesHelper.SendMessageParams(
         message=text,
         peer=dialog_id,
-        replyToMsg=MessageObject(0, TLRPC.TL_message(id=reply_to, dialog_id=dialog_id)) if reply_to else None,
+        replyToMsg=_reply_object(dialog_id, reply_to) if reply_to and send_plugins else None,
         replyToTopMsg=None,
         entities=ArrayList(),
         caption=None,

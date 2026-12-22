@@ -335,6 +335,7 @@ const Avatar = ({
     typeof size === 'string' && `size-${size}`,
     peerColorClass,
     !peer && text && 'hidden-user',
+    user?.isSelf && !isSavedMessages && 'mg-ownAvatar',
     isSavedMessages && 'saved-messages',
     isAnonymousForwards && 'anonymous-forwards',
     isDeleted && 'deleted-account',

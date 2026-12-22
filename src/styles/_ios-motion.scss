@@ -1,0 +1,194 @@
+// Every action of the iPhone look answers with a movement, see the `motion` feature. Only `scale`, `translate`,
+// `rotate` and `opacity` are animated: the graphics chip does them alone, so they stay smooth on a busy page. These are
+// separate properties from `transform`, which the components use for their own layout.
+
+$spring: cubic-bezier(0.34, 1.5, 0.64, 1);
+$settle: cubic-bezier(0.22, 1, 0.36, 1);
+$row-count: 14;
+
+body.mg-motion:not(.no-page-transitions) {
+  // Presses
+
+  .Button,
+  .ios-pill-button,
+  .MenuItem,
+  .modal-dialog button,
+  .TabList > :not(:last-child),
+  .composer-action-button,
+  .ReactionSelector__reactions > *,
+  [data-list-row],
+  .settings-content label {
+    transition: scale 0.35s $spring, opacity 0.2s, background-color 0.15s;
+
+    &:active {
+      scale: 0.96;
+      transition-duration: 0.12s, 0.12s, 0.05s;
+    }
+  }
+
+  .Button.round:active {
+    scale: 0.88;
+  }
+
+  .Chat .ListItem-button > :not(.ripple-container) {
+    transition: scale 0.35s $spring;
+  }
+
+  .Chat .ListItem-button:active > :not(.ripple-container) {
+    scale: 0.975;
+    transition-duration: 0.12s;
+  }
+
+  .Message .message-content {
+    transition: scale 0.35s $spring;
+
+    &:active {
+      scale: 0.985;
+      transition-duration: 0.2s;
+    }
+  }
+
+  // Switches and sliders
+
+  .Switch > input + span {
+    transition: background-color 0.25s;
+
+    > span {
+      transition: transform 0.35s $spring, scale 0.25s;
+    }
+  }
+
+  .Switch:active > input + span > span {
+    scale: 1.08 0.94;
+  }
+
+  // Menus and dialogs
+
+  .Menu .bubble.open,
+  .MessageContextMenu .bubble.open {
+    transition: opacity 0.16s ease-out, transform 0.32s $spring !important;
+  }
+
+  .Menu .bubble.open .MenuItem {
+    animation: mg-rise 0.3s $settle backwards;
+
+    @for $i from 1 through $row-count {
+      &:nth-child(#{$i}) {
+        animation-delay: #{$i * 0.018}s;
+      }
+    }
+  }
+
+  .ReactionSelector__reactions > * {
+    animation: mg-pop 0.35s $spring backwards;
+
+    @for $i from 1 through 8 {
+      &:nth-child(#{$i}) {
+        animation-delay: #{0.04 + $i * 0.025}s;
+      }
+    }
+  }
+
+  .Modal.open .modal-dialog {
+    animation: mg-dialog 0.38s $spring;
+  }
+
+  .Notification-container {
+    animation: mg-drop 0.45s $spring;
+  }
+
+  // Selections
+
+  .ios-tab-bar [aria-current="page"] .icon,
+  .ios-tab-bar [aria-current="page"] + .icon {
+    animation: mg-bounce 0.45s $settle;
+  }
+
+  [aria-pressed="true"] > .icon,
+  [data-list-row] .icon-check {
+    animation: mg-pop 0.35s $spring;
+  }
+
+  // Settings come in one after another
+
+  .settings-content > * {
+    animation: mg-rise 0.4s $settle backwards;
+
+    @for $i from 1 through 8 {
+      &:nth-child(#{$i}) {
+        animation-delay: #{$i * 0.025}s;
+      }
+    }
+  }
+
+  .mg-expand {
+    animation: mg-unfold 0.3s $settle;
+  }
+
+  // Chat
+
+  .ComposerEmbeddedMessage,
+  .composer-tooltip > * {
+    animation: mg-rise 0.28s $settle;
+  }
+
+  .MiddleHeader .ChatInfo .info,
+  .MiddleHeader .back-button .unread-count {
+    animation: mg-pop-soft 0.35s $settle;
+  }
+}
+
+@keyframes mg-rise {
+  from {
+    translate: 0 0.625rem;
+    opacity: 0;
+  }
+}
+
+@keyframes mg-drop {
+  from {
+    translate: 0 -1.5rem;
+    scale: 0.92;
+    opacity: 0;
+  }
+}
+
+@keyframes mg-pop {
+  from {
+    scale: 0.4;
+    opacity: 0;
+  }
+}
+
+@keyframes mg-pop-soft {
+  from {
+    scale: 0.94;
+    opacity: 0;
+  }
+}
+
+@keyframes mg-dialog {
+  from {
+    translate: 0 1rem;
+    scale: 0.9;
+  }
+}
+
+@keyframes mg-unfold {
+  from {
+    translate: 0 -0.5rem;
+    opacity: 0;
+  }
+}
+
+@keyframes mg-bounce {
+  35% {
+    rotate: -6deg;
+    scale: 1.22;
+  }
+
+  70% {
+    rotate: 2deg;
+    scale: 0.94;
+  }
+}

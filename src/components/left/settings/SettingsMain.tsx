@@ -18,8 +18,10 @@ import { IS_ANDROID, IS_IOS } from '../../../util/browser/windowEnvironment';
 import buildClassName from '../../../util/buildClassName';
 import { formatStarsAsIcon, formatTonAsIcon, formatTonNumber } from '../../../util/localization/format';
 import { getIsFeatureOn } from '../../../plugins/features';
+import { clickPluginMenuItem, getPluginMenuItems, subscribeToPlugins } from '../../../plugins/pluginHost';
 
 import useAppLayout from '../../../hooks/useAppLayout';
+import useForceUpdate from '../../../hooks/useForceUpdate';
 import useHistoryBack from '../../../hooks/useHistoryBack';
 import useLang from '../../../hooks/useLang';
 
@@ -76,6 +78,7 @@ const SettingsMain = ({
     openLeftColumnContent,
   } = getActions();
 
+  const forceUpdate = useForceUpdate();
   const lang = useLang();
 
   const { isMobile } = useAppLayout();
@@ -97,6 +100,10 @@ const SettingsMain = ({
     isActive,
     onBack: onReset,
   });
+
+  useEffect(() => subscribeToPlugins(forceUpdate), [forceUpdate]);
+
+  const pluginItems = getPluginMenuItems().filter(({ type }) => type === 'DRAWER_MENU' || type === 'MAIN_MENU');
 
   return (
     <div className={buildClassName(styles.root, 'settings-main-scroll', 'custom-scroll')}>
@@ -163,12 +170,27 @@ const SettingsMain = ({
           <Row
             before={<RowIcon name="tools" color="purple" />}
             title="Настройки Mirokogram"
-            subtitle="Функции, оформление, меню сообщений"
+            subtitle="Функции, плагины, анимации, оформление"
             dividerInset={RowDividerInset.IconCompact}
             onClick={() => openSettingsScreen({ screen: SettingsScreens.Features })}
             testId="settings-features"
           />
         </Island>
+
+        {pluginItems.length > 0 && (
+          <Island>
+            {pluginItems.map((item) => (
+              <Row
+                key={`${item.pluginId}-${item.itemId}`}
+                before={<RowIcon name="bot-commands-filled" color="green" />}
+                title={item.text}
+                subtitle={item.subtext}
+                dividerInset={RowDividerInset.IconCompact}
+                onClick={() => clickPluginMenuItem(item, {})}
+              />
+            ))}
+          </Island>
+        )}
 
         <Island>
           <Row
@@ -217,30 +239,12 @@ const SettingsMain = ({
           />
 
           <Row
-            before={<RowIcon name="bot-commands-filled" color="orange" />}
-            title="Плагины"
-            subtitle="Свои команды и автоматизация"
-            dividerInset={RowDividerInset.IconCompact}
-            onClick={() => openSettingsScreen({ screen: SettingsScreens.Plugins })}
-            testId="settings-plugins"
-          />
-
-          <Row
             before={<RowIcon name="folder-filled" color="blue" />}
             title={lang('Filters')}
             subtitle={lang('SettingsFoldersDesc')}
             dividerInset={RowDividerInset.IconCompact}
             onClick={() => openSettingsScreen({ screen: SettingsScreens.Folders })}
             testId="settings-folders"
-          />
-
-          <Row
-            before={<RowIcon name="animations-filled" color="purple" />}
-            title={lang('MenuAnimations')}
-            subtitle={lang('SettingsPerformanceDesc')}
-            dividerInset={RowDividerInset.IconCompact}
-            onClick={() => openSettingsScreen({ screen: SettingsScreens.Performance })}
-            testId="settings-animations"
           />
 
           <Row

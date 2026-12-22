@@ -120,10 +120,15 @@ def _send_params(params):
     get = params.get if isinstance(params, dict) else (lambda key, default=None: getattr(params, key, default))
     text = get("message") or get("caption")
     if not text:
-        if get("path"):
-            _send_file(get("peer") or 0, get("path"), "", reply_to=_reply_id(get("replyToMsg")))
+        path = get("path") or get("file") or getattr(get("photo"), "_path", None)
+        if path:
+            _send_file(get("peer") or 0, path, "", reply_to=_reply_id(get("replyToMsg")))
         elif any(get(key) for key in ("photo", "document", "poll", "location")):
             _web.log("warn", "send_message: такое вложение в веб-версии не отправить")
+        return
+    path = get("path") or getattr(get("photo"), "_path", None)
+    if path and os.path.isfile(str(path)):
+        _send_file(get("peer") or 0, path, str(text), reply_to=_reply_id(get("replyToMsg")))
         return
     _send(get("peer") or 0, text, reply_to=_reply_id(get("replyToMsg")), silent=get("notify", True) is False,
           entities=get("entities"))
@@ -295,3 +300,11 @@ class RequestCallback:
 
 
 NotificationCenterDelegate = _tg.NotificationCenter.NotificationCenterDelegate
+
+
+def run_on_ui_thread(func, delay=0):
+    _web.schedule(func, delay)
+
+
+def log(data):
+    _web.log("info", data)

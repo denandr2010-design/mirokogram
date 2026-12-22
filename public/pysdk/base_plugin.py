@@ -173,6 +173,10 @@ class _StopEvent:
 
 
 class BasePlugin:
+    # Some plugins skip the parent constructor
+    _stop_event = _StopEvent()
+    _cleanups = ()
+
     def __init__(self):
         self.id: str = ""
         self.name: str = ""

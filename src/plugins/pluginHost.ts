@@ -5,6 +5,7 @@ import type {
 } from '../api/types';
 import type { GlobalState } from '../global/types';
 import { ApiMediaFormat, MAIN_THREAD_ID } from '../api/types';
+import { SettingsScreens } from '../types';
 
 import { EDITABLE_INPUT_CSS_SELECTOR, SERVICE_NOTIFICATIONS_USER_ID } from '../config';
 import {
@@ -13,10 +14,12 @@ import {
 } from '../global/selectors';
 import { selectThreadReadState } from '../global/selectors/threads';
 import { copyTextToClipboard } from '../util/clipboard';
+import download from '../util/download';
 import { isCurrentTabMaster } from '../util/establishMultitabRole';
 import parseHtmlAsFormattedText from '../util/text/parseHtmlAsFormattedText';
 import { callApi } from '../api/gramjs';
 import buildAttachment from '../components/middle/composer/helpers/buildAttachment';
+import { handleNativeCore, stopNativeCores } from './nativeCores';
 
 // A loose signature keeps these few calls from instantiating the typed API map
 const invokeApi = callApi as unknown as (name: string, args: AnyLiteral) => Promise<any>;
@@ -87,7 +90,7 @@ type OutgoingResult = {
 };
 
 export type PluginDialogField = {
-  kind: 'text' | 'input' | 'check';
+  kind: 'text' | 'input' | 'check' | 'button';
   id: number;
   text?: string;
   value?: string | boolean;
@@ -110,6 +113,7 @@ export type PluginDialog = {
 export type PluginDialogResult = {
   button?: number;
   item?: number;
+  field?: number;
   values?: Record<number, string | boolean>;
 };
 
@@ -151,6 +155,7 @@ const MAX_SYNCED_DIALOGS = 1000;
 const MAX_DRAFT_LENGTH = 4096;
 const HINTS_TTL = 10000;
 const HINTS_TIMEOUT = 1500;
+const BLOB_URL_TTL = 60000;
 
 let plugins: PluginInfo[] = readPlugins();
 const runtime = new Map<string, PluginRuntimeState>();
@@ -174,6 +179,7 @@ let sentState: string | undefined;
 let dialogQueue: { dialog: PluginDialog; resolve: (result: PluginDialogResult) => void }[] = [];
 let hintsCache: { promise: Promise<CommandHintsResult>; time: number } | undefined;
 let hintStyle: PluginHintStyle | undefined;
+let openedPluginId: string | undefined;
 
 function readPlugins(): PluginInfo[] {
   try {
@@ -270,8 +276,19 @@ function loadInSandbox(plugin: PluginInfo) {
   });
 }
 
+// Some plugins are libraries that others import by id, so they have to start first
+function sortByDependencies(list: PluginInfo[]) {
+  const getIsLibrary = ({ id }: PluginInfo) => {
+    const importRegex = new RegExp(`^\\s*(?:from|import)\\s+${id}\\b`, 'm');
+    return list.some((plugin) => plugin.id !== id && importRegex.test(plugin.code));
+  };
+  const libraries = list.filter(getIsLibrary);
+  return [...libraries, ...list.filter((plugin) => !libraries.includes(plugin))];
+}
+
 function unloadInSandbox(id: string) {
   runtime.delete(id);
+  stopNativeCores(id);
   menuItems = menuItems.filter((item) => item.pluginId !== id);
   if (isSandboxReady) postToSandbox({ type: 'unload', id });
 }
@@ -282,6 +299,25 @@ export function initPluginHost() {
   window.addEventListener('pagehide', flushPluginData);
   // The chat list comes first: Python takes seconds of processor time to start
   window.setTimeout(startSandbox, SANDBOX_START_DELAY);
+}
+
+function restartSandbox(hungPluginId?: string) {
+  const plugin = plugins.find(({ id }) => id === hungPluginId);
+  if (plugin) {
+    plugins = plugins.map((current) => (current === plugin ? { ...plugin, isEnabled: false } : current));
+    savePlugins();
+  }
+  isSandboxReady = false;
+  runtime.clear();
+  menuItems = [];
+  iframe?.remove();
+  window.removeEventListener('message', handleSandboxMessage);
+  updateTlBridge();
+  startSandbox();
+  getActions().showNotification({
+    message: plugin ? `Плагин «${plugin.name}» завис, поэтому выключен` : 'Плагины зависли и запускаются заново',
+  });
+  notify();
 }
 
 function startSandbox() {
@@ -457,6 +493,24 @@ export async function getPluginCommandHints(query: string): Promise<PluginComman
   });
 
   return hints.filter(({ pluginCommand }) => pluginCommand.toLowerCase().startsWith(query.toLowerCase()));
+}
+
+// The site does the work of these on its own, see `nativeCores.ts`
+const REPLACED_CORES_REGEX = /com\.textanimation\.TextAnimationCore|cpb\.CpbNative/;
+
+// Such plugins carry compiled Android code, which has nothing to run on outside Android
+export function getIsAndroidOnly(plugin: PluginInfo) {
+  if (plugin.lang !== 'python' || REPLACED_CORES_REGEX.test(plugin.code)) return false;
+  return /DexClassLoader|dalvik\.system|classes\.dex|\bdex_(?:data|bytes|b64)\b/i.test(plugin.code)
+    || getHasOnlyJavaHooks(plugin);
+}
+
+// Replaces methods of the Android app and does nothing else
+function getHasOnlyJavaHooks(plugin: PluginInfo) {
+  const state = runtime.get(plugin.id);
+  return Boolean(state?.isLoaded) && !state.hasSendHooks && !state.hooks?.length
+    && !menuItems.some(({ pluginId }) => pluginId === plugin.id)
+    && /\bhook_(?:method|all_methods|all_constructors)\(/.test(plugin.code);
 }
 
 export function getPlugins() {
@@ -824,6 +878,42 @@ async function sendPluginFile(
   return true;
 }
 
+// Links that sign in, connect a proxy or pay stay out of reach of plugins
+const PLUGIN_TG_LINK_REGEX = /^tg:\/\/(resolve|user|openmessage|privatepost|join|addstickers|addemoji|settings)\b/i;
+const CLOSED_LINK_REGEX = /\.\w+\/(login|proxy|socks|confirmphone|\$|invoice)/i;
+
+function openPluginUrl(url: string) {
+  const isTelegramSite = /^https?:\/\/(t|telegram)\.(me|dog)\//i.test(url);
+  if (PLUGIN_TG_LINK_REGEX.test(url) || (isTelegramSite && !CLOSED_LINK_REGEX.test(url))) {
+    getActions().openTelegramLink({ url });
+    return true;
+  }
+  if (!/^https?:\/\//i.test(url) || isTelegramSite) throw new Error('Такую ссылку плагин открыть не может');
+  getActions().openUrl({ url });
+  return true;
+}
+
+async function sharePluginFile(name: string, mimeType: string, base64: string) {
+  const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+  const file = new File([bytes], name, { type: mimeType });
+  // Sharing needs a tap, and the one that started this is long gone
+  if (!await askInDialog(`Плагин приготовил файл «${name}»`, 'Сохранить')) return false;
+  if (navigator.canShare?.({ files: [file] })) {
+    await navigator.share({ files: [file] }).catch(() => undefined);
+  } else {
+    const url = URL.createObjectURL(file);
+    download(url, name);
+    setTimeout(() => URL.revokeObjectURL(url), BLOB_URL_TTL);
+  }
+  return true;
+}
+
+export function takeOpenedPluginId() {
+  const id = openedPluginId;
+  openedPluginId = undefined;
+  return id;
+}
+
 function callHostMethod(method: string, args: unknown[]): unknown {
   const global = getGlobal();
 
@@ -864,6 +954,29 @@ function callHostMethod(method: string, args: unknown[]): unknown {
       const [text] = args as [string];
       getActions().showNotification({ message: text });
       return true;
+    }
+    case 'openUrl': {
+      const [url] = args as [string];
+      return openPluginUrl(url);
+    }
+    case 'openChat': {
+      const [chatId] = args as [string];
+      const chat = resolveChat(chatId);
+      if (chat) getActions().openChat({ id: chat.id, shouldReplaceHistory: true });
+      return Boolean(chat);
+    }
+    case 'openPluginSettings': {
+      const [id] = args as [string];
+      openedPluginId = id;
+      getActions().openSettingsScreen({ screen: SettingsScreens.Plugins });
+      return true;
+    }
+    case 'shareFile': {
+      const [name, mimeType, base64] = args as [string, string, string];
+      return sharePluginFile(name, mimeType, base64);
+    }
+    case 'nativeCore': {
+      return handleNativeCore(...args as Parameters<typeof handleNativeCore>);
     }
     case 'copyToClipboard': {
       const [text] = args as [string];
@@ -943,7 +1056,7 @@ function handleSandboxMessage(e: MessageEvent) {
       runtime.clear();
       menuItems = [];
       updateTlBridge();
-      plugins.filter((plugin) => plugin.isEnabled).forEach(loadInSandbox);
+      sortByDependencies(plugins.filter((plugin) => plugin.isEnabled)).forEach(loadInSandbox);
       notify();
       break;
     }
@@ -963,6 +1076,10 @@ function handleSandboxMessage(e: MessageEvent) {
     }
     case 'log': {
       addLog(data.id, `${data.level}: ${data.text}`);
+      break;
+    }
+    case 'hung': {
+      restartSandbox(data.id);
       break;
     }
     case 'pyEvent': {

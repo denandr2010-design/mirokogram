@@ -26,8 +26,8 @@ html.theme-dark body.mg-iosUi {
 
   #LeftColumn,
   #RightColumn {
-    --color-primary: #3e88f7;
-    --color-active: #3e88f7;
+    --color-primary: var(--ios-accent, #3e88f7);
+    --color-active: var(--ios-accent, #3e88f7);
     --color-island: #1c1c1e;
     --shadow-island: none;
   }
@@ -37,6 +37,10 @@ html.theme-dark body.mg-iosUi {
 
 // Switches and sliders with a white knob, as in iOS
 body.mg-iosUi {
+  .Button {
+    text-transform: none;
+  }
+
   .Switch {
     width: 3.1875rem;
     height: 1.75rem;
@@ -85,6 +89,23 @@ html body.mg-iosUi.is-ios {
 
 html body.mg-iosUi.no-glass-effect {
   @include ios-glass.variables-off;
+}
+
+// The document has to be taller than the page that iOS measures, and `body` holds every fixed layer, so that they all
+// reach the bottom of the screen. See `src/plugins/iosViewport.ts`
+html.ios-app {
+  // No page zoom: iOS ignores `user-scalable=no` for double taps and pinches
+  touch-action: pan-x pan-y;
+  min-height: calc(100% + env(safe-area-inset-top));
+}
+
+html.ios-gap {
+  min-height: var(--ios-screen-height);
+
+  body {
+    contain: layout;
+    height: var(--ios-screen-height) !important;
+  }
 }
 
 @media (max-width: 600px) {
@@ -255,6 +276,61 @@ html body.mg-iosUi.no-glass-effect {
       }
     }
 
+    .messages-layout .MessageList {
+      mask-image: none;
+    }
+
+    // Menu of a message
+
+    .MessageContextMenu,
+    .HeaderMenuContainer .Menu,
+    #LeftColumn .Menu {
+      font-size: 0.9375rem;
+
+      .bubble {
+        min-width: 12rem;
+        max-width: 17rem;
+      }
+
+      .MenuItem {
+        min-height: 2.375rem;
+        padding: 0.4375rem 0.875rem;
+        line-height: 1.25rem;
+
+        > .icon {
+          margin-inline-end: 0.875rem;
+          font-size: 1.25rem;
+        }
+      }
+    }
+
+    // Dialogs
+
+    .Modal .dialog-buttons {
+      flex-wrap: nowrap;
+      gap: 0.5rem;
+      margin-top: 1rem;
+
+      > .Button {
+        flex: 1;
+
+        height: auto;
+        min-height: 2.75rem;
+        margin: 0;
+        border-radius: 1.375rem;
+
+        font-size: 1rem;
+        text-transform: none;
+        white-space: normal;
+
+        background-color: color-mix(in srgb, var(--color-text) 9%, transparent);
+
+        &:first-child:not(:last-child) {
+          background-color: color-mix(in srgb, var(--color-primary) 22%, transparent);
+        }
+      }
+    }
+
     // The column itself ends at the keyboard
     &.keyboard-visible .MessageList {
       bottom: 0;
@@ -282,6 +358,12 @@ html body.mg-iosUi.no-glass-effect {
 
     .LeftMainHeader:not(.ios-over-list) {
       padding-top: env(safe-area-inset-top);
+    }
+
+    // Pulled down, a screen shows the color of its header and not a hole
+    .settings-main-scroll,
+    .Profile {
+      overscroll-behavior: none;
     }
 
     // Chat list
@@ -398,9 +480,9 @@ html body.mg-iosUi.no-glass-effect {
         background-image: none;
       }
 
-      > *,
+      > :not(:last-child),
       > :last-child > * {
-        padding: 0.3125rem 0.9375rem;
+        padding: 0.3125rem 0.875rem;
         font-size: 0.9375rem;
         color: var(--color-text);
       }
@@ -525,6 +607,21 @@ html body.mg-iosUi.no-glass-effect {
 
       .LastMessageMeta .time {
         color: var(--color-text-secondary);
+      }
+    }
+
+    &.mg-oneLineChats .Chat {
+      .last-message {
+        -webkit-line-clamp: 1;
+      }
+
+      .sender-name,
+      .colon {
+        display: inline;
+      }
+
+      .ListItem-button {
+        height: 4rem;
       }
     }
 

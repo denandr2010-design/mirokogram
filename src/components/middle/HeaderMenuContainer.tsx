@@ -63,6 +63,7 @@ import useShowTransitionDeprecated from '../../hooks/useShowTransitionDeprecated
 import DeleteChatModal from '../common/DeleteChatModal';
 import AutoDeleteOutlinedIcon from '../common/icons/AutoDeleteOutlinedIcon';
 import Icon from '../common/icons/Icon';
+import PluginMenuItems from '../common/PluginMenuItems';
 import MuteChatModal from '../left/MuteChatModal.async';
 import Menu from '../ui/Menu';
 import MenuItem from '../ui/MenuItem';
@@ -148,6 +149,7 @@ type StateProps = {
   historyTtl?: number;
 };
 
+const CHAT_PLUGIN_ITEMS = ['CHAT_ACTION_MENU', 'PROFILE_ACTION_MENU'];
 const CLOSE_MENU_ANIMATION_DURATION = 200;
 
 const HeaderMenuContainer = ({
@@ -963,6 +965,7 @@ const HeaderMenuContainer = ({
               {isBlocked ? lang('Unblock') : lang('NewContactBlock')}
             </MenuItem>
           )}
+          <PluginMenuItems types={CHAT_PLUGIN_ITEMS} chatId={chatId} onClick={closeMenu} />
           {canLeave && (
             <>
               <MenuSeparator />

@@ -29,7 +29,7 @@ import { RowDividerInset } from '../../gili/layout/Row';
 import Checkbox from '../../ui/Checkbox';
 import RangeSlider from '../../ui/RangeSlider';
 
-type PerformanceSection = [RegularLangKey, PerformanceOption[]];
+export type PerformanceSection = [RegularLangKey, PerformanceOption[]];
 type PerformanceOption = {
   key: PerformanceTypeKey;
   label: RegularLangKey;
@@ -58,7 +58,7 @@ const ANIMATION_LEVEL_CUSTOM_OPTIONS: RegularLangKey[] = [
   'SettingsPerformanceSliderHigh',
 ];
 
-const PERFORMANCE_OPTIONS: PerformanceSection[] = [
+export const PERFORMANCE_OPTIONS: PerformanceSection[] = [
   ['SettingsPerformanceInterfaceAnimations', [
     { key: 'pageTransitions', label: 'SettingsPerformancePageTransitions' },
     { key: 'messageSendingAnimations', label: 'SettingsPerformanceSending' },

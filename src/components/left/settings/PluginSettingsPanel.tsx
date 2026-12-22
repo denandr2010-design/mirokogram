@@ -5,6 +5,7 @@ import {
 
 import type { PluginSettingItem } from '../../../plugins/pluginHost';
 
+import buildClassName from '../../../util/buildClassName';
 import { getPluginSettings, sendPluginSettingsEvent } from '../../../plugins/pluginHost';
 
 import useLastCallback from '../../../hooks/useLastCallback';
@@ -131,7 +132,7 @@ const PluginSettingsPanel = ({ pluginId }: OwnProps) => {
   }
 
   return (
-    <div className={styles.settingsPanel}>
+    <div className={buildClassName(styles.settingsPanel, 'mg-expand')}>
       {stack.length > 1 ? (
         <Row
           before={<RowIcon name="arrow-left" />}

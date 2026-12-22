@@ -44,6 +44,7 @@ export function saveMessage(message: ApiMessage) {
   const { openForwardMenu, forwardToSavedMessages } = getActions();
   openForwardMenu({ fromChatId: message.chatId, messageIds: [message.id] });
   forwardToSavedMessages({});
+  getActions().showNotification({ message: 'Сохранено в Избранное' });
 }
 
 export function repeatMessage(message: ApiMessage) {

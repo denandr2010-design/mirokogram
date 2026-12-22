@@ -317,7 +317,7 @@ export function handleMessage({ data }: { data: BroadcastChannelMessage }) {
           messageId,
           callbackArgs,
         });
-      }] : args) as MethodArgs<keyof Methods>;
+      }] : args) as any;
 
       const reply = { type: 'messageResponse', token, messageId } as const;
       void callApiLocal(name, ...argsWithCallback).then(

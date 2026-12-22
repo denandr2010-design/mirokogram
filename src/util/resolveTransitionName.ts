@@ -11,7 +11,9 @@ export function resolveTransitionName(
 ) {
   if (isDisabled || animationLevel === ANIMATION_LEVEL_MIN) return 'none';
 
-  if (animationLevel === ANIMATION_LEVEL_MED) return 'slideFade';
+  // The iPhone look slides its screens on the middle level too, see `src/plugins/features.ts`
+  if (animationLevel === ANIMATION_LEVEL_MED && !document.body.classList.contains('mg-screenSlide')) return 'slideFade';
+  if (document.body.classList.contains('mg-screenFade')) return 'slideFade';
 
   return name === 'slideOptimized' ? (
     isRtl ? 'slideOptimizedRtl' : 'slideOptimized'

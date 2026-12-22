@@ -7,9 +7,11 @@ import { getActions, getGlobal } from '../../../global';
 import type { PluginInfo } from '../../../plugins/pluginHost';
 
 import { selectCurrentMessageList } from '../../../global/selectors';
+import buildClassName from '../../../util/buildClassName';
 import {
   askInDialog,
   clickPluginMenuItem,
+  getIsAndroidOnly,
   getPluginMenuItems,
   getPluginRuntime,
   getPlugins,
@@ -18,6 +20,7 @@ import {
   removePlugin,
   setPluginEnabled,
   subscribeToPlugins,
+  takeOpenedPluginId,
 } from '../../../plugins/pluginHost';
 
 import useForceUpdate from '../../../hooks/useForceUpdate';
@@ -62,7 +65,7 @@ const SettingsPlugins = ({ isActive, onReset }: OwnProps) => {
   const [code, setCode] = useState('');
   const [isBusy, setIsBusy] = useState(false);
   const [openedLogsId, setOpenedLogsId] = useState<string>();
-  const [openedSettingsId, setOpenedSettingsId] = useState<string>();
+  const [openedSettingsId, setOpenedSettingsId] = useState<string | undefined>(takeOpenedPluginId);
 
   useHistoryBack({
     isActive,
@@ -155,6 +158,12 @@ const SettingsPlugins = ({ isActive, onReset }: OwnProps) => {
             ))}
           </div>
         ) : undefined}
+        {getIsAndroidOnly(plugin) ? (
+          <div className={styles.warning}>
+            Этот плагин меняет само приложение для Android, а на сайте такого кода нет. Поэтому здесь он может работать
+            не целиком или совсем ничего не делать.
+          </div>
+        ) : undefined}
         {plugin.isEnabled && state?.error ? (
           <div className={styles.error}>
             Ошибка:
@@ -186,7 +195,9 @@ const SettingsPlugins = ({ isActive, onReset }: OwnProps) => {
           />
         )) : undefined}
         {areLogsOpen ? (
-          <pre className={styles.logs}>{state?.logs.length ? state.logs.join('\n') : 'Логов пока нет'}</pre>
+          <pre className={buildClassName(styles.logs, 'mg-expand')}>
+            {state?.logs.length ? state.logs.join('\n') : 'Логов пока нет'}
+          </pre>
         ) : undefined}
         <Row
           before={<RowIcon name="document" />}
@@ -221,9 +232,8 @@ const SettingsPlugins = ({ isActive, onReset }: OwnProps) => {
     <div className="settings-content custom-scroll">
       <div className="settings-content-header no-border">
         <p className="settings-item-description pt-3" dir="auto">
-          Работают JS-плагины и Python-плагины от exteraGram (.plugin). Плагины добавляют команды, меняют
-          исходящие сообщения и реагируют на входящие. Они работают в изолированной песочнице и не видят ключи
-          твоего аккаунта, но могут читать и отправлять сообщения. Ставь только плагины, которым доверяешь.
+          Подойдут плагины exteraGram (.plugin) и JS. Ключи аккаунта им не видны, но читать и отправлять сообщения они
+          могут, поэтому ставь только те, которым доверяешь.
         </p>
       </div>
 

@@ -148,6 +148,7 @@ const FullNameTitle = ({
         role="button"
         className={buildClassName(
           'fullName',
+          'isSelf' in peer && peer.isSelf && 'mg-ownName',
           styles.fullName,
           canCopyTitle && styles.canCopy,
         )}

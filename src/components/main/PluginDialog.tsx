@@ -71,6 +71,17 @@ const PluginDialog = () => {
                   onCheck={(isChecked) => setValues({ ...values, [field.id]: isChecked })}
                 />
               );
+            case 'button':
+              return (
+                <button
+                  key={index}
+                  type="button"
+                  className={styles.item}
+                  onClick={() => closePluginDialog({ field: field.id, values })}
+                >
+                  <span dir="auto">{field.text}</span>
+                </button>
+              );
             default:
               return <div key={index} className={styles.text}>{field.text}</div>;
           }

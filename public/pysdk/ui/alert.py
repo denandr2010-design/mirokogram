@@ -1,7 +1,7 @@
 # Web emulation of the exteraGram plugins SDK `ui.alert` module: dialogs are shown by the host page.
 
 import _web
-from _javaemu import JavaStub, View
+from _javaemu import Emulated, View
 
 
 def _texts(view):
@@ -30,6 +30,11 @@ def _collect_fields(view, fields, controls):
         add(kind="check", value=view.isChecked(), label=view.text or (labels[0] if labels else ""),
             sublabel="\n".join(labels if view.text else labels[1:]))
         return
+    if view.click_listener is not None:
+        label = " · ".join(_texts(view)) or str(getattr(view, "hint", "") or "")
+        if label:
+            add(kind="button", text=label)
+            return
     if view.text:
         fields.append({"kind": "text", "text": view.text})
     for child in view.children:
@@ -145,6 +150,9 @@ class AlertDialogBuilder:
                     control.setChecked(value)
                 else:
                     control.setText(value)
+            if result.get("field") is not None:
+                controls[int(result["field"])].performClick()
+                return
             if result.get("item") is not None and self._items_listener:
                 _call_listener(self._items_listener, self, int(result["item"]))
             button = result.get("button")
@@ -178,8 +186,11 @@ class AlertDialogBuilder:
         pass
 
 
-class AlertDialog(JavaStub):
+class AlertDialog(Emulated):
     """org.telegram.ui.ActionBar.AlertDialog, which plugins build directly through Java."""
+
+    def __init__(self, *args):
+        pass
 
     class OnButtonClickListener:
         def onClick(self, dialog, which):

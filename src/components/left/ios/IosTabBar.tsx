@@ -7,6 +7,7 @@ import { LeftColumnContent, SettingsScreens } from '../../../types';
 import { selectCurrentMessageList, selectTabState } from '../../../global/selectors';
 import { selectIsNewsFeedAvailable } from '../../../global/selectors/feed';
 import buildClassName from '../../../util/buildClassName';
+import { compact } from '../../../util/iteratees';
 import { getIsFeatureOn } from '../../../plugins/features';
 import useFeatures from './useFeatures';
 import useGlassLens from './useGlassLens';
@@ -55,18 +56,19 @@ const IosTabBar = ({
     openLeftColumnContent({ contentKey: undefined });
   }
 
-  const tabs: Tab[] = [
-    ['phone-filled', 'Звонки', contentKey === LeftColumnContent.Calls, () => {
-      openLeftColumnContent({ contentKey: LeftColumnContent.Calls });
-    }],
+  const allTabs: (Tab | undefined)[] = [
+    getIsFeatureOn('hideCallsTab') ? undefined
+      : ['phone-filled', 'Звонки', contentKey === LeftColumnContent.Calls, () => {
+        openLeftColumnContent({ contentKey: LeftColumnContent.Calls });
+      }],
+    !isNewsAvailable || getIsFeatureOn('hideNewsTab') ? undefined
+      : ['news', 'Новости', contentKey === LeftColumnContent.News, () => {
+        openLeftColumnContent({ contentKey: LeftColumnContent.News });
+      }],
     ['chat-badge', 'Чаты', isChats, handleChatsClick],
     ['settings-filled', 'Настройки', isSettings, () => openSettingsScreen({ screen: SettingsScreens.Main })],
   ];
-  if (isNewsAvailable) {
-    tabs.splice(1, 0, ['news', 'Новости', contentKey === LeftColumnContent.News, () => {
-      openLeftColumnContent({ contentKey: LeftColumnContent.News });
-    }]);
-  }
+  const tabs = compact(allTabs);
 
   const activeIndex = tabs.findIndex(([, , isActive]) => isActive);
 

@@ -8,10 +8,20 @@ import importlib.machinery
 import sys
 import types
 
+import js
+
 from _tl_schema import SCHEMA
 
 SDK_STUB_MODULES = {"intents", "dev_server", "elyxcore"}
-JAVA_ROOTS = ("java", "javax", "android", "androidx", "org", "com", "de", "kotlin", "kotlinx", "dalvik", "me")
+JAVA_ROOTS = ("java", "javax", "android", "androidx", "org", "com", "de", "kotlin", "kotlinx", "dalvik", "me", "cpb")
+
+
+# Plugins climb to the parent or read to the end in a loop: a stub in place of the end would make it endless
+_LOOP_ENDS = {
+    "getSuperclass": None, "getParent": None, "getParentView": None, "getEnclosingClass": None, "getCause": None,
+    "getBaseContext": None, "readLine": None, "poll": None, "read": -1, "indexOf": -1, "hasNext": False,
+    "hasMoreElements": False, "moveToNext": False, "getNextEntry": None,
+}
 
 
 class JavaStub:
@@ -25,7 +35,7 @@ class JavaStub:
             raise AttributeError(name)
         attrs = object.__getattribute__(self, "_attrs")
         if name not in attrs:
-            attrs[name] = JavaStub()
+            attrs[name] = _loop_end(name) if name in _LOOP_ENDS else JavaStub()
         return attrs[name]
 
     def __setattr__(self, name, value):
@@ -67,8 +77,88 @@ class JavaStub:
     def __getitem__(self, item):
         return JavaStub()
 
+    # Counts as zero in arithmetic: sizes and colors of views go nowhere
+    def __add__(self, other):
+        return other
+
+    __radd__ = __or__ = __ror__ = __xor__ = __rxor__ = __add__
+
+    def __sub__(self, other):
+        return -other if isinstance(other, (int, float)) else JavaStub()
+
+    def __rsub__(self, other):
+        return other
+
+    def __mul__(self, other):
+        return 0
+
+    __rmul__ = __and__ = __rand__ = __floordiv__ = __truediv__ = __mod__ = __lshift__ = __rshift__ = __mul__
+
+    def __neg__(self):
+        return 0
+
+    __invert__ = __abs__ = __neg__
+
+    def __lt__(self, other):
+        return isinstance(other, (int, float)) and other > 0
+
+    def __gt__(self, other):
+        return isinstance(other, (int, float)) and other < 0
+
+    def __le__(self, other):
+        return not self > other
+
+    def __ge__(self, other):
+        return not self < other
+
+    def __contains__(self, item):
+        return False
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def _loop_end(name):
+    return lambda *args, **kwargs: _LOOP_ENDS[name]
+
 
 class StubClassMeta(type):
+    def __int__(cls):
+        return 0
+
+    __index__ = __len__ = __int__
+
+    def __float__(cls):
+        return 0.0
+
+    def __iter__(cls):
+        return iter(())
+
+    def __or__(cls, other):
+        return other if isinstance(other, int) else 0
+
+    __ror__ = __add__ = __radd__ = __xor__ = __or__
+
+    def __and__(cls, other):
+        return 0
+
+    __rand__ = __mul__ = __rmul__ = __and__
+
+    def __sub__(cls, other):
+        return -other if isinstance(other, (int, float)) else 0
+
+    def __rsub__(cls, other):
+        return other
+
+    def __invert__(cls):
+        return -1
+
+    def __bool__(cls):
+        return True
+
     def __getattr__(cls, name):
         if name.startswith("__") and name.endswith("__"):
             raise AttributeError(name)
@@ -81,11 +171,125 @@ def _stub_class(name, module="java"):
     return StubClassMeta(name, (JavaStub,), {"__module__": module})
 
 
+class EmulatedMeta(type):
+    """Members that an emulated class lacks resolve to stubs, as do whole classes that are not emulated."""
+
+    def __getattr__(cls, name):
+        if name.startswith("_"):
+            raise AttributeError(name)
+        if name == "getClass":
+            return lambda: JavaClass(cls)
+        value = _stub_class(name, f"{cls.__module__}.{cls.__name__}")
+        setattr(cls, name, value)
+        return value
+
+
+class _GetClass:
+    """getClass() works on objects and, as in Chaquopy, on classes."""
+
+    def __get__(self, instance, owner):
+        return lambda: JavaClass(owner)
+
+
+class Emulated(metaclass=EmulatedMeta):
+    getClass = _GetClass()
+
+    def __getattr__(self, name):
+        if name.startswith("_"):
+            raise AttributeError(name)
+        return _loop_end(name) if name in _LOOP_ENDS else JavaStub()
+
+
+class ReflectMember:
+    """A method or a field found through Java reflection."""
+
+    def __init__(self, cls, name):
+        self._cls = cls
+        self._name = name
+
+    def getName(self):
+        return self._name
+
+    def getParameterTypes(self):
+        return []
+
+    def getParameterCount(self):
+        return 0
+
+    def getModifiers(self):
+        return 1
+
+    def getDeclaringClass(self):
+        return JavaClass(self._cls)
+
+    def setAccessible(self, *args):
+        return True
+
+    def invoke(self, target=None, args=None, *rest):
+        if rest or not isinstance(args, (list, tuple, type(None))):
+            args = (args, *rest)
+        return getattr(self._cls if target is None else target, self._name)(*(args or ()))
+
+    def get(self, target=None):
+        return getattr(self._cls if target is None else target, self._name)
+
+    getInt = getLong = getBoolean = getFloat = get
+
+    def set(self, target, value):
+        setattr(self._cls if target is None else target, self._name, value)
+
+    setInt = setLong = setBoolean = setFloat = set
+
+
 class JavaClass:
     """What getClass() returns for emulated objects."""
 
     def __init__(self, cls):
         self._cls = cls
+
+    def _members(self, callables):
+        # Classes that stand in for native code list their methods, everything else stays opaque
+        if not getattr(self._cls, "_is_native_core", False):
+            return []
+        return [ReflectMember(self._cls, name) for name in dir(self._cls)
+                if not name.startswith("_") and callable(getattr(self._cls, name)) == callables]
+
+    def getDeclaredMethods(self):
+        return self._members(True)
+
+    getMethods = getDeclaredMethods
+
+    def getDeclaredFields(self):
+        return self._members(False)
+
+    getFields = getDeclaredFields
+
+    def _member(self, name, *types):
+        if any(name in vars(base) for base in self._cls.__mro__):
+            return ReflectMember(self._cls, name)
+        return JavaStub()
+
+    getDeclaredMethod = getMethod = getDeclaredField = getField = _member
+
+    def getDeclaredConstructors(self):
+        return []
+
+    getConstructors = getInterfaces = getDeclaredConstructors
+
+    def isAssignableFrom(self, other):
+        return isinstance(other, JavaClass) and issubclass(other._cls, self._cls)
+
+    def isPrimitive(self):
+        return self._cls in (int, float, bool)
+
+    def isInterface(self):
+        return False
+
+    def getClassLoader(self):
+        return ClassLoader()
+
+    def newInstance(self, *args):
+        return self._cls()
 
     def getSimpleName(self):
         return self._cls.__name__
@@ -94,7 +298,7 @@ class JavaClass:
         return f"{self._cls.__module__}.{self._cls.__name__}"
 
     def getSuperclass(self):
-        return JavaClass(self._cls.__mro__[1])
+        return JavaClass(self._cls.__mro__[1]) if len(self._cls.__mro__) > 1 else None
 
     def isInstance(self, obj):
         return isinstance(obj, self._cls)
@@ -109,6 +313,38 @@ class JavaClass:
         if name.startswith("__") and name.endswith("__"):
             raise AttributeError(name)
         return JavaStub()
+
+
+def jclass(name):
+    # "org.telegram.messenger.NotificationCenter$NotificationCenterDelegate"
+    path, _, nested = str(name).partition("$")
+    module_name, _, class_name = path.rpartition(".")
+    try:
+        value = getattr(importlib.import_module(module_name), class_name)
+        for part in filter(None, nested.split("$")):
+            value = getattr(value, part)
+        return value
+    except Exception:
+        return _stub_class(str(name).split(".")[-1].split("$")[-1], "java")
+
+
+def class_object(name):
+    return JavaClass(jclass(name))
+
+
+class ClassLoader(Emulated):
+    """Compiled Android code has nothing to run on here. Known plugin cores are replaced with ones of our own."""
+
+    def __init__(self, *args):
+        pass
+
+    def loadClass(self, name, *args):
+        return class_object(name)
+
+    findClass = loadClass
+
+    def __bool__(self):
+        return True
 
 
 # ---------------------------------------------------------------- java collections
@@ -176,7 +412,7 @@ class HashMap(dict):
         return len(self) == 0
 
     def keySet(self):
-        return list(self.keys())
+        return ArrayList(self.keys())
 
     def entrySet(self):
         return list(self.items())
@@ -200,6 +436,22 @@ class LongSparseArray(HashMap):
 
     def delete(self, key):
         self.pop(key, None)
+
+
+class JavaString(str):
+    """Texts of messages are CharSequence objects on Android."""
+
+    def toString(self):
+        return str(self)
+
+    def length(self):
+        return len(self)
+
+    def charAt(self, index):
+        return self[index]
+
+    def isEmpty(self):
+        return not self
 
 
 # ---------------------------------------------------------------- TLRPC
@@ -240,11 +492,17 @@ class TLObject:
             self.__dict__[name] = value
         return value
 
-    def getClass(self):
-        return JavaClass(type(self))
+    getClass = _GetClass()
 
     def __repr__(self):
         return f"{type(self).__name__}({self.__dict__})"
+
+
+_PARENT_DEFAULTS = {
+    "PhotoSize": {"w": int, "h": int, "size": int},
+    "Document": {"size": int, "date": int, "attributes": ArrayList, "thumbs": ArrayList},
+    "DocumentAttribute": {"w": int, "h": int, "duration": float},
+}
 
 
 class TLRPCMeta(type):
@@ -253,7 +511,9 @@ class TLRPCMeta(type):
             raise AttributeError(name)
         parent = _schema[name][1] if name in _schema else ""
         base = getattr(cls, parent) if parent and parent != name else TLObject
-        value = type(name, (base,), {"__module__": "org.telegram.tgnet.TLRPC", "_defaults": _field_defaults(name)})
+        # Java objects have every field of their parent class, and unset numbers there are zeros
+        defaults = {**base._defaults, **_PARENT_DEFAULTS.get(name, {}), **_field_defaults(name)}
+        value = type(name, (base,), {"__module__": "org.telegram.tgnet.TLRPC", "_defaults": defaults})
         setattr(cls, name, value)
         return value
 
@@ -294,7 +554,7 @@ def document_attribute(document, name):
     return None
 
 
-class MessageObject:
+class MessageObject(Emulated):
     TYPE_TEXT = 0
     TYPE_PHOTO = 1
     TYPE_VOICE = 2
@@ -303,7 +563,7 @@ class MessageObject:
     def __init__(self, account=0, message=None, *args, **kwargs):
         self.currentAccount = account
         self.messageOwner = message or TLRPC.TL_message()
-        self.messageText = getattr(self.messageOwner, "message", "") or ""
+        self.messageText = JavaString(getattr(self.messageOwner, "message", "") or "")
         self.caption = self.messageText if self.messageOwner.media is not None else None
 
     def getId(self):
@@ -420,14 +680,6 @@ class MessageObject:
         attribute = self._attribute("Sticker") or self._attribute("CustomEmoji")
         return attribute.alt if attribute else None
 
-    def getClass(self):
-        return JavaClass(type(self))
-
-    def __getattr__(self, name):
-        if name.startswith("_"):
-            raise AttributeError(name)
-        return JavaStub()
-
     @staticmethod
     def getPeerId(peer):
         if peer is None:
@@ -465,7 +717,7 @@ class _DialogIdAccessor:
 MessageObject.getDialogId = _DialogIdAccessor()
 
 
-class _DialogObject:
+class _DialogObject(Emulated):
     @staticmethod
     def isUserDialog(dialog_id):
         return dialog_id > 0
@@ -479,7 +731,7 @@ class _DialogObject:
         return False
 
 
-class _UserObject:
+class _UserObject(Emulated):
     @staticmethod
     def getUserName(user):
         if user is None:
@@ -499,7 +751,22 @@ class _UserObject:
         return user.username if user else None
 
 
-class _AndroidUtilities:
+class _AndroidUtilities(Emulated):
+    density = 3.0
+    statusBarHeight = 72
+    TYPEFACE_ROBOTO_MEDIUM = "fonts/rmedium.ttf"
+
+    class displaySize(Emulated):
+        x, y = 1080, 2340
+
+    @staticmethod
+    def openSharing(fragment, url):
+        _AndroidUtilities.addToClipboard(url)
+
+    @staticmethod
+    def cancelRunOnUIThread(runnable):
+        pass
+
     @staticmethod
     def runOnUIThread(runnable, delay=0):
         import _web
@@ -517,7 +784,67 @@ class _AndroidUtilities:
         return int(value * 3)
 
 
-class _LocaleController:
+class _Locale:
+    def __init__(self, language=None, country=""):
+        tag = language or str(getattr(js.navigator, "language", "") or "en")
+        self._language, _, region = tag.replace("_", "-").partition("-")
+        self._country = country or region
+
+    def getLanguage(self):
+        return self._language.lower()
+
+    def getCountry(self):
+        return self._country.upper()
+
+    def toLanguageTag(self):
+        return "-".join(filter(None, (self.getLanguage(), self.getCountry())))
+
+    def getDisplayLanguage(self, *args):
+        return self.getLanguage()
+
+    toString = __str__ = toLanguageTag
+
+    @staticmethod
+    def getDefault(*args):
+        return _Locale()
+
+
+_Locale.ENGLISH = _Locale.US = _Locale.ROOT = _Locale("en", "US")
+
+
+class _LocaleInfo:
+    def __init__(self):
+        self.shortName = self.pluralLangCode = self.baseLangCode = _Locale().getLanguage()
+        self.name = self.nameEnglish = self.shortName
+
+    def getLangCode(self):
+        return self.shortName
+
+
+class _LocaleController(Emulated):
+    isRTL = False
+
+    @staticmethod
+    def getCurrentLocale():
+        return _Locale()
+
+    @staticmethod
+    def getCurrentLocaleInfo():
+        return _LocaleInfo()
+
+    @staticmethod
+    def getLocaleStringIso639():
+        return _Locale().getLanguage()
+
+    @staticmethod
+    def getSystemLocaleStringIso639():
+        return _Locale().getLanguage()
+
+    @staticmethod
+    def formatDate(date):
+        import datetime
+        return datetime.datetime.fromtimestamp(int(date)).strftime("%d.%m.%Y")
+
     @staticmethod
     def getString(*args):
         return str(args[-1]) if args else ""
@@ -546,15 +873,41 @@ class _ClipData:
         return _ClipData(label, text)
 
 
-class _Context(JavaStub):
+class _Context(JavaStub, metaclass=StubClassMeta):
     CLIPBOARD_SERVICE = "clipboard"
     VIBRATOR_SERVICE = "vibrator"
 
     def getSystemService(self, name):
         return _ClipboardManager() if name == "clipboard" else JavaStub()
 
+    def _dir(self, name):
+        import _tg
+        folder = _tg.File("/storage", name)
+        folder.mkdirs()
+        return folder
+
+    def getFilesDir(self):
+        return self._dir("files")
+
+    def getCacheDir(self):
+        return self._dir("cache")
+
+    getCodeCacheDir = getExternalCacheDir = getCacheDir
+
+    def getExternalFilesDir(self, *args):
+        return self._dir("files")
+
+    def getDir(self, name, *args):
+        return self._dir(str(name))
+
+    def getApplicationContext(self):
+        return self
+
     def getPackageName(self):
         return "com.exteragram.messenger"
+
+    def getClassLoader(self):
+        return ClassLoader()
 
     def __bool__(self):
         return True
@@ -583,8 +936,12 @@ class _ApplicationLoader(metaclass=_ApplicationLoaderMeta):
     def isNetworkOnline():
         return True
 
+    @staticmethod
+    def getFilesDirFixed():
+        return _ApplicationLoader.applicationContext.getFilesDir()
 
-class _UserConfig:
+
+class _UserConfig(Emulated):
     selectedAccount = 0
     MAX_ACCOUNT_COUNT = 1
     MAX_ACCOUNT_DEFAULT_COUNT = 1
@@ -595,14 +952,14 @@ class _UserConfig:
         return _web.UserConfigEmu()
 
 
-class _MessagesController:
+class _MessagesController(Emulated):
     @staticmethod
     def getInstance(account=0):
         import _web
         return _web.MessagesControllerEmu()
 
 
-class _SendMessagesHelper:
+class _SendMessagesHelper(Emulated):
     @staticmethod
     def getInstance(account=0):
         import _web
@@ -636,18 +993,6 @@ def _module_with(name, **attrs):
 
 
 def _java_module():
-    def jclass(name):
-        # "org.telegram.messenger.NotificationCenter$NotificationCenterDelegate"
-        path, _, nested = name.partition("$")
-        module_name, _, class_name = path.rpartition(".")
-        try:
-            value = getattr(importlib.import_module(module_name), class_name)
-            for part in filter(None, nested.split("$")):
-                value = getattr(value, part)
-            return value
-        except Exception:
-            return _stub_class(name.split(".")[-1].split("$")[-1], "java")
-
     class ProxyBase:
         def __init__(self, *args, **kwargs):
             super().__init__()
@@ -662,7 +1007,10 @@ def _java_module():
         return value
 
     def jarray(element_type):
-        return lambda values=(), *args: list(values)
+        def create(values=(), *args):
+            return [None] * values if isinstance(values, int) else list(values)
+
+        return create
 
     def cast(cls, obj):
         return obj
@@ -700,6 +1048,7 @@ class View(JavaStub):
         object.__setattr__(self, "text", "")
         object.__setattr__(self, "hint", "")
         object.__setattr__(self, "checked", False)
+        object.__setattr__(self, "click_listener", None)
 
     def addView(self, child, *args):
         self.children.append(child)
@@ -714,7 +1063,7 @@ class View(JavaStub):
         self.setText(self.text + str(text))
 
     def getText(self):
-        return self.text
+        return JavaString(self.text)
 
     def length(self):
         return len(self.text)
@@ -724,6 +1073,29 @@ class View(JavaStub):
 
     def setChecked(self, checked):
         object.__setattr__(self, "checked", bool(checked))
+
+    def getChildCount(self):
+        return len(self.children)
+
+    def getChildAt(self, index):
+        return self.children[index] if 0 <= index < len(self.children) else None
+
+    def removeView(self, child):
+        if child in self.children:
+            self.children.remove(child)
+
+    def setOnClickListener(self, listener):
+        object.__setattr__(self, "click_listener", listener)
+
+    def performClick(self):
+        listener = self.click_listener
+        if listener is not None:
+            getattr(listener, "onClick", listener)(self)
+        return True
+
+    def getContext(self):
+        import _tg
+        return _tg._activity
 
     def isChecked(self):
         return self.checked
@@ -762,16 +1134,25 @@ _EMULATED = {
     "java": _java_module,
     "java.util": lambda: _module_with("java.util", ArrayList=ArrayList, HashMap=HashMap,
                                       List=ArrayList, Map=HashMap, LinkedList=ArrayList,
-                                      HashSet=set, Collections=JavaStub()),
+                                      HashSet=set, Collections=JavaStub(), Locale=_Locale),
     "java.lang": lambda: _module_with("java.lang", Integer=int, Long=int, Boolean=bool, String=str,
-                                      Double=float, Float=float, Runnable=object,
-                                      Object=object, System=JavaStub(), Thread=JavaStub(), CharSequence=str,
+                                      Double=float, Float=float, Runnable=Emulated,
+                                      Object=Emulated, System=JavaStub(), Thread=JavaStub(), CharSequence=str,
                                       Class=_stub_class("Class")),
     "java.io": lambda: _module_with("java.io", File=_lazy("_tg", "File")),
     "android.content": lambda: _module_with("android.content", Context=_Context, ClipData=_ClipData),
     "android.widget": lambda: _module_with("android.widget", **_views(
         "LinearLayout", "FrameLayout", "RelativeLayout", "ScrollView", "TextView", "EditText", "Button", "ImageView",
-        "CheckBox", "Switch")),
+        "CheckBox", "Switch", "HorizontalScrollView", "GridLayout")),
+    "android.view": lambda: _module_with("android.view", View=_ViewMeta("View", (View,), {
+        "__module__": "android.view", "VISIBLE": 0, "INVISIBLE": 4, "GONE": 8,
+        "OnClickListener": Emulated, "OnLongClickListener": Emulated, "OnTouchListener": Emulated,
+    })),
+    "dalvik.system": lambda: _module_with(
+        "dalvik.system", DexClassLoader=ClassLoader, InMemoryDexClassLoader=ClassLoader, PathClassLoader=ClassLoader),
+    "com.textanimation": lambda: _module_with(
+        "com.textanimation", TextAnimationCore=_lazy("_cores", "TextAnimationCore")),
+    "cpb": lambda: _module_with("cpb", CpbNative=_lazy("_cores", "CpbNative")),
     "org.telegram.tgnet": lambda: _module_with("org.telegram.tgnet", TLRPC=TLRPC, TLObject=TLObject,
                                                ConnectionsManager=_lazy("_tg", "ConnectionsManager")),
     "org.telegram.tgnet.tl": lambda: _module_with("org.telegram.tgnet.tl", **{
@@ -815,7 +1196,7 @@ class JavaFinder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
             return None
         # A real Python package (e.g. installed with micropip) wins over the emulation
         if fullname not in _EMULATED and root not in ("java", "android", "androidx", "org", "com", "de",
-                                                       "dalvik", "kotlin", "kotlinx"):
+                                                       "dalvik", "kotlin", "kotlinx", "cpb"):
             return None
         return importlib.machinery.ModuleSpec(fullname, self, is_package=True)
 
@@ -835,3 +1216,4 @@ class JavaFinder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
 def install():
     if not any(isinstance(finder, JavaFinder) for finder in sys.meta_path):
         sys.meta_path.insert(0, JavaFinder())
+    importlib.import_module("_javalib")

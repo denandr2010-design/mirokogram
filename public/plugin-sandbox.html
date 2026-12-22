@@ -145,11 +145,24 @@ async function init(sdkBase) {
 async function loadPackages(id, code) {
   try {
     const names = JSON.parse(web.missing_imports(code));
-    if (!names.length) return;
-    await pyodide.loadPackagesFromImports(names.map((name) => `import ${name}`).join('\n'), {
-      messageCallback() {},
-      errorCallback(text) { postMessage({ type: 'log', id, level: 'error', text }); },
-    });
+    if (names.length) {
+      await pyodide.loadPackagesFromImports(names.map((name) => `import ${name}`).join('\n'), {
+        messageCallback() {},
+        errorCallback(text) { postMessage({ type: 'log', id, level: 'error', text }); },
+      });
+    }
+
+    const requirements = JSON.parse(web.requirements(code));
+    if (!requirements.length) return;
+    await pyodide.loadPackage('micropip', { messageCallback() {} });
+    const micropip = pyodide.pyimport('micropip');
+    for (const requirement of requirements) {
+      try {
+        await micropip.install(requirement);
+      } catch (err) {
+        postMessage({ type: 'log', id, level: 'error', text: `Библиотека ${requirement} не поставилась: ${(err && err.message) || err}` });
+      }
+    }
   } catch (err) {
     postMessage({ type: 'log', id, level: 'error', text: `Не удалось скачать библиотеки: ${(err && err.message) || err}` });
   }
@@ -160,6 +173,7 @@ async function handle(data) {
     case 'load': {
       let result;
       await loadPackages(data.id, data.code);
+      postMessage({ type: 'loading', id: data.id });
       try {
         result = JSON.parse(await invoke(web.load_plugin, data.id, data.code, JSON.stringify(data.storage || {})));
       } catch (err) {
@@ -432,6 +446,23 @@ self.onmessage = async (e) => {
     { type: 'classic', isDataUrl: false },
   ];
   const PY_WORKER_BOOT_TIMEOUT = 5000;
+  const PY_PING_INTERVAL = 4000;
+  const PY_MAX_MISSED_PINGS = 6;
+
+  // An endless loop in one plugin stops them all, so the page is told to start over without it
+  function watchPyWorker() {
+    let missedPings = 0;
+    py.onPong = () => { missedPings = 0; };
+    setInterval(() => {
+      if (missedPings++ >= PY_MAX_MISSED_PINGS) {
+        missedPings = -Infinity;
+        py.worker?.terminate();
+        post({ type: 'hung', id: py.loadingId });
+        return;
+      }
+      py.worker?.postMessage({ type: 'ping' });
+    }, PY_PING_INTERVAL);
+  }
 
   function ensurePyWorker(sdkBase) {
     if (py.worker || py.failed) return py.worker;
@@ -511,11 +542,19 @@ self.onmessage = async (e) => {
     const data = e.data;
     switch (data.type) {
       case 'ready':
+        watchPyWorker();
+        break;
+      case 'pong':
+        py.onPong();
+        break;
+      case 'loading':
+        py.loadingId = data.id;
         break;
       case 'initError':
         failPy(data.error);
         break;
       case 'loaded':
+        py.loadingId = undefined;
         if (data.hasSendHooks) py.sendHooks.add(data.id); else py.sendHooks.delete(data.id);
         post({
           type: 'loaded',

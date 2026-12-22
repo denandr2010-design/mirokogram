@@ -43,3 +43,11 @@ def get_static_private_field(clazz, field_name):
 
 def set_static_private_field(clazz, field_name, new_value):
     return set_private_field(clazz, field_name, new_value)
+
+
+def __getattr__(name):
+    # Helpers of the `java` module, which plugins import from here as well
+    if name in ("jarray", "jclass", "jint", "jlong", "jboolean", "jfloat", "cast", "dynamic_proxy"):
+        import java
+        return getattr(java, name)
+    raise AttributeError(name)
