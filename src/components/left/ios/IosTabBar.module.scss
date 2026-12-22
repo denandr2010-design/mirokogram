@@ -162,4 +162,8 @@
   font-size: 0.625rem;
   font-weight: var(--font-weight-semibold);
   line-height: 0.75rem;
+
+  :global(body.mg-hideTabLabels) & {
+    display: none;
+  }
 }

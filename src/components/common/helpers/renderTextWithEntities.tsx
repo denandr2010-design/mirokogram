@@ -17,6 +17,8 @@ import { ensureProtocol } from '../../../util/browser/url';
 import buildClassName from '../../../util/buildClassName';
 import { copyTextToClipboard } from '../../../util/clipboard';
 import { buildFormattedDateHtml } from '../../../util/dates/formattedDate';
+import { getIsFeatureOn } from '../../../plugins/features';
+import { splitMoney } from '../../../plugins/money';
 import { escapeHtmlAttribute } from '../../middle/composer/helpers/cleanHtml';
 import { buildCustomEmojiHtmlFromEntity } from '../../middle/composer/helpers/customEmoji';
 import renderText from './renderText';
@@ -26,6 +28,7 @@ import CodeBlock from '../code/CodeBlock';
 import CustomEmoji from '../CustomEmoji';
 import FormattedDate from '../FormattedDate';
 import Icon from '../icons/Icon';
+import MoneyAmount from '../MoneyAmount';
 import Blockquote from '../quote/Blockquote';
 import SafeLink from '../SafeLink';
 import Spoiler from '../spoiler/Spoiler';
@@ -262,6 +265,13 @@ function renderMessagePart({
   const filters: TextFilter[] = [emojiFilter];
   if (!asPreview) {
     filters.push('br');
+  }
+
+  if (!asPreview && typeof content === 'string' && getIsFeatureOn('money')) {
+    return splitMoney(content).flatMap((part): TextPart[] => (
+      typeof part === 'string' ? renderText(part, filters)
+        : [<MoneyAmount text={part.text} amount={part.amount} currency={part.currency} />]
+    ));
   }
 
   return renderText(content, filters);

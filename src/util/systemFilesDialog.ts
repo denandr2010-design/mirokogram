@@ -1,6 +1,8 @@
 let fileSelector: HTMLInputElement;
 
-export function openSystemFilesDialog(accept = '*', callback: (e: Event) => void, noMultiple = false) {
+export function openSystemFilesDialog(
+  accept = '*', callback: (e: Event) => void, noMultiple = false, isCamera = false,
+) {
   if (!fileSelector) {
     fileSelector = document.createElement('input');
     fileSelector.setAttribute('type', 'file');
@@ -12,6 +14,12 @@ export function openSystemFilesDialog(accept = '*', callback: (e: Event) => void
     fileSelector.removeAttribute('multiple');
   } else {
     fileSelector.setAttribute('multiple', 'multiple');
+  }
+
+  if (isCamera) {
+    fileSelector.setAttribute('capture', 'environment');
+  } else {
+    fileSelector.removeAttribute('capture');
   }
 
   // eslint-disable-next-line no-null/no-null

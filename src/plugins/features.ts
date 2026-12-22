@@ -1,8 +1,14 @@
+import type { IconName } from '../types/icons';
+
 import { IS_IOS } from '../util/browser/windowEnvironment';
 import { initIosViewport } from './iosViewport';
+import { loadOwnFont } from './ownFont';
 
 // Optional extras in the spirit of exteraGram and other mods. They live in this browser and are off by default,
 // except for the iPhone look on iPhones.
+
+const GLASS_FILL_DEFAULT = 60;
+export const OWN_FONT = 'MirokogramFont';
 
 export type FeatureValue = boolean | number | string;
 
@@ -16,15 +22,43 @@ export type Feature = FeatureBase & (
   { type: 'switch' }
   | { type: 'select'; options: [value: string, label: string][] }
   | { type: 'slider'; min: number; max: number; step: number; defaultValue: number; unit: string }
-  | { type: 'text'; placeholder: string }
+  | { type: 'text'; placeholder: string; isLine?: true; isSecret?: true }
 );
 
+export type FeaturePageKey = 'look' | 'fonts' | 'list' | 'chats' | 'menu' | 'send' | 'ai' | 'privacy';
+
+export type FeaturePage = {
+  key: FeaturePageKey;
+  title: string;
+  subtitle: string;
+  icon: IconName;
+  color: 'blue' | 'gray' | 'green' | 'orange' | 'pink' | 'purple' | 'red';
+};
+
 export type FeatureSection = {
+  page: FeaturePageKey;
   title: string;
   features: Feature[];
 };
 
+export const FEATURE_PAGES: FeaturePage[] = [
+  { key: 'look', title: 'Оформление', subtitle: 'Цвета, стекло, скругления, свой CSS', icon: 'brush', color: 'purple' },
+  { key: 'fonts', title: 'Шрифты', subtitle: 'Готовые и свой файл', icon: 'text', color: 'orange' },
+  {
+    key: 'list', title: 'Список чатов', subtitle: 'Строки, папки, истории, счётчики', icon: 'chat-badge', color: 'blue',
+  },
+  { key: 'chats', title: 'Чаты', subtitle: 'Удалённые, реакции, суммы в валюте', icon: 'comments', color: 'green' },
+  { key: 'menu', title: 'Меню сообщения', subtitle: 'Вид меню и свои пункты', icon: 'more', color: 'pink' },
+  { key: 'send', title: 'Отправка и ввод', subtitle: 'Автозамены, подпись, калькулятор', icon: 'send', color: 'blue' },
+  { key: 'ai', title: 'ИИ и перевод', subtitle: 'Свой ключ, чат, язык перевода', icon: 'ai', color: 'purple' },
+  {
+    key: 'privacy', title: 'Экран и приватность', subtitle: 'Режим стримера, номера, ссылки',
+    icon: 'lock', color: 'gray',
+  },
+];
+
 export const FEATURE_SECTIONS: FeatureSection[] = [{
+  page: 'look',
   title: 'Оформление',
   features: [
     {
@@ -44,16 +78,6 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
         ['', 'Как в теме'], ['#ff9500', 'Оранжевый'], ['#ff3b30', 'Красный'], ['#ff2d78', 'Розовый'],
         ['#af52de', 'Фиолетовый'], ['#5856d6', 'Индиго'], ['#007aff', 'Синий'], ['#00b8d4', 'Бирюзовый'],
         ['#34c759', 'Зелёный'], ['#c9a227', 'Золотой'],
-      ],
-    },
-    {
-      key: 'font',
-      type: 'select',
-      title: 'Шрифт',
-      options: [
-        ['', 'Обычный'], ['ui-rounded, "Nunito"', 'Круглый'], ['ui-serif, Georgia', 'С засечками'],
-        ['ui-monospace, Menlo', 'Моноширинный'], ['"Avenir Next", "Segoe UI"', 'Avenir'],
-        ['"Comic Sans MS", "Chalkboard SE"', 'Рукописный'],
       ],
     },
     {
@@ -79,14 +103,43 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
     { key: 'noTails', type: 'switch', title: 'Убрать хвостики у сообщений' },
     { key: 'wideMessages', type: 'switch', title: 'Широкие сообщения' },
     { key: 'plainWallpaper', type: 'switch', title: 'Однотонный фон чата' },
+    {
+      key: 'glassFill', type: 'slider', title: 'Плотность стекла',
+      min: 10, max: 100, step: 5, defaultValue: GLASS_FILL_DEFAULT, unit: '%',
+    },
+    { key: 'hideTabLabels', type: 'switch', title: 'Нижняя панель без подписей' },
     { key: 'snow', type: 'switch', title: 'Снег', description: 'Падает поверх приложения и не мешает нажимать' },
     {
       key: 'customCss', type: 'text', title: 'Свой CSS', placeholder: '.Message { opacity: 0.9 }',
     },
   ],
 }, {
+  page: 'fonts',
+  title: 'Шрифт приложения',
+  features: [
+    {
+      key: 'font',
+      type: 'select',
+      title: 'Шрифт',
+      options: [
+        ['', 'Обычный'], ['ui-rounded, "Nunito"', 'Круглый'], ['ui-serif, Georgia', 'С засечками'],
+        ['ui-monospace, Menlo', 'Моноширинный'], ['"Avenir Next", "Segoe UI"', 'Avenir'],
+        ['"Comic Sans MS", "Chalkboard SE"', 'Рукописный'],
+        [OWN_FONT, 'Свой шрифт'],
+      ],
+    },
+  ],
+}, {
+  page: 'list',
   title: 'Список чатов',
   features: [
+    {
+      key: 'chatLines',
+      type: 'select',
+      title: 'Строк в чате',
+      options: [['', 'Имя и две строки'], ['one', 'Имя и одна строка']],
+    },
+    { key: 'squarePins', type: 'switch', title: 'Без фона у закреплённых' },
     { key: 'hideStories', type: 'switch', title: 'Скрыть истории' },
     { key: 'hideFolders', type: 'switch', title: 'Скрыть вкладки папок' },
     { key: 'hideFab', type: 'switch', title: 'Скрыть кнопку нового сообщения' },
@@ -95,8 +148,24 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
     { key: 'hideEmojiStatus', type: 'switch', title: 'Скрыть эмодзи-статусы и звёзды Premium' },
   ],
 }, {
+  page: 'chats',
   title: 'Чаты',
   features: [
+    {
+      key: 'money',
+      type: 'switch',
+      title: 'Суммы в своей валюте',
+      description: 'Нажми на сумму вроде $10 млн в сообщении — покажу, сколько это. Курсы: exchangerate-api.com',
+    },
+    {
+      key: 'moneyTo',
+      type: 'select',
+      title: 'Своя валюта',
+      options: [
+        ['', 'Рубль'], ['EUR', 'Евро'], ['USD', 'Доллар'], ['UAH', 'Гривна'],
+        ['KZT', 'Тенге'], ['BYN', 'Белорусский рубль'],
+      ],
+    },
     {
       key: 'keepDeleted',
       type: 'switch',
@@ -124,6 +193,9 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
     { key: 'hideComments', type: 'switch', title: 'Скрыть кнопку комментариев' },
     { key: 'hideBotButton', type: 'switch', title: 'Скрыть кнопку меню ботов' },
     {
+      key: 'noZalgo', type: 'switch', title: 'Убирать «залипший» текст', description: 'Z̷̢a̵l̴g̶o и подобное',
+    },
+    {
       key: 'hiddenWords',
       type: 'text',
       title: 'Размывать сообщения со словами',
@@ -131,7 +203,21 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
     },
   ],
 }, {
-  title: 'Меню сообщения',
+  page: 'menu',
+  title: 'Вид меню',
+  features: [
+    {
+      key: 'menuGroup',
+      type: 'switch',
+      title: 'Главное снизу значками',
+      description: 'Ответить, скопировать, переслать и удалить встают в ряд под остальными пунктами',
+    },
+    { key: 'menuDim', type: 'switch', title: 'Размывать чат под меню' },
+    { key: 'menuSolid', type: 'switch', title: 'Меню без стекла' },
+  ],
+}, {
+  page: 'menu',
+  title: 'Свои пункты',
   features: [
     { key: 'menuSave', type: 'switch', title: 'В Избранное' },
     { key: 'menuRepeat', type: 'switch', title: 'Повторить', description: 'Отправляет тот же текст ещё раз' },
@@ -140,10 +226,84 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
     { key: 'menuSpeak', type: 'switch', title: 'Прочитать вслух' },
     { key: 'menuStats', type: 'switch', title: 'Посчитать слова и символы' },
     { key: 'menuDetails', type: 'switch', title: 'Подробности', description: 'Даты, просмотры, данные вложения' },
+    {
+      key: 'menuTranslate',
+      type: 'switch',
+      title: 'Перевести',
+      description: 'Текст уходит в Google Переводчик или в твой ИИ',
+    },
+    { key: 'menuPicture', type: 'switch', title: 'Сообщение картинкой' },
+    { key: 'menuAi', type: 'switch', title: 'Спросить ИИ о сообщении', description: 'Нужен ключ из раздела «ИИ»' },
+    {
+      key: 'menuTranscribe',
+      type: 'switch',
+      title: 'Расшифровать голосовое',
+      description: 'Без Premium, через Gemini с твоим ключом',
+    },
   ],
 }, {
+  page: 'ai',
+  title: 'Перевод',
+  features: [
+    {
+      key: 'translator', type: 'select', title: 'Переводчик', options: [['', 'Google'], ['ai', 'Мой ИИ']],
+    },
+    {
+      key: 'translateTo',
+      type: 'select',
+      title: 'Язык перевода',
+      options: [
+        ['', 'Русский'], ['en', 'Английский'], ['uk', 'Украинский'], ['de', 'Немецкий'], ['es', 'Испанский'],
+        ['fr', 'Французский'], ['tr', 'Турецкий'], ['zh-CN', 'Китайский'], ['ja', 'Японский'],
+      ],
+    },
+  ],
+}, {
+  page: 'ai',
+  title: 'ИИ',
+  features: [
+    {
+      key: 'aiProvider',
+      type: 'select',
+      title: 'Сервис',
+      options: [['', 'Gemini'], ['openai', 'ChatGPT и совместимые']],
+    },
+    {
+      key: 'aiKey',
+      type: 'text',
+      title: 'API-ключ',
+      description: 'Хранится только на этом устройстве. Запросы и тексты уходят прямо в выбранный сервис',
+      placeholder: 'Вставь свой ключ',
+      isLine: true,
+      isSecret: true,
+    },
+    {
+      key: 'aiModel',
+      type: 'text',
+      title: 'Модель',
+      description: 'Для Gemini можно не указывать',
+      placeholder: 'gemini-flash-latest',
+      isLine: true,
+    },
+    {
+      key: 'aiUrl',
+      type: 'text',
+      title: 'Адрес сервиса',
+      description: 'Только для совместимых с ChatGPT',
+      placeholder: 'https://api.openai.com/v1',
+      isLine: true,
+    },
+  ],
+}, {
+  page: 'send',
   title: 'Отправка',
   features: [
+    {
+      key: 'smartInput',
+      type: 'switch',
+      title: 'Умная строка ввода',
+      description: 'Напиши 2+2=, 10 км=, 100 usd в eur= или 15:00 мск в токио= — и появится ответ',
+    },
     {
       key: 'textStyle',
       type: 'select',
@@ -170,6 +330,7 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
     { key: 'confirmStickers', type: 'switch', title: 'Спрашивать перед отправкой стикера и GIF' },
   ],
 }, {
+  page: 'privacy',
   title: 'Экран и приватность',
   features: [
     {
@@ -236,16 +397,17 @@ export function resetFeatures() {
 }
 
 export function exportFeatures() {
-  return JSON.stringify(values);
+  // The result is meant for sharing, the key is not
+  return JSON.stringify({ ...values, aiKey: undefined });
 }
 
 export function importFeatures(json: string) {
   const parsed = JSON.parse(json) as Record<string, unknown>;
-  const imported: Record<string, FeatureValue> = {};
+  const imported: Record<string, FeatureValue> = { aiKey: getFeatureText('aiKey') };
   getAllFeatures().forEach(({ key, type }) => {
     const value = parsed[key];
     const expected = type === 'switch' ? 'boolean' : type === 'slider' ? 'number' : 'string';
-    if (typeof value === expected) imported[key] = value as FeatureValue;
+    if (key !== 'aiKey' && typeof value === expected) imported[key] = value as FeatureValue;
   });
   applyValues(imported);
 }
@@ -270,6 +432,7 @@ function applyValues(newValues: Record<string, FeatureValue>) {
 
 export function initFeatures() {
   initIosViewport();
+  void loadOwnFont();
   applyFeatures();
   document.addEventListener('visibilitychange', updateWakeLock);
 }
@@ -296,6 +459,7 @@ function buildStyles() {
   const font = getFeatureText('font');
   const avatarRadius = getFeatureNumber('avatarRadius', 50);
   const bubbleRadius = getFeatureNumber('bubbleRadius', -1);
+  const glassFill = getFeatureNumber('glassFill', GLASS_FILL_DEFAULT);
 
   // Imported settings are text from outside, so only known values reach the page styles
   if (getIsKnownOption('accent', accent)) {
@@ -312,6 +476,13 @@ function buildStyles() {
     rules.push(`body { --font-family: ${font}, system-ui, sans-serif; font-family: var(--font-family); }`);
   }
   if (avatarRadius !== 50) rules.push(`.Avatar { --radius: ${avatarRadius}% !important; }`);
+  if (glassFill !== GLASS_FILL_DEFAULT) {
+    rules.push(`html:not(.theme-dark) body.mg-iosUi { --ios-glass-fill: rgb(255 255 255 / ${glassFill}%); }
+      html.theme-dark body.mg-iosUi { --ios-glass-fill: rgb(58 58 62 / ${glassFill}%); }`);
+  }
+  if (getFeatureText('chatLines') === 'one') {
+    rules.push('.Chat .last-message { -webkit-line-clamp: 1 !important; }');
+  }
   if (bubbleRadius >= 0) {
     rules.push(`.Message { --border-radius-messages: ${bubbleRadius}px;
       --border-radius-messages-small: ${Math.min(bubbleRadius, 6)}px; }`);

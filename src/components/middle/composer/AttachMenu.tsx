@@ -19,7 +19,7 @@ import {
   getMessageVideo, getMessageVoice,
 } from '../../../global/helpers';
 import { selectOldWalletBotId } from '../../../global/selectors';
-import { IS_TOUCH_ENV } from '../../../util/browser/windowEnvironment';
+import { IS_IOS, IS_TOUCH_ENV } from '../../../util/browser/windowEnvironment';
 import buildClassName from '../../../util/buildClassName';
 import { getDebugLogs } from '../../../util/debugConsole';
 import { validateFiles } from '../../../util/files';
@@ -172,6 +172,13 @@ const AttachMenu = ({
     );
   });
 
+  const handleCameraOpen = useLastCallback(() => {
+    updateAttachmentSettings({ shouldCompress: true });
+    openSystemFilesDialog(canSendVideoAndPhoto ? 'image/*,video/*' : canSendPhotos ? 'image/*' : 'video/*', (e) => {
+      handleFileSelect(e);
+    }, true, true);
+  });
+
   const handleDocumentSelect = useLastCallback(() => {
     updateAttachmentSettings({ shouldCompress: false });
     openSystemFilesDialog(!canSendDocuments && canSendAudios
@@ -291,8 +298,9 @@ const AttachMenu = ({
               <>
                 {canSendVideoOrPhoto && !isFile && (
                   <MenuItem icon="media" onClick={handleQuickSelect} testId="attach-media">
-                    {lang(canSendVideoAndPhoto ? 'AttachmentMenuPhotoOrVideo'
-                      : (canSendPhotos ? 'AttachPhoto' : 'AttachVideo'))}
+                    {IS_IOS && canSendVideoAndPhoto ? 'Галерея' : lang(
+                      canSendVideoAndPhoto ? 'AttachmentMenuPhotoOrVideo'
+                        : (canSendPhotos ? 'AttachPhoto' : 'AttachVideo'))}
                   </MenuItem>
                 )}
                 {((canSendDocuments || canSendAudios) && !isPhotoOrVideo)
@@ -310,6 +318,9 @@ const AttachMenu = ({
                   </MenuItem>
                 )}
               </>
+            )}
+            {IS_IOS && canAttachMedia && canAttachFiles && canSendVideoOrPhoto && !isFile && (
+              <MenuItem icon="camera" className="attach-camera" onClick={handleCameraOpen}>Камера</MenuItem>
             )}
             {canAttachPolls && !editingMessage && (
               <MenuItem icon="poll" onClick={handlePollCreate}>{lang('Poll')}</MenuItem>

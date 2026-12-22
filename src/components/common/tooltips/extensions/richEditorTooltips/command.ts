@@ -9,7 +9,9 @@ import type { RichEditorTooltipItem, RichEditorTooltipsConfig } from '../../type
 import { MAIN_THREAD_ID } from '../../../../../api/types';
 
 import { getMainUsername } from '../../../../../global/helpers';
+import { getIsFeatureOn } from '../../../../../plugins/features';
 import { getPluginCommandHints } from '../../../../../plugins/pluginHost';
+import { getIsSmartQuery, getSmartHints } from '../../../../../plugins/smartInput';
 import { replaceEditorRange } from '../../../../middle/composer/helpers/richEditorComposer';
 import {
   buildBlockMatch,
@@ -33,15 +35,20 @@ export function buildCommandSuggestion(
     dismissOnOutsideClick: false,
     findSuggestionMatch: findCommandMatch,
     allow: ({ state, range }) => (
-      state.doc.textBetween(range.from, range.to).startsWith('.')
+      getIsPluginQuery(state.doc.textBetween(range.from, range.to))
         ? config.command!.isPluginHintEnabled() : config.command!.isEnabled()
     ),
-    items: ({ query }) => (query.startsWith('.') ? getPluginCommandHints(query) : filterCommands(config, query)),
+    items: ({ query }) => {
+      if (query.endsWith('=')) return getSmartHints(query);
+      return query.startsWith('.') ? getPluginCommandHints(query) : filterCommands(config, query);
+    },
     command: ({ editor: currentEditor, range, props }) => {
       const { sendBotCommand, sendQuickReply } = getActions();
       const context = config.getContext();
       if ('pluginCommand' in props) {
-        replaceEditorRange(currentEditor, range, { type: 'text', text: `${props.pluginCommand} ` });
+        replaceEditorRange(currentEditor, range, {
+          type: 'text', text: props.isAnswer ? props.pluginCommand : `${props.pluginCommand} `,
+        });
         return;
       }
       if ('shortcut' in props) {
@@ -73,8 +80,14 @@ function findCommandMatch({ $position }: { $position: ResolvedPos }): Suggestion
   const pluginMatch = text?.match(/^\.[\p{L}\d_]{0,24}$/u);
   if (pluginMatch) return buildBlockMatch($position, text!, pluginMatch[0]);
 
+  if (text && getIsFeatureOn('smartInput') && getIsSmartQuery(text)) return buildBlockMatch($position, text, text);
+
   const match = text?.match(/^\/([\w@]{0,32})$/i);
   return match ? buildBlockMatch($position, text!, match[1] || '') : null;
+}
+
+function getIsPluginQuery(query: string) {
+  return query.startsWith('.') || query.endsWith('=');
 }
 
 function filterCommands(config: RichEditorTooltipsConfig, query: string) {

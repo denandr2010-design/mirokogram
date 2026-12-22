@@ -32,6 +32,7 @@ import SettingsDoNotTranslate from './SettingsDoNotTranslate';
 import SettingsEditProfile from './SettingsEditProfile';
 import SettingsExperimental from './SettingsExperimental';
 import SettingsFeatures from './SettingsFeatures';
+import SettingsFeaturesPage from './SettingsFeaturesPage';
 import SettingsGeneral from './SettingsGeneral';
 import SettingsGeneralBackground from './SettingsGeneralBackground';
 import SettingsGeneralBackgroundColor from './SettingsGeneralBackgroundColor';
@@ -376,6 +377,10 @@ const Settings = ({
       case SettingsScreens.Features:
         return (
           <SettingsFeatures isActive={isScreenActive} onReset={handleReset} />
+        );
+      case SettingsScreens.FeaturesPage:
+        return (
+          <SettingsFeaturesPage isActive={isScreenActive} onReset={handleReset} />
         );
       case SettingsScreens.Plugins:
         return (

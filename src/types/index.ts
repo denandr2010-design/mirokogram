@@ -330,6 +330,7 @@ export enum SettingsScreens {
   Speech,
   Plugins,
   Features,
+  FeaturesPage,
 }
 
 export type StickerSetOrReactionsSetOrRecent = Pick<ApiStickerSet, (

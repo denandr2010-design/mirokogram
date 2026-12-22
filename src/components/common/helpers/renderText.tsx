@@ -12,6 +12,7 @@ import {
 } from '../../../util/emoji/emoji';
 import splitEmoji from '../../../util/emoji/splitEmoji';
 import { compact } from '../../../util/iteratees';
+import { getIsFeatureOn } from '../../../plugins/features';
 
 import MentionLink from '../../middle/message/MentionLink';
 import SafeLink from '../SafeLink';
@@ -24,6 +25,10 @@ export type TextFilter = (
 const SIMPLE_MARKDOWN_REGEX = /(\*\*|__).+?\1/g;
 const LINE_BREAK_REGEX = /\r\n|\r|\n/g;
 
+// Living languages put at most two marks on a letter
+// eslint-disable-next-line no-misleading-character-class
+const STACKED_MARKS_REGEX = /[\u0300-\u036f\u0483-\u0489\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]{3,}/g;
+
 export default function renderText(
   part: TextPart,
   filters: Array<TextFilter> = ['emoji'],
@@ -34,6 +39,8 @@ export default function renderText(
   if (typeof part !== 'string') {
     return [part];
   }
+
+  if (getIsFeatureOn('noZalgo')) part = part.replace(STACKED_MARKS_REGEX, '');
 
   return compact(filters.reduce((text, filter) => {
     switch (filter) {

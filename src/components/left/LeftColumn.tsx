@@ -236,6 +236,9 @@ function LeftColumn({
           openSettingsScreen({ screen: SettingsScreens.Main });
           return;
 
+        case SettingsScreens.FeaturesPage:
+          openSettingsScreen({ screen: SettingsScreens.Features });
+          return;
         case SettingsScreens.GeneralChatBackground:
           openSettingsScreen({ screen: SettingsScreens.General });
           return;

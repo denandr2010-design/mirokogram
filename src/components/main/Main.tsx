@@ -89,6 +89,7 @@ import RightColumn from '../right/RightColumn';
 import StoryDraftsModal from '../story/publish/StoryDraftsModal.async';
 import StoryPublisher from '../story/publish/StoryPublisher.async';
 import StoryViewer from '../story/StoryViewer.async';
+import AiChat from './AiChat';
 import AttachBotRecipientPicker from './AttachBotRecipientPicker.async';
 import BotTrustModal from './BotTrustModal.async';
 import DeleteFolderDialog from './DeleteFolderDialog.async';
@@ -709,6 +710,7 @@ const Main = ({
       <ForwardRecipientPicker isOpen={isForwardModalOpen} />
       <DraftRecipientPicker requestedDraft={requestedDraft} />
       <Dialogs />
+      <AiChat />
       <PluginDialog />
       <AudioPlayer noUi />
       <FloatingRoundVideo />

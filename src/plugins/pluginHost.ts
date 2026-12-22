@@ -117,6 +117,7 @@ export type PluginCommandHint = {
   pluginCommand: string;
   description: string;
   isPinned?: boolean;
+  isAnswer?: boolean;
 };
 
 export type PluginHintStyle = {

@@ -11,3 +11,13 @@
   font-size: 0.875rem;
   color: var(--color-text-secondary);
 }
+
+.secret :global(.form-control) {
+  -webkit-text-security: disc;
+}
+
+.stickyPreview {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+}

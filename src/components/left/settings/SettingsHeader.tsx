@@ -11,6 +11,7 @@ import useMultiClick from '../../../hooks/useMultiClick';
 import Button from '../../ui/Button';
 import DropdownMenu from '../../ui/DropdownMenu';
 import MenuItem from '../../ui/MenuItem';
+import FeaturePageTitle from './FeaturePageTitle';
 import SettingsSearchInput from './search/SettingsSearchInput';
 
 type OwnProps = {
@@ -104,6 +105,8 @@ const SettingsHeader = ({
         return <h3>{lang('SettingsExperimental')}</h3>;
       case SettingsScreens.Features:
         return <h3>Настройки Mirokogram</h3>;
+      case SettingsScreens.FeaturesPage:
+        return <FeaturePageTitle />;
       case SettingsScreens.Plugins:
         return <h3>Плагины</h3>;
 

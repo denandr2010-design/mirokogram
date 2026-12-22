@@ -157,6 +157,104 @@ html body.mg-iosUi.no-glass-effect {
       }
     }
 
+    // The attachment menu is a capsule of icons over the input, with the camera apart from it
+
+    .AttachMenu--menu {
+      position: static;
+
+      .bubble {
+        scrollbar-width: none;
+
+        position: fixed;
+        inset: auto 0.5rem calc(4.25rem + env(safe-area-inset-bottom)) !important;
+        transform-origin: 0 100% !important;
+
+        overflow: auto hidden;
+        display: flex;
+        gap: 0.125rem;
+        align-items: center;
+
+        width: auto !important;
+        min-width: 0 !important;
+        max-width: none !important;
+        height: 3.75rem;
+        padding: 0.3125rem !important;
+        border-radius: 1.875rem;
+
+        @include ios-glass.surface;
+
+        &:not(.open) {
+          opacity: 0;
+        }
+
+        &:not(.shown) {
+          display: none;
+        }
+      }
+
+      .MenuItem {
+        flex: 1 0 3rem;
+        justify-content: center;
+
+        width: auto;
+        height: 3.125rem;
+        margin: 0;
+        padding: 0;
+        border-radius: 1.5625rem;
+
+        font-size: 0;
+
+        * {
+          font-size: 0;
+        }
+
+        > .icon,
+        > .icon::before {
+          margin: 0;
+          font-size: 1.625rem;
+        }
+
+        img,
+        svg {
+          width: 1.625rem;
+          height: 1.625rem;
+          margin: 0;
+        }
+
+        &:first-child {
+          flex: 0 0 auto;
+          gap: 0.5rem;
+
+          padding-inline: 0.875rem 1.125rem;
+
+          font-size: 1rem;
+          color: var(--color-primary);
+          white-space: nowrap;
+
+          background-color: color-mix(in srgb, var(--color-primary) 24%, transparent);
+        }
+
+        &.media-disabled {
+          font-size: 0.875rem;
+          white-space: normal;
+        }
+      }
+
+      .MenuSeparator {
+        display: none;
+      }
+
+      .attach-camera {
+        position: sticky;
+        right: -0.3125rem;
+
+        flex-shrink: 0;
+        order: 1;
+
+        background-color: color-mix(in srgb, var(--color-text) 16%, var(--color-background));
+      }
+    }
+
     // The column itself ends at the keyboard
     &.keyboard-visible .MessageList {
       bottom: 0;

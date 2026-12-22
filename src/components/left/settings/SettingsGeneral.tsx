@@ -9,7 +9,7 @@ import type { IRadioOption } from '../../ui/RadioGroup';
 import { SettingsScreens } from '../../../types';
 
 import { selectSharedSettings } from '../../../global/selectors/sharedState';
-import { IS_IOS } from '../../../util/browser/windowEnvironment';
+import { applyMessageTextSize } from '../../../util/messageTextSize';
 import { getSystemTheme } from '../../../util/systemTheme';
 
 import useHistoryBack from '../../../hooks/useHistoryBack';
@@ -71,17 +71,6 @@ const SettingsGeneral = ({
     value: 'dark',
   }];
 
-  const handleMessageTextSizeChange = useCallback((newSize: number) => {
-    document.documentElement.style.setProperty(
-      '--composer-text-size', `${Math.max(newSize, IS_IOS ? 16 : 15)}px`,
-    );
-    document.documentElement.style.setProperty('--message-meta-height', `${Math.floor(newSize * 1.25)}px`);
-    document.documentElement.style.setProperty('--message-text-size', `${newSize}px`);
-    document.documentElement.setAttribute('data-message-text-size', newSize.toString());
-
-    setSharedSettingOption({ messageTextSize: newSize });
-  }, []);
-
   const handleAppearanceThemeChange = useCallback((value: string) => {
     const newTheme = value === 'auto' ? getSystemTheme() : value as ThemeKey;
 
@@ -113,7 +102,7 @@ const SettingsGeneral = ({
           max={20}
           value={messageTextSize}
           testId="text-size-slider"
-          onChange={handleMessageTextSizeChange}
+          onChange={applyMessageTextSize}
         />
         <Row
           before={<RowIcon name="appearance-filled" color="orange" />}
