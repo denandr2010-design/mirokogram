@@ -145,7 +145,7 @@ const ChatListPanes = ({
       />
       {(isMobile || isTablet) && (
         <AudioPlayer
-          className={styles.panePlayer}
+          className={buildClassName(styles.panePlayer, 'PanePlayer')}
           isCompact
           onPaneStateChange={setPlayerState}
         />

@@ -18,6 +18,7 @@ import { resolveTransitionName } from '../../../util/resolveTransitionName';
 import { getFeatureText, getIsFeatureOn } from '../../../plugins/features';
 import useFeatures from '../ios/useFeatures';
 
+import useAppLayout from '../../../hooks/useAppLayout';
 import useFolderTabs from '../../../hooks/useFolderTabs';
 import useHistoryBack from '../../../hooks/useHistoryBack';
 import { useIntersectionObserver } from '../../../hooks/useIntersectionObserver';
@@ -27,6 +28,7 @@ import useLastCallback from '../../../hooks/useLastCallback';
 import useScrolledState from '../../../hooks/useScrolledState';
 import useShowTransition from '../../../hooks/useShowTransition';
 
+import AudioPlayer from '../../middle/panes/AudioPlayer';
 import StoryRibbon from '../../story/StoryRibbon';
 import Transition from '../../ui/Transition';
 import ChatFolderTabList from './ChatFolderTabList';
@@ -88,6 +90,8 @@ const ChatFolders = ({
     const activeList = transitionRef.current?.querySelector<HTMLElement>('.chat-list.Transition_slide-active');
     updateScrollState(activeList ?? undefined);
   }, [activeChatFolder, updateScrollState]);
+
+  const { isMobile } = useAppLayout();
 
   const { ref, shouldRender: shouldRenderStoryRibbon } = useShowTransition({
     isOpen: isStoryRibbonShown && !getIsFeatureOn('hideStories'),
@@ -264,6 +268,11 @@ const ChatFolders = ({
         ) : shouldRenderPlaceholder ? (
           <div ref={placeholderRef} className="tabs-placeholder" />
         ) : undefined}
+        {isMobile && getIsFeatureOn('iosUi') && (
+          <div className="ios-list-player">
+            <AudioPlayer isCompact />
+          </div>
+        )}
         <Transition
           ref={transitionRef}
           name={resolveTransitionName('slideOptimized', animationLevel, shouldSkipHistoryAnimations, lang.isRtl)}

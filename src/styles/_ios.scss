@@ -501,10 +501,43 @@ html.ios-gap {
             top: calc(var(--ios-header-height) + 0.125rem);
           }
 
+          .ios-list-player {
+            top: calc(var(--ios-header-height) + 0.25rem);
+          }
+
+          .with-tabs .ios-list-player {
+            top: calc(var(--ios-header-height) + 3.375rem);
+          }
+
           .tabs-placeholder {
             height: 0;
           }
         }
+      }
+
+      // The player stays under the folders while the list scrolls. The one in the list only keeps room for it
+      .ios-list-player {
+        position: absolute;
+        z-index: 11;
+        inset: 0.25rem 0.5rem auto;
+
+        > div {
+          transform: none;
+          opacity: 1;
+          background-color: transparent;
+          animation: ios-player-in 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+
+          @include ios-glass.surface;
+        }
+      }
+
+      .with-tabs .ios-list-player {
+        top: 3.375rem;
+      }
+
+      .ChatFolders .PanePlayer,
+      .ChatFolders .ChatListPanes:has(> .PanePlayer:only-child) {
+        visibility: hidden;
       }
 
       @supports (animation-timeline: --ios-chats) {
@@ -518,7 +551,8 @@ html.ios-gap {
           animation-range: 0 3.25rem;
         }
 
-        .ios-over-list ~ .Transition .ChatFolders:not(.with-story-ribbon) .mg-folder-tabs {
+        .ios-over-list ~ .Transition .ChatFolders:not(.with-story-ribbon) .mg-folder-tabs,
+        .ios-over-list ~ .Transition .ChatFolders:not(.with-story-ribbon) .ios-list-player {
           animation: ios-folders-up linear both;
           animation-timeline: --ios-chats;
           animation-range: 0 3.25rem;
@@ -932,10 +966,17 @@ html.ios-gap {
 
     // Chat
 
+    // The player comes under the header, as in the native app, and moves only what is below
+    .IslandPlayer {
+      top: calc(var(--middle-header-height) + var(--middle-header-gap));
+      animation: ios-player-in 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+    }
+
     .MiddleHeader {
       top: env(safe-area-inset-top);
 
       height: 3rem;
+      margin-top: var(--middle-panel-inline-padding);
       padding: 0;
 
       background: none;
@@ -1127,5 +1168,12 @@ html.ios-gap {
 @keyframes ios-folders-up {
   to {
     transform: translateY(-3.25rem);
+  }
+}
+
+@keyframes ios-player-in {
+  from {
+    transform: translateY(-1.5rem) scale(0.96);
+    opacity: 0;
   }
 }
