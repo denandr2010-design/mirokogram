@@ -10,13 +10,13 @@ import { applyMessageTextSize } from '../../../util/messageTextSize';
 import { clearDeletedMessages, loadDeletedMessages } from '../../../plugins/deletedMessages';
 import { getFeaturePageKey } from '../../../plugins/featurePage';
 import {
-  FEATURE_SECTIONS, getFeatureText, getIsFeatureOn, setFeature, subscribeToFeatures,
+  FEATURE_SECTIONS, getIsFeatureOn, setFeature, subscribeToFeatures,
 } from '../../../plugins/features';
 import {
   cleanStore, createStore, getShareState, shareOwnLook, subscribeToLooks, unshareOwnLook,
 } from '../../../plugins/looks/sharedLooks';
 import { askInDialog, showPluginDialog } from '../../../plugins/pluginHost';
-import { addOwnMedia, getHasOwnMedia, type OwnMediaKind } from '../../../plugins/profileLook';
+import { addOwnMedia, getHasOwnMedia } from '../../../plugins/profileLook';
 
 import useSelector from '../../../hooks/data/useSelector';
 import useDerivedState from '../../../hooks/useDerivedState';
@@ -31,6 +31,7 @@ import Slider from '../../gili/primitives/Slider';
 import SliderField from '../../gili/templates/SliderField';
 import SwitchField from '../../gili/templates/SwitchField';
 import ChatThemesPicker from './ChatThemesPicker';
+import DecorEditor from './DecorEditor';
 import FeatureField from './FeatureField';
 import FeaturePreview from './FeaturePreview';
 import { PERFORMANCE_OPTIONS } from './SettingsPerformance';
@@ -61,13 +62,6 @@ const OWN_MEDIA = [
     icon: 'user',
     title: 'Добавить свою рамку',
     newTitle: 'Заменить свою рамку',
-  },
-  {
-    kind: 'decor',
-    featureKey: 'avatarDecor',
-    icon: 'star',
-    title: 'Добавить своё украшение',
-    newTitle: 'Заменить своё украшение',
   },
 ] as const;
 
@@ -153,11 +147,6 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
     await runShare(createStore, 'Группа создана. Теперь нажми «Показать всем»');
   });
 
-  const handleResetDecor = useLastCallback(() => {
-    setFeature('decorSize', 100);
-    ['decorX', 'decorY', 'decorAngle'].forEach((key) => setFeature(key, 0));
-  });
-
   const handleCleanStore = useLastCallback(async () => {
     const question = 'Из группы Mirokogram Looks удалятся чужая переписка, записи о входе и устаревшие оформления. '
       + 'Твои сообщения и действующие оформления останутся.';
@@ -168,7 +157,7 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
     }, () => (count ? `Удалено сообщений: ${count}` : 'Мусора нет'));
   });
 
-  const handlePictureChange = useLastCallback(async (e: ChangeEvent<HTMLInputElement>, kind: OwnMediaKind) => {
+  const handlePictureChange = useLastCallback(async (e: ChangeEvent<HTMLInputElement>, kind: 'banner' | 'frame') => {
     const input = e.currentTarget;
     const file = input.files?.[0];
     if (!file) return;
@@ -230,7 +219,7 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
                   />
                   <input
                     type="file"
-                    accept={kind === 'decor' ? 'image/*' : 'image/*,video/*'}
+                    accept="image/*,video/*"
                     className={styles.file}
                     aria-label={title}
                     onChange={(e) => handlePictureChange(e, kind)}
@@ -239,9 +228,9 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
               ))}
             </Island>
             <IslandDescription>
-              Для баннера и рамки подойдут фото, гифка или видео. Рамка с прозрачной серединой ложится поверх
-              аватарки. Для украшения бери PNG или гифку без фона, место и размер настраиваются ниже.
+              Подойдут фото, гифка или видео. Рамка с прозрачной серединой ложится поверх аватарки.
             </IslandDescription>
+            <DecorEditor />
             <Island>
               {share.canCreateStore ? (
                 <Row
@@ -302,18 +291,11 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
           <>
             <IslandTitle>{title}</IslandTitle>
             <Island key={title}>
-              {features.filter(({ dependsOn }) => !dependsOn || getFeatureText(dependsOn)).map((feature) => (
+              {features.map((feature) => (
                 <div key={feature.key} className={styles.featureRow} data-feature-row={feature.key}>
                   <FeatureField feature={feature} />
                 </div>
               ))}
-              {features.some(({ key }) => key === 'avatarDecor') && getFeatureText('avatarDecor') && (
-                <Row
-                  title="Сбросить подгонку украшения"
-                  dividerInset={RowDividerInset.Edge}
-                  onClick={handleResetDecor}
-                />
-              )}
             </Island>
           </>
         ))}

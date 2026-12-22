@@ -45,6 +45,7 @@ import { getPeerColorClass } from '../../hooks/usePeerColor';
 import OptimizedVideo from '../ui/OptimizedVideo';
 import AvatarStoryCircle from './AvatarStoryCircle';
 import Icon from './icons/Icon';
+import LookDecor from './profile/LookDecor';
 import LookVideo from './profile/LookVideo';
 
 import './Avatar.scss';
@@ -412,6 +413,7 @@ const Avatar = ({
       {lookUserId && pxSize >= MIN_FRAME_VIDEO_SIZE && (
         <LookVideo kind="frame" userId={user!.isSelf ? undefined : lookUserId} />
       )}
+      {lookUserId && <LookDecor userId={user!.isSelf ? undefined : lookUserId} />}
       {hasStoryCircle && (
         <AvatarStoryCircle
           peerId={realPeer.id}

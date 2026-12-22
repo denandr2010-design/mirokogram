@@ -42,10 +42,9 @@ const DRAWINGS: Record<string, string> = {
 };
 
 export const DECOR_OPTIONS: [value: string, label: string][] = [
-  ['', 'Нет'], ['halo', 'Нимб'], ['goldHalo', 'Золотой нимб'], ['horns', 'Рожки'], ['ears', 'Ушки'],
+  ['halo', 'Нимб'], ['goldHalo', 'Золотой нимб'], ['horns', 'Рожки'], ['ears', 'Ушки'],
   ['wings', 'Крылья'],
   ['crown', 'Корона'], ['headphones', 'Наушники'], ['sakura', 'Сакура'], ['sparks', 'Искры'], ['santa', 'Новый год'],
-  ['picture', 'Своё'],
 ];
 
 export function getDecorImage(key: string) {

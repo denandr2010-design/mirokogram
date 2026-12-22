@@ -3,9 +3,9 @@ import type { ApiLookMessage, ApiStoreMessage } from '../../api/gramjs/methods/l
 // Protection from those who flood the common group. Everybody's client skips the flooders by itself, and the client of
 // the owner also cleans the group.
 
-// An honest client keeps up to four messages, and twice as many for a moment while it replaces them
+// An honest client keeps up to six messages, and twice as many for a moment while it replaces them
 export const MAX_USER_MESSAGES = 12;
-const FLOOD_MESSAGES = 20;
+const FLOOD_MESSAGES = 30;
 const FLOOD_PERIOD = 60 * 60;
 const SHARE_PAUSE = 5 * 60 * 1000;
 const MAX_SHARES_PER_DAY = 10;

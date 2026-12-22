@@ -303,6 +303,42 @@ body.mg-typingCursor .messages-layout [contenteditable] {
   to { transform: rotate(360deg); }
 }
 
+// A decoration of an avatar. In lists it is kept small, or it would cover the neighbors
+.mg-decor {
+  --decor-max: 1.2;
+
+  pointer-events: none;
+
+  position: absolute;
+  z-index: 2;
+  inset: -30%;
+
+  // The shift is given in percents of the avatar, and `translate` counts them from this wider box
+  translate: calc(var(--decor-x) * 1% / 1.6) calc(var(--decor-y) * 1% / 1.6);
+  scale: min(var(--decor-size), var(--decor-max));
+
+  background: center / contain no-repeat;
+
+  .ProfileInfo &,
+  .mg-hero &,
+  .mg-ownProfile & {
+    --decor-max: 2;
+
+    animation: mg-float 2.2s ease-in-out infinite alternate;
+  }
+
+  body.mg-profileStill & {
+    animation: none;
+  }
+}
+
+// The text of a row lies over the decoration of its avatar
+.Chat .info > .info-row,
+.Chat .info > .subtitle {
+  position: relative;
+  z-index: 1;
+}
+
 @keyframes mg-float {
   from { transform: translateY(1.5%); }
   to { transform: translateY(-2.5%); }

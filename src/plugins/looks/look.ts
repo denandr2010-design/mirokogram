@@ -3,18 +3,23 @@ import { DECOR_OPTIONS, getDecorImage } from './decor';
 // How a profile looks: the same rules draw the user's own look and the looks of other Mirokogram users. A look of
 // another person comes from outside, so it holds only names from the lists below and never any styles of its own.
 
+export type Decor = {
+  key: string;
+  // Percents of the avatar and degrees
+  size: number;
+  x: number;
+  y: number;
+  angle: number;
+  isBehind: boolean;
+};
+
 export type Look = {
   banner: string;
   dim: number;
   isInList: boolean;
   shape: string;
   ring: string;
-  decor: string;
-  // Percents of the avatar and degrees
-  decorSize?: number;
-  decorX?: number;
-  decorY?: number;
-  decorAngle?: number;
+  decors: Decor[];
   color: string;
   font: string;
   glow: string;
@@ -79,13 +84,14 @@ export const GLOW_BY_COLOR = 'auto';
 
 const SMALL_FONTS = new Set(['unbounded', 'pixel']);
 const MAX_DIM = 80;
+export const MIN_DECOR_SIZE = 30;
 export const MAX_DECOR_SIZE = 180;
 export const MAX_DECOR_SHIFT = 60;
-// In lists a large decoration would cover the neighbors
-const MAX_DECOR_SIZE_IN_LISTS = 120;
-// Twenty units of the drawing on each side stick out of the avatar
-const DECOR_INSET = '-30%';
-const DECOR_BOX = 1.6;
+export const MAX_DECORS = 4;
+// Pictures of the user's own in the order of their places in the store
+export const OWN_DECOR_KEYS = ['picture', 'picture2', 'picture3'];
+export const DEFAULT_DECOR: Decor = { key: '', size: 100, x: 0, y: 0, angle: 0, isBehind: false };
+const DECOR_KEYS = new Set([...DECOR_OPTIONS.map(([key]) => key), ...OWN_DECOR_KEYS]);
 
 export function parseLook(json: string): Look | undefined {
   let source: Record<string, unknown>;
@@ -100,11 +106,6 @@ export function parseLook(json: string): Look | undefined {
     const value = source[key];
     return typeof value === 'string' && (value === extra || Object.hasOwn(allowed, value)) ? value : '';
   };
-  const pickNumber = (key: string, min: number, max: number, fallback: number) => {
-    const value = Number(source[key] ?? fallback);
-    return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
-  };
-  const decors = Object.fromEntries(DECOR_OPTIONS);
   const dim = Number(source.dim);
   return {
     banner: pick('banner', PROFILE_GRADIENTS, OWN_PICTURE),
@@ -112,20 +113,51 @@ export function parseLook(json: string): Look | undefined {
     isInList: source.isInList === true,
     shape: pick('shape', { ...AVATAR_SHAPES, squircle: 1 }),
     ring: pick('ring', PROFILE_GRADIENTS, OWN_PICTURE),
-    decor: pick('decor', decors, OWN_PICTURE),
-    decorSize: pickNumber('decorSize', 30, MAX_DECOR_SIZE, 100),
-    decorX: pickNumber('decorX', -MAX_DECOR_SHIFT, MAX_DECOR_SHIFT, 0),
-    decorY: pickNumber('decorY', -MAX_DECOR_SHIFT, MAX_DECOR_SHIFT, 0),
-    decorAngle: pickNumber('decorAngle', -180, 180, 0),
+    // The first looks had one decoration
+    decors: parseDecors(source.decors || [{
+      key: source.decor, size: source.decorSize, x: source.decorX, y: source.decorY, angle: source.decorAngle,
+    }]),
     color: pick('color', PROFILE_GRADIENTS),
     font: pick('font', NAME_FONTS),
     glow: pick('glow', GLOW_COLORS, GLOW_BY_COLOR),
   };
 }
 
+export function parseDecors(source: unknown): Decor[] {
+  if (!Array.isArray(source)) return [];
+  return source.filter((item) => item && typeof item === 'object' && DECOR_KEYS.has(item.key))
+    .slice(0, MAX_DECORS)
+    .map((item: Record<string, unknown>) => {
+      const pickNumber = (key: 'size' | 'x' | 'y' | 'angle', min: number, max: number) => {
+        const value = Number(item[key] ?? DEFAULT_DECOR[key]);
+        return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : DEFAULT_DECOR[key];
+      };
+      return {
+        key: String(item.key),
+        size: pickNumber('size', MIN_DECOR_SIZE, MAX_DECOR_SIZE),
+        x: pickNumber('x', -MAX_DECOR_SHIFT, MAX_DECOR_SHIFT),
+        y: pickNumber('y', -MAX_DECOR_SHIFT, MAX_DECOR_SHIFT),
+        angle: pickNumber('angle', -180, 180),
+        isBehind: item.isBehind === true,
+      };
+    });
+}
+
+export function getIsOwnDecor(key: string) {
+  return OWN_DECOR_KEYS.includes(key);
+}
+
+export function buildDecors(decors: Decor[], getOwnUrl: (key: string) => string | undefined) {
+  return decors.flatMap((decor) => {
+    const ownUrl = getIsOwnDecor(decor.key) ? getOwnUrl(decor.key) : undefined;
+    const image = ownUrl ? `url("${ownUrl}")` : getDecorImage(decor.key);
+    return image ? [{ ...decor, image }] : [];
+  });
+}
+
 export function buildLookRules(
   look: Look,
-  media: { banner?: LookMedia; frame?: LookMedia; decor?: LookMedia },
+  media: { banner?: LookMedia; frame?: LookMedia },
   { avatar, name, profile, row }: LookPlaces,
   isStill: boolean,
 ) {
@@ -165,14 +197,13 @@ export function buildLookRules(
     }
   }
 
-  rules.push(...buildAvatarRules(look, media, avatar, profile, isStill), ...buildNameRules(look, name));
+  rules.push(...buildAvatarRules(look, media.frame, avatar, isStill), ...buildNameRules(look, name));
   return rules.join('\n');
 }
 
 function buildAvatarRules(
-  look: Look, media: { frame?: LookMedia; decor?: LookMedia }, avatar: string, profile: string, isStill: boolean,
+  { shape, ring, decors }: Look, frame: LookMedia | undefined, avatar: string, isStill: boolean,
 ) {
-  const { shape, ring, decor } = look;
   const rules: string[] = [];
   const polygon = AVATAR_SHAPES[shape];
   if (polygon) {
@@ -185,7 +216,7 @@ function buildAvatarRules(
   // What lies under the picture is `::before`, and what lies over it is `::after`
   const clip = `border-radius: ${polygon ? 0 : 'var(--radius)'}; ${polygon ? `clip-path: ${polygon};` : ''}`;
   const colors = PROFILE_GRADIENTS[ring];
-  const ownFrame = ring === OWN_PICTURE ? media.frame : undefined;
+  const ownFrame = ring === OWN_PICTURE ? frame : undefined;
   if (ownFrame && !ownFrame.isOverlay) {
     rules.push(`${avatar} > .inner { scale: 0.86; }
       ${avatar}::before { content: ""; position: absolute; z-index: -1; inset: 0; ${clip}
@@ -205,18 +236,7 @@ function buildAvatarRules(
         background: url("${ownFrame.url}") center / contain no-repeat; }`);
   }
 
-  const decorImage = decor === OWN_PICTURE ? media.decor && getMediaImage(media.decor) : getDecorImage(decor);
-  if (decorImage) {
-    const { decorSize = 100, decorX = 0, decorY = 0, decorAngle = 0 } = look;
-    // The shift is given in percents of the avatar, and `translate` counts them from the wider box of the drawing
-    rules.push(`${avatar}::after { content: ""; position: absolute; z-index: 2; inset: ${DECOR_INSET};
-        pointer-events: none; border-radius: 0; background: ${decorImage} center / contain no-repeat;
-        translate: ${decorX / DECOR_BOX}% ${decorY / DECOR_BOX}%; rotate: ${decorAngle}deg;
-        scale: ${Math.min(decorSize, MAX_DECOR_SIZE_IN_LISTS) / 100}; }
-      ${avatar}:is(${profile} *)::after { scale: ${decorSize / 100};
-        ${isStill ? '' : 'animation: mg-float 2.2s ease-in-out infinite alternate;'} }`);
-  }
-  if (rules.length) rules.push(`${avatar} { isolation: isolate; }`);
+  if (rules.length || decors.length) rules.push(`${avatar} { isolation: isolate; }`);
   return rules;
 }
 

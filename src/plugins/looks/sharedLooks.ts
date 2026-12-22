@@ -8,15 +8,17 @@ import { MAIN_IDB_STORE } from '../../util/browser/idb';
 import { fetchBlob } from '../../util/files';
 import * as mediaLoader from '../../util/mediaLoader';
 import { callApi } from '../../api/gramjs';
-import { getFeatureText, getIsFeatureOn, subscribeToFeatures } from '../features';
+import { getIsFeatureOn, subscribeToFeatures } from '../features';
 import {
-  buildPoster, getOwnLook, getOwnMediaBlob, MEDIA_FEATURES, OWN_MEDIA_KINDS, type OwnMediaKind,
+  buildPoster, DECOR_KINDS, getIsOwnMediaUsed, getOwnLook, getOwnMediaBlob, OWN_MEDIA_KINDS, type OwnMediaKind,
 } from '../profileLook';
 import {
   checkCanShare, dropFlooders, findFlooders, findJunk, getIsLookHidden, noteShare, toggleLookHidden,
 } from './guard';
 import { readImageSize } from './imageSize';
-import { buildLookRules, type Look, type LookMedia, OWN_PICTURE, parseLook } from './look';
+import {
+  buildDecors, buildLookRules, type Look, type LookMedia, OWN_DECOR_KEYS, OWN_PICTURE, parseLook,
+} from './look';
 
 export type BadgeType = 'user' | 'owner';
 
@@ -29,10 +31,13 @@ const OWNER_USERNAMES = new Set(['ksoneq', 'kskiil']);
 const TAG = '#mglook';
 const LOOK_PREFIX = `${TAG} look `;
 const MEDIA_PREFIXES: Record<OwnMediaKind, string> = {
-  banner: `${TAG} banner`, frame: `${TAG} frame`, decor: `${TAG} decor`,
+  banner: `${TAG} banner`,
+  frame: `${TAG} frame`,
+  decor: `${TAG} decor`,
+  decor2: `${TAG} decor2`,
+  decor3: `${TAG} decor3`,
 };
-const MEDIA_TITLES: Record<OwnMediaKind, string> = { banner: 'Баннер', frame: 'Рамка', decor: 'Украшение' };
-const LOOK_FIELDS = { banner: 'banner', frame: 'ring', decor: 'decor' } as const;
+const MEDIA_TITLES: Partial<Record<OwnMediaKind, string>> = { banner: 'Баннер', frame: 'Рамка' };
 const OVERLAY_MARK = ' over';
 const CACHE_KEY = 'mirokogram-looks';
 const REFRESH_INTERVAL = 10 * 60 * 1000;
@@ -68,11 +73,14 @@ export function initSharedLooks() {
   isStarted = true;
   subscribeToFeatures(() => {
     scheduleApply();
+    listeners.forEach((listener) => listener());
     loadShownMedia();
   });
   void MAIN_IDB_STORE.get<{ looks: [string, SharedLook][]; ownerId?: string }>(CACHE_KEY).then((cached) => {
     if (!cached || isFetched) return;
-    looks = new Map(cached.looks);
+    // What an older version has saved is read as a message would be
+    looks = new Map(cached.looks.map(([userId, shared]) => (
+      [userId, { ...shared, look: parseLook(JSON.stringify(shared.look))! }])));
     ownerId = cached.ownerId;
     update();
   }).catch(() => undefined);
@@ -95,7 +103,14 @@ export function getBadge(userId: string): BadgeType | undefined {
   return looks.has(userId) || userId === getGlobal().currentUserId ? 'user' : undefined;
 }
 
-export function getSharedVideoUrl(userId: string, kind: OwnMediaKind) {
+export function getSharedDecors(userId: string) {
+  const shared = looks.get(userId);
+  if (!shared || !getIsLookShown(userId)) return undefined;
+  const own = getIsFeatureOn('othersMedia') ? media.get(userId) : undefined;
+  return buildDecors(shared.look.decors, (key) => own?.[DECOR_KINDS[OWN_DECOR_KEYS.indexOf(key)]]?.url);
+}
+
+export function getSharedVideoUrl(userId: string, kind: 'banner' | 'frame') {
   const current = media.get(userId)?.[kind];
   return current?.isVideo && getIsLookShown(userId) && getIsFeatureOn('othersMedia')
     && !getIsFeatureOn('profileStill') ? current.url : undefined;
@@ -125,11 +140,11 @@ export async function shareOwnLook() {
   const look = getOwnLook();
   const parts: ApiLookPart[] = [];
   for (const kind of OWN_MEDIA_KINDS) {
-    if (getFeatureText(MEDIA_FEATURES[kind]) !== OWN_PICTURE) continue;
+    if (!getIsOwnMediaUsed(kind)) continue;
     const own = await getOwnMediaBlob(kind);
     if (!own) continue;
     if (own.data.size > MAX_MEDIA_SIZE) {
-      throw new Error(`${MEDIA_TITLES[kind]} больше 10 МБ: для других выбери файл поменьше`);
+      throw new Error(`${MEDIA_TITLES[kind] || 'Украшение'} больше 10 МБ: для других выбери файл поменьше`);
     }
     const type = own.data.type || 'image/jpeg';
     parts.push({
@@ -225,7 +240,18 @@ function forgetLook(userId: string) {
 
 function getMessageKind(text: string) {
   if (text.startsWith(LOOK_PREFIX)) return parseLook(text.slice(LOOK_PREFIX.length)) && 'look';
-  return OWN_MEDIA_KINDS.find((kind) => text.startsWith(MEDIA_PREFIXES[kind]));
+  return getMediaKind(text);
+}
+
+function getMediaKind(text: string) {
+  return OWN_MEDIA_KINDS.find((kind) => (
+    text === MEDIA_PREFIXES[kind] || text === `${MEDIA_PREFIXES[kind]}${OVERLAY_MARK}`));
+}
+
+function getIsMediaUsed({ banner, ring, decors }: Look, kind: OwnMediaKind) {
+  if (kind === 'banner') return banner === OWN_PICTURE;
+  if (kind === 'frame') return ring === OWN_PICTURE;
+  return decors.some(({ key }) => key === OWN_DECOR_KEYS[DECOR_KINDS.indexOf(kind)]);
 }
 
 function getIsLookShown(userId: string) {
@@ -278,10 +304,10 @@ function collectLooks(messages: ApiLookMessage[]) {
       current.look ||= parseLook(text.slice(LOOK_PREFIX.length));
       return;
     }
-    const kind = OWN_MEDIA_KINDS.find((key) => text.startsWith(MEDIA_PREFIXES[key]));
+    const kind = getMediaKind(text);
     if (!kind || current[kind] || !documentId || !mimeType) return;
     if (!MEDIA_TYPES.test(mimeType) || !size || size > MAX_MEDIA_SIZE) return;
-    if (kind === 'decor' && mimeType.startsWith('video/')) return;
+    if (kind.startsWith('decor') && mimeType.startsWith('video/')) return;
     current[kind] = { documentId, mimeType, size, isOverlay: text.endsWith(OVERLAY_MARK) };
   });
   return new Map([...found].filter((entry): entry is [string, SharedLook] => Boolean(entry[1].look)));
@@ -299,7 +325,7 @@ async function loadMedia(userId: string) {
   const shared = looks.get(userId)!;
   await Promise.all(OWN_MEDIA_KINDS.map(async (kind) => {
     const source = shared[kind];
-    const isUsed = shared.look[LOOK_FIELDS[kind]] === OWN_PICTURE;
+    const isUsed = getIsMediaUsed(shared.look, kind);
     if (!source || !isUsed || requestedMedia.has(source.documentId)) return;
     if (downloadedSize + source.size > MAX_SESSION_SIZE) return;
     requestedMedia.add(source.documentId);
