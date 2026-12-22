@@ -37,16 +37,22 @@ $curve: cubic-bezier(0.32, 0.72, 0, 1);
   color: var(--color-text);
 
   background-color: #1c1c1e;
+  box-shadow: 0 40vh #1c1c1e;
 
   transition: transform 0.38s $curve, translate 0.3s $curve;
 
   :global(html.theme-light) & {
     background-color: #fff;
+    box-shadow: 0 40vh #fff;
   }
 
   :global(.open) > & {
     transform: none;
   }
+}
+
+.full {
+  height: calc(100% - env(safe-area-inset-top) - 0.5rem);
 }
 
 .header {
@@ -79,8 +85,81 @@ $curve: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .title {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+
+  height: 2.75rem;
+  padding: 0 0.75rem;
+  border: 0;
+
+  font: inherit;
   font-size: 1.0625rem;
   font-weight: var(--font-weight-semibold);
+  color: var(--color-text);
+
+  background: none;
+  outline: none;
+
+  > :global(.icon) {
+    font-size: 1.125rem;
+    color: var(--color-text-secondary);
+  }
+}
+
+.headerSpace {
+  width: 2.75rem;
+}
+
+.albums {
+  position: absolute;
+  z-index: 2;
+  top: 4.25rem;
+  left: 50%;
+  transform: translateX(-50%);
+
+  width: 15rem;
+  padding: 0.375rem;
+  border-radius: 1.625rem;
+
+  background-color: #2c2c2e;
+  box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 45%);
+
+  animation: gallery-albums 0.28s ios-glass.$spring;
+
+  :global(html.theme-light) & {
+    background-color: #fff;
+  }
+
+  button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    width: 100%;
+    height: 2.875rem;
+    padding: 0 1rem;
+    border: 0;
+    border-radius: 1.25rem;
+
+    font: inherit;
+    font-size: 1.0625rem;
+    color: var(--color-text);
+
+    background: none;
+    outline: none;
+
+    &:active {
+      background-color: color-mix(in srgb, var(--color-text) 10%, transparent);
+    }
+  }
+}
+
+@keyframes gallery-albums {
+  from {
+    transform: translateX(-50%) scale(0.7);
+    opacity: 0;
+  }
 }
 
 .round,
@@ -185,18 +264,27 @@ $curve: cubic-bezier(0.32, 0.72, 0, 1);
 
 .video {
   position: absolute;
-  bottom: 0.375rem;
-  left: 0.375rem;
+  right: 0.375rem;
+  bottom: 0.25rem;
 
-  font-size: 1.125rem;
+  display: flex;
+  gap: 0.125rem;
+  align-items: center;
+
+  font-size: 0.8125rem;
+  font-weight: var(--font-weight-medium);
   color: #fff;
 
   filter: drop-shadow(0 0 2px #000);
+
+  > :global(.icon) {
+    font-size: 1rem;
+  }
 }
 
 .hint {
   position: absolute;
-  inset: 55% 2rem auto;
+  inset: 52% 2rem auto;
 
   font-size: 0.875rem;
   color: var(--color-text-secondary);
@@ -220,8 +308,7 @@ $curve: cubic-bezier(0.32, 0.72, 0, 1);
   }
 }
 
-.bar,
-.camera {
+.bar {
   height: 3.75rem;
   border: 0;
   border-radius: 1.875rem;
@@ -244,7 +331,9 @@ $curve: cubic-bezier(0.32, 0.72, 0, 1);
   :global(.MenuItem),
   .barItem {
     display: flex;
-    flex: 1 0 3.25rem;
+    flex: 1 0 4.5rem;
+    flex-direction: column;
+    gap: 0.0625rem;
     align-items: center;
     justify-content: center;
 
@@ -254,12 +343,10 @@ $curve: cubic-bezier(0.32, 0.72, 0, 1);
     padding: 0;
     border-radius: 1.5625rem;
 
-    font-size: 0;
-  }
-
-  // The names of the tabs are left to screen readers
-  :global(.MenuItem) * {
-    font-size: 0;
+    font-size: 0.6875rem;
+    font-weight: var(--font-weight-medium);
+    line-height: 0.875rem;
+    white-space: nowrap;
   }
 
   :global(.MenuItem) > :global(.icon),
@@ -277,34 +364,51 @@ $curve: cubic-bezier(0.32, 0.72, 0, 1);
   }
 
   .active {
-    flex: 0 0 auto;
-    gap: 0.5rem;
-
-    padding-inline: 0.875rem 1.125rem;
-
-    font-size: 1rem;
     color: var(--color-primary);
-    white-space: nowrap;
-
-    background-color: color-mix(in srgb, var(--color-primary) 24%, transparent);
+    background-color: color-mix(in srgb, var(--color-text) 10%, transparent);
   }
 }
 
+// As in the native sheet, the camera takes two rows
 .camera {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
+  position: relative;
 
-  width: 3.75rem;
+  overflow: hidden;
+  display: grid;
+  grid-row: span 2;
+  place-items: center;
+
+  aspect-ratio: 1 / 2;
   padding: 0;
+  border: 0;
 
-  font-size: 1.75rem;
-  color: var(--color-text);
+  font-size: 2.25rem;
+  color: #fff;
 
+  background-color: #000;
   outline: none;
 
-  @include ios-glass.pressable;
+  > :global(.icon) {
+    position: relative;
+    filter: drop-shadow(0 0 4px rgb(0 0 0 / 60%));
+  }
+}
+
+.live {
+  position: absolute;
+  inset: 0;
+
+  width: 100%;
+  height: 100%;
+
+  opacity: 0;
+  object-fit: cover;
+
+  transition: opacity 0.4s;
+
+  &.shown {
+    opacity: 1;
+  }
 }
 
 .caption {

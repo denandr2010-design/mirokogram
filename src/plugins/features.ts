@@ -548,6 +548,12 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
   title: 'Отправка',
   features: [
     {
+      key: 'liveCamera',
+      type: 'switch',
+      title: 'Живая камера в галерее',
+      description: 'Для неё айфон спрашивает доступ к камере',
+    },
+    {
       key: 'smartInput',
       type: 'switch',
       title: 'Умная строка ввода',
@@ -612,7 +618,7 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
 const STORAGE_KEY = 'tt-features';
 const BODY_CLASS_PREFIX = 'mg-';
 const DEFAULT_VALUES: Record<string, FeatureValue> = {
-  iosUi: IS_IOS, motion: IS_IOS, typingMotion: IS_IOS, menuDim: IS_IOS,
+  iosUi: IS_IOS, motion: IS_IOS, typingMotion: IS_IOS, menuDim: IS_IOS, liveCamera: IS_IOS,
 };
 
 let values: Record<string, FeatureValue> = readValues();

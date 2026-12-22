@@ -1,6 +1,7 @@
 import { requestMutation } from '../lib/fasterdom/fasterdom';
 import { IS_IOS, IS_PWA } from '../util/browser/windowEnvironment';
 import { showPluginDialog } from './pluginHost';
+import { initSwipeScroll } from './swipeScroll';
 
 // iOS does not resize the page for its keyboard: it moves the whole page up, header included, and shows bare background
 // below. Here the page is moved back, and the chat alone gives way to the keyboard over a full-height wallpaper.
@@ -37,6 +38,7 @@ export function initIosViewport() {
   window.addEventListener('scroll', update);
   document.addEventListener('gesturestart', preventZoom, { passive: false });
   document.addEventListener('touchstart', handleTouchStart, { passive: true });
+  initSwipeScroll();
   update();
   // Phones with a plain notch leave less room for the status bar
   if (measureTopInset() >= ISLAND_MIN_INSET) document.documentElement.classList.add('ios-island');
