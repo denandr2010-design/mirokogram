@@ -2,14 +2,16 @@ import type { ChangeEvent } from 'react';
 import { useState } from '../../../lib/teact/teact';
 import { getActions } from '../../../global';
 
+import { GLOW_OPTIONS } from '../../../plugins/features';
 import { DECOR_OPTIONS } from '../../../plugins/looks/decor';
 import {
-  type Decor, DEFAULT_DECOR, getIsOwnDecor, MAX_DECOR_SHIFT, MAX_DECOR_SIZE, MAX_DECORS, MIN_DECOR_SIZE,
+  type AvatarPlace, type Decor, DEFAULT_DECOR, getIsOwnDecor, MAX_DECOR_SHIFT, MAX_DECOR_SIZE, MAX_DECORS,
+  MIN_DECOR_SIZE,
 } from '../../../plugins/looks/look';
 import { getOwnDecors, setOwnDecors } from '../../../plugins/looks/ownDecors';
-import { showPluginDialog } from '../../../plugins/pluginHost';
 import { addOwnDecor } from '../../../plugins/profileLook';
 
+import useFlag from '../../../hooks/useFlag';
 import useLastCallback from '../../../hooks/useLastCallback';
 
 import Icon from '../../common/icons/Icon';
@@ -18,37 +20,49 @@ import Row, { RowDividerInset, RowIcon } from '../../gili/layout/Row';
 import Slider from '../../gili/primitives/Slider';
 import SliderField from '../../gili/templates/SliderField';
 import SwitchField from '../../gili/templates/SwitchField';
+import ColorChoice from './ColorChoice';
+import DecorPicker from './DecorPicker';
 
 import styles from './SettingsFeatures.module.scss';
 
-const TITLES = Object.fromEntries(DECOR_OPTIONS);
+type OwnProps = {
+  place: AvatarPlace;
+};
+
 type DecorSlider = [
-  key: 'size' | 'x' | 'y' | 'angle', title: string, min: number, max: number, step: number, unit: string,
+  key: 'size' | 'x' | 'y' | 'angle' | 'hue' | 'opacity', title: string, min: number, max: number, step: number,
+  unit: string,
 ];
 
+const TITLES = Object.fromEntries(DECOR_OPTIONS);
 const SLIDERS: DecorSlider[] = [
   ['size', 'Размер', MIN_DECOR_SIZE, MAX_DECOR_SIZE, 2, '%'],
   ['x', 'Влево и вправо', -MAX_DECOR_SHIFT, MAX_DECOR_SHIFT, 1, '%'],
   ['y', 'Вверх и вниз', -MAX_DECOR_SHIFT, MAX_DECOR_SHIFT, 1, '%'],
   ['angle', 'Поворот', -180, 180, 5, '°'],
+  ['hue', 'Перекрасить', 0, 360, 5, '°'],
+  ['opacity', 'Видимость', 10, 100, 5, '%'],
 ];
+const MOTION_OPTIONS: [value: string, label: string][] = [
+  ['', 'Плавает'], ['swing', 'Качается'], ['pulse', 'Дышит'], ['bounce', 'Прыгает'], ['spin', 'Крутится'],
+  ['blink', 'Мигает'], ['still', 'Стоит'],
+];
+const DECOR_GLOW_OPTIONS = GLOW_OPTIONS.filter(([value]) => value !== 'auto');
 
 // Reads the list on every render, as the fields of features do: the screen redraws it after each change
-const DecorEditor = () => {
+const DecorEditor = ({ place }: OwnProps) => {
   const { showNotification } = getActions();
 
   const [openIndex, setOpenIndex] = useState<number>();
-  const decors = getOwnDecors();
+  const [isPicking, startPicking, stopPicking] = useFlag();
+  const decors = getOwnDecors(place);
   const isFull = decors.length >= MAX_DECORS;
 
-  const handleAdd = useLastCallback(async () => {
-    const { item } = await showPluginDialog({
-      title: 'Украшение', items: DECOR_OPTIONS.map(([, title]) => title), negative: 'Отмена',
-    });
-    if (item === undefined) return;
-    const next = getOwnDecors();
-    setOwnDecors([...next, { ...DEFAULT_DECOR, key: DECOR_OPTIONS[item][0] }]);
+  const handlePick = useLastCallback((key: string) => {
+    const next = getOwnDecors(place);
+    setOwnDecors([...next, { ...DEFAULT_DECOR, key }], place);
     setOpenIndex(next.length);
+    stopPicking();
   });
 
   const handleFile = useLastCallback(async (e: ChangeEvent<HTMLInputElement>) => {
@@ -56,8 +70,8 @@ const DecorEditor = () => {
     const file = input.files?.[0];
     if (!file) return;
     try {
-      await addOwnDecor(file);
-      setOpenIndex(getOwnDecors().length - 1);
+      await addOwnDecor(file, place);
+      setOpenIndex(getOwnDecors(place).length - 1);
     } catch (err) {
       showNotification({ message: err instanceof Error ? err.message : String(err) });
     }
@@ -65,23 +79,23 @@ const DecorEditor = () => {
   });
 
   const change = (index: number, changes: Partial<Decor>) => {
-    setOwnDecors(getOwnDecors().map((decor, i) => (i === index ? { ...decor, ...changes } : decor)));
+    setOwnDecors(getOwnDecors(place).map((decor, i) => (i === index ? { ...decor, ...changes } : decor)), place);
   };
 
   const handleRemove = useLastCallback((index: number) => {
-    setOwnDecors(getOwnDecors().filter((_, i) => i !== index));
+    setOwnDecors(getOwnDecors(place).filter((_, i) => i !== index), place);
     setOpenIndex(undefined);
   });
 
   return (
     <>
-      <IslandTitle>Украшения аватарки</IslandTitle>
+      <IslandTitle>Украшения</IslandTitle>
       {decors.map((decor, index) => {
         const isOpen = index === openIndex;
         return (
           <Island key={index}>
             <Row
-              title={TITLES[decor.key] || 'Своё'}
+              title={getIsOwnDecor(decor.key) ? 'Своё' : TITLES[decor.key]}
               after={<Icon name={isOpen ? 'up' : 'down'} />}
               dividerInset={RowDividerInset.Edge}
               onClick={() => setOpenIndex(isOpen ? undefined : index)}
@@ -99,6 +113,26 @@ const DecorEditor = () => {
                     />
                   </SliderField>
                 ))}
+                {place === 'profile' && (
+                  <ColorChoice
+                    title="Движение"
+                    options={MOTION_OPTIONS}
+                    value={decor.motion}
+                    onChange={(motion) => change(index, { motion })}
+                  />
+                )}
+                <ColorChoice
+                  title="Свечение"
+                  options={DECOR_GLOW_OPTIONS}
+                  colors="one"
+                  value={decor.glow}
+                  onChange={(glow) => change(index, { glow })}
+                />
+                <SwitchField
+                  label="Отразить"
+                  checked={decor.isFlipped}
+                  onChange={(isFlipped) => change(index, { isFlipped })}
+                />
                 <SwitchField
                   label="За аватаркой"
                   checked={decor.isBehind}
@@ -120,30 +154,29 @@ const DecorEditor = () => {
           </Island>
         );
       })}
-      {!isFull && (
+      {!isFull && isPicking && <DecorPicker onPick={handlePick} onCancel={stopPicking} />}
+      {!isFull && !isPicking && (
         <Island>
           <Row
             before={<RowIcon name="add" color="blue" />}
             title="Добавить готовое"
             dividerInset={RowDividerInset.IconCompact}
-            onClick={handleAdd}
+            onClick={startPicking}
           />
-          {decors.filter(({ key }) => getIsOwnDecor(key)).length < 3 && (
-            <div className={styles.fileRow}>
-              <Row
-                before={<RowIcon name="media" color="blue" />}
-                title="Добавить свой PNG или гифку"
-                dividerInset={RowDividerInset.IconCompact}
-              />
-              <input
-                type="file"
-                accept="image/*"
-                className={styles.file}
-                aria-label="Добавить своё украшение"
-                onChange={handleFile}
-              />
-            </div>
-          )}
+          <div className={styles.fileRow}>
+            <Row
+              before={<RowIcon name="media" color="blue" />}
+              title="Добавить свой PNG или гифку"
+              dividerInset={RowDividerInset.IconCompact}
+            />
+            <input
+              type="file"
+              accept="image/*"
+              className={styles.file}
+              aria-label="Добавить своё украшение"
+              onChange={handleFile}
+            />
+          </div>
         </Island>
       )}
       <IslandDescription>

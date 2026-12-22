@@ -2,6 +2,7 @@ import type { ChangeEvent } from 'react';
 import { memo, useEffect, useRef, useState } from '../../../lib/teact/teact';
 import { getActions } from '../../../global';
 
+import type { AvatarPlace } from '../../../plugins/looks/look';
 import { SettingsScreens } from '../../../types';
 
 import { selectPerformanceSettings } from '../../../global/selectors';
@@ -10,13 +11,13 @@ import { applyMessageTextSize } from '../../../util/messageTextSize';
 import { clearDeletedMessages, loadDeletedMessages } from '../../../plugins/deletedMessages';
 import { getFeaturePageKey } from '../../../plugins/featurePage';
 import {
-  FEATURE_SECTIONS, getIsFeatureOn, setFeature, subscribeToFeatures,
+  FEATURE_SECTIONS, getIsFeatureOn, type ProfileTab, setFeature, subscribeToFeatures,
 } from '../../../plugins/features';
 import {
   cleanStore, createStore, getShareState, shareOwnLook, subscribeToLooks, unshareOwnLook,
 } from '../../../plugins/looks/sharedLooks';
 import { askInDialog, showPluginDialog } from '../../../plugins/pluginHost';
-import { addOwnMedia, getHasOwnMedia } from '../../../plugins/profileLook';
+import { addOwnMedia, type FeatureMediaKind, getHasOwnMedia } from '../../../plugins/profileLook';
 
 import useSelector from '../../../hooks/data/useSelector';
 import useDerivedState from '../../../hooks/useDerivedState';
@@ -30,11 +31,14 @@ import Row, { RowDividerInset, RowIcon } from '../../gili/layout/Row';
 import Slider from '../../gili/primitives/Slider';
 import SliderField from '../../gili/templates/SliderField';
 import SwitchField from '../../gili/templates/SwitchField';
+import AvatarPlaceEditor from './AvatarPlaceEditor';
+import BlocksEditor from './BlocksEditor';
 import ChatThemesPicker from './ChatThemesPicker';
 import DecorEditor from './DecorEditor';
 import FeatureField from './FeatureField';
 import FeaturePreview from './FeaturePreview';
 import HidingEditor from './HidingEditor';
+import Segments from './Segments';
 import { PERFORMANCE_OPTIONS } from './SettingsPerformance';
 
 import styles from './SettingsFeatures.module.scss';
@@ -56,6 +60,15 @@ const OWN_MEDIA = [
     icon: 'media',
     title: 'Добавить свой баннер',
     newTitle: 'Заменить свой баннер',
+    tab: 'back',
+  },
+  {
+    kind: 'page',
+    featureKey: 'pageBack',
+    icon: 'media',
+    title: 'Добавить свой фон страницы',
+    newTitle: 'Заменить свой фон страницы',
+    tab: 'back',
   },
   {
     kind: 'frame',
@@ -63,8 +76,17 @@ const OWN_MEDIA = [
     icon: 'user',
     title: 'Добавить свою рамку',
     newTitle: 'Заменить свою рамку',
+    tab: 'avatar',
   },
 ] as const;
+
+const PROFILE_TABS: [value: ProfileTab, label: string][] = [
+  ['back', 'Фон'], ['avatar', 'Аватарка'], ['name', 'Имя'], ['blocks', 'Блоки'], ['share', 'Показ'],
+];
+const AVATAR_PLACES: [value: AvatarPlace, label: string][] = [
+  ['profile', 'В профиле'], ['list', 'В списке'], ['chat', 'В чатах'],
+];
+const TAB_RENDER_DELAY = 100;
 
 const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
   const { openSettingsScreen, showNotification, updatePerformanceSettings } = getActions();
@@ -83,6 +105,8 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
     onBack: onReset,
   });
 
+  const [profileTab, setProfileTab] = useState<ProfileTab>('back');
+  const [avatarPlace, setAvatarPlace] = useState<AvatarPlace>('profile');
   const [isSharing, setIsSharing] = useState(false);
   const share = getShareState();
   useEffect(() => subscribeToLooks(forceUpdate), [forceUpdate]);
@@ -106,6 +130,16 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
   });
 
   const handleSelect = useLastCallback((key: string) => {
+    const tab = FEATURE_SECTIONS.find(({ features }) => features.some((feature) => feature.key === key))?.tab;
+    if (!tab || tab === profileTab) {
+      highlight(key);
+      return;
+    }
+    setProfileTab(tab);
+    window.setTimeout(() => highlight(key), TAB_RENDER_DELAY);
+  });
+
+  const highlight = useLastCallback((key: string) => {
     const row = contentRef.current?.querySelector<HTMLElement>(`[data-feature-row="${key}"]`);
     if (!row) return;
     // `scrollIntoView` would move the page itself along with the list
@@ -133,8 +167,9 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
   };
 
   const handleShare = useLastCallback(async () => {
-    const question = 'Оформление уйдёт сообщением от твоего имени в открытую группу Mirokogram: баннер, рамка и вид '
-      + 'имени. Её может открыть кто угодно, и там видно, что ты пользуешься Mirokogram. Убрать можно в любой момент.';
+    const question = 'Оформление уйдёт сообщением от твоего имени в открытую группу Mirokogram: баннер, фон, '
+      + 'украшения, имя и блоки. Её может открыть кто угодно, и там видно, что ты пользуешься Mirokogram. '
+      + 'Убрать можно в любой момент.';
     if (!share.isPublished && !await askInDialog(question, 'Показать всем')) return;
     await runShare(shareOwnLook, 'Готово. Другие увидят это в течение 10 минут');
   });
@@ -158,12 +193,12 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
     }, () => (count ? `Удалено сообщений: ${count}` : 'Мусора нет'));
   });
 
-  const handlePictureChange = useLastCallback(async (e: ChangeEvent<HTMLInputElement>, kind: 'banner' | 'frame') => {
+  const handlePictureChange = useLastCallback(async (e: ChangeEvent<HTMLInputElement>, kind: FeatureMediaKind) => {
     const input = e.currentTarget;
     const file = input.files?.[0];
     if (!file) return;
     try {
-      await addOwnMedia(kind, file);
+      await addOwnMedia(kind, file, avatarPlace);
     } catch (err) {
       showNotification({ message: err instanceof Error ? err.message : String(err) });
     }
@@ -172,7 +207,7 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
 
   return (
     <div className={styles.page}>
-      <FeaturePreview page={pageKey} onSelect={handleSelect} />
+      <FeaturePreview page={pageKey} tab={profileTab} onSelect={handleSelect} />
       <div ref={contentRef} className="settings-content custom-scroll" key={pageKey}>
         {pageKey !== 'motion' && (
           <div className={styles.previewHint}>Нажми на что-нибудь в окне, покажу его настройку</div>
@@ -209,9 +244,21 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
         )}
 
         {pageKey === 'profile' && (
+          <Segments
+            options={PROFILE_TABS}
+            value={profileTab}
+            className={styles.tabs}
+            onChange={setProfileTab}
+          />
+        )}
+
+        {pageKey === 'profile' && (profileTab === 'back' || profileTab === 'avatar') && (
           <>
+            {profileTab === 'avatar' && (
+              <Segments options={AVATAR_PLACES} value={avatarPlace} onChange={setAvatarPlace} />
+            )}
             <Island>
-              {OWN_MEDIA.map(({ kind, featureKey, icon, title, newTitle }) => (
+              {OWN_MEDIA.filter(({ tab }) => tab === profileTab).map(({ kind, featureKey, icon, title, newTitle }) => (
                 <div key={kind} className={styles.fileRow}>
                   <Row
                     before={<RowIcon name={icon} color="blue" />}
@@ -229,9 +276,19 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
               ))}
             </Island>
             <IslandDescription>
-              Подойдут фото, гифка или видео. Рамка с прозрачной серединой ложится поверх аватарки.
+              {profileTab === 'back' ? 'Подойдут фото, гифка или видео.'
+                : 'Подойдут фото, гифка или видео. Рамка с прозрачной серединой ложится поверх аватарки.'}
             </IslandDescription>
-            <DecorEditor />
+          </>
+        )}
+
+        {pageKey === 'profile' && profileTab === 'blocks' && <BlocksEditor />}
+        {pageKey === 'profile' && profileTab === 'avatar' && avatarPlace !== 'profile' && (
+          <AvatarPlaceEditor place={avatarPlace} />
+        )}
+
+        {pageKey === 'profile' && profileTab === 'share' && (
+          <>
             <Island>
               {share.canCreateStore ? (
                 <Row
@@ -260,7 +317,7 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
             <IslandDescription>
               {share.canCreateStore
                 ? 'В ней хранится оформление всех, кто им делится. Создать её нужно один раз, это делаешь только ты.'
-                : 'Твой баннер, рамку и имя увидят те, кто открыл Telegram через Mirokogram.'}
+                : 'Твой профиль со всем оформлением увидят те, кто открыл Telegram через Mirokogram.'}
             </IslandDescription>
             {share.isOwner && (
               <>
@@ -288,7 +345,9 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
           </>
         )}
 
-        {FEATURE_SECTIONS.filter((section) => section.page === pageKey).map(({ title, features }) => (
+        {FEATURE_SECTIONS.filter(({ page, tab }) => (
+          page === pageKey && (!tab || tab === profileTab) && !(tab === 'avatar' && avatarPlace !== 'profile')
+        )).map(({ title, features }) => (
           <>
             <IslandTitle>{title}</IslandTitle>
             <Island key={title}>
@@ -300,6 +359,10 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
             </Island>
           </>
         ))}
+
+        {pageKey === 'profile' && profileTab === 'avatar' && avatarPlace === 'profile' && (
+          <DecorEditor key="profile" place="profile" />
+        )}
 
         {pageKey === 'motion' && PERFORMANCE_OPTIONS.map(([section, options]) => (
           <>

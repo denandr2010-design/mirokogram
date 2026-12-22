@@ -3,11 +3,12 @@ import { getGlobal } from '../../../global';
 
 import type { IconName } from '../../../types/icons';
 
+import { getMainUsername } from '../../../global/helpers';
 import { selectCurrentUserId, selectUser } from '../../../global/selectors';
 import buildClassName from '../../../util/buildClassName';
 import {
   type FeaturePageKey, getFeatureNumber, getFeatureText, getIsFeatureOn, getShownLayout,
-  transformOutgoingText,
+  type ProfileTab, transformOutgoingText,
 } from '../../../plugins/features';
 import { MENU_MAIN_ITEMS } from '../../../plugins/layoutItems';
 
@@ -17,13 +18,18 @@ import Avatar from '../../common/Avatar';
 import Icon from '../../common/icons/Icon';
 import LookBadge from '../../common/LookBadge';
 import MoneyAmount from '../../common/MoneyAmount';
+import LookBlocks from '../../common/profile/LookBlocks';
+import LookPage from '../../common/profile/LookPage';
 import LookVideo from '../../common/profile/LookVideo';
 import Wallpaper from '../../common/Wallpaper';
+import Island from '../../gili/layout/Island';
+import Row, { RowDividerInset } from '../../gili/layout/Row';
 
 import styles from './FeaturePreview.module.scss';
 
 type OwnProps = {
   page: FeaturePageKey;
+  tab: ProfileTab;
   onSelect: (key: string) => void;
 };
 
@@ -60,7 +66,7 @@ const FOLDERS: [emoji: string, title: string, count?: number][] = [
 ];
 
 // Follows the settings below it at once. Reads them on every render, as the screen redraws it after each change
-const FeaturePreview = ({ page, onSelect }: OwnProps) => {
+const FeaturePreview = ({ page, tab, onSelect }: OwnProps) => {
   const currentUserId = useSelector(selectCurrentUserId);
   const currentUser = currentUserId ? selectUser(getGlobal(), currentUserId) : undefined;
   const [isShifted, setIsShifted] = useState(false);
@@ -373,20 +379,42 @@ const FeaturePreview = ({ page, onSelect }: OwnProps) => {
   function renderProfile() {
     const hasOwnBubble = getIsFeatureOn('ownBubbles');
     const ownName = [currentUser?.firstName, currentUser?.lastName].filter(Boolean).join(' ');
+    const card = (
+      <div className={buildClassName(styles.profile, 'mg-ownProfile mg-ownBanner')} data-feature="profileBanner">
+        <LookVideo kind="banner" />
+        <div data-feature="avatarRing">
+          <Avatar peer={currentUser} size="jumbo" className={styles.profileAvatar} />
+        </div>
+        <div className={buildClassName(styles.profileName, 'fullName', 'mg-ownName')} data-feature="nameStyle">
+          {ownName}
+        </div>
+        <div className={buildClassName(styles.profileStatus, 'status')}>в сети</div>
+      </div>
+    );
+
+    if (tab === 'back' || tab === 'blocks') {
+      return (
+        <div className={buildClassName(styles.page, 'no-scrollbar', 'mg-ownPage')}>
+          <LookPage />
+          {tab === 'back' && card}
+          <Island className={styles.pageBlocks} data-feature="blockFill">
+            <LookBlocks
+              isOwn
+              rows={{
+                username: renderSampleRow(`@${getMainUsername(currentUser!) || 'username'}`, 'Имя пользователя'),
+                bio: renderSampleRow('Так выглядят строки профиля', 'О себе'),
+              }}
+            />
+          </Island>
+        </div>
+      );
+    }
+
     return (
       <>
-        <div className={buildClassName(styles.profile, 'mg-ownProfile mg-ownBanner')} data-feature="profileBanner">
-          <LookVideo kind="banner" />
-          <div data-feature="avatarRing">
-            <Avatar peer={currentUser} size="jumbo" className={styles.profileAvatar} />
-          </div>
-          <div className={buildClassName(styles.profileName, 'fullName', 'mg-ownName')} data-feature="nameStyle">
-            {ownName}
-          </div>
-          <div className={buildClassName(styles.profileStatus, 'status')}>в сети</div>
-        </div>
+        {card}
         <div className={buildClassName(styles.lookRow, 'mg-ownProfile mg-ownRow')} data-feature="bannerInList">
-          <Avatar peer={currentUser} size="medium" />
+          <Avatar peer={currentUser} size="large" />
           <div className={styles.lookRowText}>
             <div className={styles.lookRowTitle}>
               <span className="mg-ownName">{ownName}</span>
@@ -395,14 +423,26 @@ const FeaturePreview = ({ page, onSelect }: OwnProps) => {
             <div className={styles.lookRowMessage}>Так меня видят в списке чатов</div>
           </div>
         </div>
-        <div
-          className={buildClassName(styles.bubble, styles.own, styles.sample, hasOwnBubble && 'mg-previewOwn')}
-          data-feature="bubbleStyle"
-        >
-          Так выглядят мои сообщения
-        </div>
+        {tab === 'avatar' && (
+          <div className={styles.incoming}>
+            <Avatar peer={currentUser} size="small" />
+            {renderBubble('А так в группах и в шапке чата', '18:20')}
+          </div>
+        )}
+        {tab !== 'avatar' && (
+          <div
+            className={buildClassName(styles.bubble, styles.own, styles.sample, hasOwnBubble && 'mg-previewOwn')}
+            data-feature="bubbleStyle"
+          >
+            Так выглядят мои сообщения
+          </div>
+        )}
       </>
     );
+  }
+
+  function renderSampleRow(title: string, subtitle: string) {
+    return <Row title={title} subtitle={subtitle} dividerInset={RowDividerInset.Edge} isStatic />;
   }
 
   function renderField() {

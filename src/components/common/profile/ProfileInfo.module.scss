@@ -697,3 +697,10 @@
   position: relative;
   height: 1.75rem;
 }
+
+.sound {
+  position: absolute;
+  z-index: 2;
+  top: 4.5rem;
+  right: 1rem;
+}

@@ -125,6 +125,7 @@ import NothingFound from '../common/NothingFound';
 import PreviewMedia from '../common/PreviewMedia';
 import PrivateChatInfo from '../common/PrivateChatInfo';
 import ChatExtra from '../common/profile/ChatExtra';
+import LookPage from '../common/profile/LookPage';
 import ProfileInfo from '../common/profile/ProfileInfo.tsx';
 import ProfilePoll from '../common/ProfilePoll';
 import WebLink from '../common/WebLink';
@@ -402,6 +403,7 @@ const Profile = ({
   }, [isProfileExpanded, onProfileExpandedChange]);
 
   const isUser = isUserId(chatId);
+  const isSelf = chatId === currentUserId;
   const validMainTabTypes = isUser ? VALID_USER_MAIN_TAB_TYPES : VALID_CHANNEL_MAIN_TAB_TYPES;
   const mainTab = peerFullInfo?.mainTab;
 
@@ -1490,6 +1492,7 @@ const Profile = ({
       className={buildClassName(
         styles.root,
         'Profile',
+        isUser && (isSelf ? 'mg-ownPage' : `mg-g${chatId}`),
         isGeneralSavedMessages && 'is-saved-messages',
         isIosHero && shouldRenderProfileInfo && 'mg-hero-scroll',
       )}
@@ -1499,6 +1502,7 @@ const Profile = ({
       onDragLeave={canAddStory ? handleStoryDragLeave : undefined}
       onDrop={canAddStory ? handleStoryDrop : undefined}
     >
+      {shouldRenderProfileInfo && isUser && <LookPage userId={isSelf ? undefined : chatId} />}
       {!noProfileInfo && !isSavedMessages && (
         renderProfileInfo(
           monoforumChannel?.id || profileId,

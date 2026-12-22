@@ -180,6 +180,8 @@ const APP_OUTDATED_TIMEOUT_MS = 5 * 60 * 1000; // 5 min
 const CALL_BUNDLE_LOADING_DELAY_MS = 5000; // 5 sec
 // Early enough to be ready before the first chat opens: parsing it during the slide makes the slide stutter
 const EDITOR_BUNDLE_LOADING_DELAY_MS = 1500;
+// The own profile opens from the settings without a slide of the middle column
+const COLUMN_TRANSITION_LIMIT_MS = 1500;
 const IOS_HOLD_TIMEOUT_MS = 700;
 const CACHE_CLEANUP_DELAY_MS = 60000; // 1 min
 
@@ -595,7 +597,7 @@ const Main = ({
       endHeavyAnimation();
       willAnimateLeftColumnRef.current = false;
       forceUpdate();
-    });
+    }, undefined, COLUMN_TRANSITION_LIMIT_MS);
   }, [isLeftColumnOpen, withInterfaceAnimations, isMobile, forceUpdate]);
 
   useShowTransition({

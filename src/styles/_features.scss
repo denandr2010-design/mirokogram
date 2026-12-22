@@ -327,33 +327,209 @@ body.mg-typingCursor .messages-layout [contenteditable] {
   to { transform: rotate(360deg); }
 }
 
+@keyframes mg-pulse {
+  from { opacity: 0.55; }
+  to { opacity: 1; }
+}
+
+#LeftColumn,
+#RightColumn {
+  --mg-island: var(--color-island, var(--color-background));
+}
+
 // A decoration of an avatar. In lists it is kept small, or it would cover the neighbors
 .mg-decor {
-  --decor-max: 1.2;
+  --decor-max: 1.35;
 
   pointer-events: none;
 
   position: absolute;
   z-index: 2;
-  inset: -30%;
+  inset: -54%;
 
   // The shift is given in percents of the avatar, and `translate` counts them from this wider box
-  translate: calc(var(--decor-x) * 1% / 1.6) calc(var(--decor-y) * 1% / 1.6);
+  translate: calc(var(--decor-x) * 1% / 2.08) calc(var(--decor-y) * 1% / 2.08);
   scale: min(var(--decor-size), var(--decor-max));
+}
 
+.mg-decor-behind {
+  z-index: -1;
+}
+
+.mg-decor-image {
+  position: absolute;
+  inset: 0;
   background: center / contain no-repeat;
+}
 
-  .ProfileInfo &,
-  .mg-hero &,
-  .mg-ownProfile & {
-    --decor-max: 2;
+.mg-at-profile > .mg-decor {
+  --decor-max: 2;
 
+  > .mg-decor-image {
     animation: mg-float 2.2s ease-in-out infinite alternate;
   }
 
-  body.mg-profileStill & {
+  > .mg-decor-swing {
+    animation: mg-swing 1.8s ease-in-out infinite alternate;
+  }
+
+  > .mg-decor-pulse {
+    animation: mg-beat 1.2s ease-in-out infinite alternate;
+  }
+
+  > .mg-decor-spin {
+    animation: mg-ring 12s linear infinite;
+  }
+
+  > .mg-decor-bounce {
+    animation: mg-bounce 0.7s cubic-bezier(0.3, 0, 0.6, 1) infinite alternate;
+  }
+
+  > .mg-decor-blink {
+    animation: mg-blink 2.6s linear infinite;
+  }
+
+  > .mg-decor-still,
+  body.mg-profileStill & > .mg-decor-image {
     animation: none;
   }
+}
+
+.mg-page {
+  --page-height: 100dvh;
+
+  pointer-events: none;
+
+  position: sticky;
+  z-index: -1;
+  top: 0;
+
+  flex-shrink: 0;
+
+  height: 0;
+}
+
+.mg-page-box,
+.mg-page-shade,
+.mg-page-back,
+.mg-page-video,
+.mg-page-effect {
+  position: absolute;
+  inset: 0;
+}
+
+.mg-page-box,
+.mg-page-effect {
+  overflow: hidden;
+  height: var(--page-height);
+}
+
+.mg-page-shade {
+  background: #000;
+}
+
+.mg-page-back {
+  background: center / cover;
+}
+
+.mg-page-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mg-page-flowing {
+  background-size: 100% 220%;
+  animation: mg-flow 14s ease-in-out infinite alternate;
+}
+
+// The picture leaves with the page, its reflection comes after it and stays
+@supports (-webkit-box-reflect: below) {
+  .mg-page-scrolling {
+    top: calc(-1 * var(--page-height));
+
+    .mg-page-box,
+    .mg-page-effect {
+      height: calc(2 * var(--page-height));
+    }
+
+    .mg-page-back {
+      height: var(--page-height);
+
+      -webkit-box-reflect: below;
+    }
+  }
+}
+
+.mg-page-effect > div {
+  position: absolute;
+  inset: -480px 0 0;
+  animation: mg-fall 16s linear infinite;
+
+  &:last-child {
+    opacity: 0.6;
+    background-size: 160px 160px;
+    animation-duration: 26s;
+  }
+}
+
+.mg-page-still > div {
+  animation: none;
+}
+
+.mg-sound {
+  pointer-events: auto;
+  cursor: var(--custom-cursor, pointer);
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+
+  font-size: 1.25rem;
+  color: #fff;
+
+  background: rgb(0 0 0 / 35%);
+  backdrop-filter: blur(10px);
+
+  &:hover {
+    background: rgb(0 0 0 / 50%);
+  }
+}
+
+@keyframes mg-swing {
+  from { transform: rotate(-5deg); }
+  to { transform: rotate(5deg); }
+}
+
+@keyframes mg-beat {
+  from { transform: scale(0.95); }
+  to { transform: scale(1.05); }
+}
+
+@keyframes mg-bounce {
+  from { transform: translateY(2%); }
+  to { transform: translateY(-5%); }
+}
+
+@keyframes mg-blink {
+  0%, 42%, 48%, 70%, 76%, 100% { opacity: 1; }
+  45%, 73% { opacity: 0.35; }
+}
+
+@keyframes mg-flow {
+  from { background-position: 0 0; }
+  to { background-position: 0 100%; }
+}
+
+// The way is a multiple of both pattern sizes
+@keyframes mg-fall {
+  to { transform: translateY(480px); }
 }
 
 // The text of a row lies over the decoration of its avatar

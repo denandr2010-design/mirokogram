@@ -27,6 +27,7 @@ import { IS_TAURI } from '../../util/browser/globalEnvironment';
 import { IS_MAC_OS } from '../../util/browser/windowEnvironment';
 import buildClassName from '../../util/buildClassName';
 import { isUserId } from '../../util/entities/ids';
+import { openFeaturePage } from '../../plugins/featurePage';
 
 import useAppLayout from '../../hooks/useAppLayout';
 import useCurrentOrPrev from '../../hooks/useCurrentOrPrev';
@@ -182,6 +183,7 @@ const RightHeader = ({
     deleteExportedChatInvite,
     openEditTopicPanel,
     updateGiftProfileFilter,
+    openChat,
     openSettingsScreen,
   } = getActions();
 
@@ -229,8 +231,19 @@ const RightHeader = ({
     toggleStatistics();
   });
 
+  const handleOpenLook = useLastCallback(() => {
+    openFeaturePage('profile');
+    leaveProfile();
+  });
+
   const handleEditProfile = useLastCallback(() => {
     openSettingsScreen({ screen: SettingsScreens.EditProfile });
+    leaveProfile();
+  });
+
+  // On a phone the profile covers the settings
+  const leaveProfile = useLastCallback(() => {
+    if (isMobile) openChat({ id: undefined }, { forceOnHeavyAnimation: true });
   });
 
   const handleClose = useLastCallback(() => {
@@ -633,6 +646,16 @@ const RightHeader = ({
                   ariaLabel={lang('Statistics')}
                   onClick={handleToggleStatistics}
                   iconName="stats"
+                />
+              )}
+              {isOwnProfile && (
+                <Button
+                  round
+                  color="translucent"
+                  size="smaller"
+                  ariaLabel="Оформление профиля"
+                  onClick={handleOpenLook}
+                  iconName="palette"
                 />
               )}
               {isOwnProfile && (

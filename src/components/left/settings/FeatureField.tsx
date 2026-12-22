@@ -12,7 +12,7 @@ import SwitchField from '../../gili/templates/SwitchField';
 import InputText from '../../ui/InputText';
 import TextArea from '../../ui/TextArea';
 import AccentPicker from './AccentPicker';
-import ChoiceRow from './ChoiceRow';
+import ColorChoice from './ColorChoice';
 import FontPicker from './FontPicker';
 import IconSetPicker from './IconSetPicker';
 import OrderField from './OrderField';
@@ -44,11 +44,12 @@ const FeatureField = ({ feature }: OwnProps) => {
     case 'select': {
       const options = feature.options.filter(([value]) => value !== OWN_PICTURE || getHasOwnMedia(key));
       return (
-        <ChoiceRow
+        <ColorChoice
           title={title}
-          options={options.map(([, label]) => label)}
-          selectedIndex={Math.max(0, options.findIndex(([value]) => value === getFeatureText(key)))}
-          onChange={(index) => setFeature(key, options[index][0])}
+          options={options}
+          colors={feature.colors}
+          value={getFeatureText(key)}
+          onChange={(value) => setFeature(key, value)}
         />
       );
     }

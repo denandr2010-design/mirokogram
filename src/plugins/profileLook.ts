@@ -1,14 +1,19 @@
 import { MAIN_IDB_STORE } from '../util/browser/idb';
 import { createPosterForVideo, fetchBlob, preloadVideo } from '../util/files';
 import { pause } from '../util/schedulers';
+import { BLOCK_SLOTS, buildOwnBlock, fillBlocks } from './looks/blocks';
 import {
-  buildDecors, buildLookRules, DEFAULT_DECOR, GLOW_BY_COLOR, type Look, type LookMedia, OWN_DECOR_KEYS, OWN_PICTURE,
-  parseDecors, PROFILE_GRADIENTS,
+  type AvatarPlace, buildDecors, DEFAULT_DECOR, DEFAULT_RADIUS, DEFAULT_RING_WIDTH, getAvatarLook, getGradientColors,
+  GLOW_BY_COLOR, type Look, type LookMedia, OWN_DECOR_KEYS, OWN_PICTURE, parseDecors,
 } from './looks/look';
-import { getOwnDecors, setOwnDecors } from './looks/ownDecors';
+import { buildLookRules } from './looks/lookRules';
+import {
+  getOwnBlocks, getOwnDecors, getOwnPlaceLook, setOwnBlocks, setOwnDecors, setOwnPlaceLook,
+} from './looks/ownDecors';
 import { getFeatureNumber, getFeatureText, getIsFeatureOn, setFeature, subscribeToFeatures } from './features';
 
-export type OwnMediaKind = 'banner' | 'frame' | 'decor' | 'decor2' | 'decor3';
+export type OwnMediaKind = 'banner' | 'frame' | 'page' | typeof DECOR_KINDS[number] | typeof BLOCK_KINDS[number];
+export type FeatureMediaKind = 'banner' | 'frame' | 'page';
 
 type OwnMedia = {
   data: Blob;
@@ -25,14 +30,23 @@ const STORE_KEYS: Record<OwnMediaKind, string> = {
   decor: 'mirokogram-avatar-decor',
   decor2: 'mirokogram-avatar-decor-2',
   decor3: 'mirokogram-avatar-decor-3',
+  decor4: 'mirokogram-avatar-decor-4',
+  decor5: 'mirokogram-avatar-decor-5',
+  page: 'mirokogram-profile-page',
+  block1: 'mirokogram-profile-block-1',
+  block2: 'mirokogram-profile-block-2',
+  block3: 'mirokogram-profile-block-3',
+  block4: 'mirokogram-profile-block-4',
 };
 // The places of own decorations go in the order of `OWN_DECOR_KEYS`
-export const DECOR_KINDS = ['decor', 'decor2', 'decor3'] as const;
-export const OWN_MEDIA_KINDS: OwnMediaKind[] = ['banner', 'frame', ...DECOR_KINDS];
-const MEDIA_FEATURES = { banner: 'profileBanner', frame: 'avatarRing' };
-const MAX_SIDES: Record<OwnMediaKind, number> = {
-  banner: 1280, frame: 512, decor: 512, decor2: 512, decor3: 512,
-};
+export const DECOR_KINDS = ['decor', 'decor2', 'decor3', 'decor4', 'decor5'] as const;
+export const BLOCK_KINDS = ['block1', 'block2', 'block3', 'block4'] as const;
+export const OWN_MEDIA_KINDS: OwnMediaKind[] = ['banner', 'frame', 'page', ...DECOR_KINDS, ...BLOCK_KINDS];
+// They are seen only on the page of a profile
+export const PAGE_MEDIA_KINDS: OwnMediaKind[] = ['page', ...BLOCK_KINDS];
+const MEDIA_FEATURES = { banner: 'profileBanner', frame: 'avatarRing', page: 'pageBack' };
+const MAX_SIDE = 1280;
+const MAX_AVATAR_SIDE = 512;
 const MB = 1024 * 1024;
 const MAX_ANIMATION_SIZE = 20 * MB;
 const MAX_VIDEO_SIZE = 60 * MB;
@@ -46,7 +60,7 @@ const mediaListeners = new Set<NoneToVoidFunction>();
 let styleElement: HTMLStyleElement | undefined;
 
 const OWN_PLACES = {
-  avatar: '.mg-ownAvatar', name: '.mg-ownName', profile: '.mg-ownProfile', row: '.mg-ownRow',
+  avatar: '.mg-ownAvatar', name: '.mg-ownName', profile: '.mg-ownProfile', row: '.mg-ownRow', page: '.mg-ownPage',
 };
 
 export function initProfileLook() {
@@ -74,23 +88,41 @@ export function initProfileLook() {
 }
 
 export function getHasOwnMedia(featureKey: string) {
-  return Boolean(featureKey === MEDIA_FEATURES.frame ? shown.frame : shown.banner);
+  const kind = (Object.keys(MEDIA_FEATURES) as FeatureMediaKind[]).find((key) => MEDIA_FEATURES[key] === featureKey);
+  return Boolean(kind && shown[kind]);
 }
 
 export function getIsOwnMediaUsed(kind: OwnMediaKind) {
-  if (kind === 'banner' || kind === 'frame') return getFeatureText(MEDIA_FEATURES[kind]) === OWN_PICTURE;
-  return getOwnDecors().some(({ key }) => key === OWN_DECOR_KEYS[DECOR_KINDS.indexOf(kind)]);
+  return getIsMediaUsed(getOwnLook(), kind);
 }
 
-export function getShownOwnDecors() {
+export function getIsMediaUsed(look: Look, kind: OwnMediaKind) {
+  if (kind === 'banner') return look.banner === OWN_PICTURE;
+  if (kind === 'page') return look.page.back === OWN_PICTURE;
+  const avatars = [look, getAvatarLook(look, 'list'), getAvatarLook(look, 'chat')];
+  if (kind === 'frame') return avatars.some(({ ring }) => ring === OWN_PICTURE);
+  const blockIndex = BLOCK_KINDS.findIndex((current) => current === kind);
+  if (blockIndex >= 0) {
+    return look.blocks.some((block) => block.type === 'picture' && block.slot === blockIndex + 1 && !block.isHidden);
+  }
+  const decorKey = OWN_DECOR_KEYS[DECOR_KINDS.findIndex((current) => current === kind)];
+  return avatars.some(({ decors }) => decors.some(({ key }) => key === decorKey));
+}
+
+export function getShownOwnDecors(place: AvatarPlace) {
   if (!getIsFeatureOn('profileLook')) return undefined;
-  return buildDecors(getOwnDecors(), (key) => shown[DECOR_KINDS[OWN_DECOR_KEYS.indexOf(key)]]?.url);
+  const { decors } = getAvatarLook(getOwnLook(), place);
+  return buildDecors(decors, (key) => shown[DECOR_KINDS[OWN_DECOR_KEYS.indexOf(key)]]?.url);
 }
 
 export function getOwnVideoUrl(kind: 'banner' | 'frame') {
   const media = shown[kind];
   const isChosen = getIsFeatureOn('profileLook') && getIsOwnMediaUsed(kind);
   return isChosen && media?.isVideo && !getIsFeatureOn('profileStill') ? media.url : undefined;
+}
+
+export function getOwnPage() {
+  return getIsFeatureOn('profileLook') ? { look: getOwnLook(), media: shown } : undefined;
 }
 
 export function subscribeToOwnMedia(listener: NoneToVoidFunction) {
@@ -102,21 +134,37 @@ export function subscribeToOwnMedia(listener: NoneToVoidFunction) {
   };
 }
 
-export async function addOwnDecor(file: File) {
-  const kind = DECOR_KINDS.find((current) => !getIsOwnMediaUsed(current));
-  if (!kind) throw new Error('Своих украшений может быть не больше трёх');
-  const media = await buildOwnMedia(kind, file);
-  await MAIN_IDB_STORE.set(STORE_KEYS[kind], media);
-  showMedia(kind, media);
-  setOwnDecors([...getOwnDecors(), { ...DEFAULT_DECOR, key: OWN_DECOR_KEYS[DECOR_KINDS.indexOf(kind)] }]);
+export async function addOwnDecor(file: File, place: AvatarPlace) {
+  const usedKeys = (['profile', 'list', 'chat'] as const).flatMap((current) => getOwnDecors(current))
+    .map(({ key }) => key);
+  const index = OWN_DECOR_KEYS.findIndex((key) => !usedKeys.includes(key));
+  if (index < 0) throw new Error(`Своих украшений может быть не больше ${OWN_DECOR_KEYS.length}`);
+  await saveMedia(DECOR_KINDS[index], file);
+  setOwnDecors([...getOwnDecors(place), { ...DEFAULT_DECOR, key: OWN_DECOR_KEYS[index] }], place);
 }
 
-export async function addOwnMedia(kind: 'banner' | 'frame', file: File) {
+export async function addOwnMedia(kind: FeatureMediaKind, file: File, place: AvatarPlace = 'profile') {
+  await saveMedia(kind, file);
+  setFeature('profileLook', true);
+  if (kind === 'frame' && place !== 'profile') setOwnPlaceLook(place, { ring: OWN_PICTURE });
+  else setFeature(MEDIA_FEATURES[kind], OWN_PICTURE);
+}
+
+/** Without a place the picture gets a new block */
+export async function addBlockPicture(file: File, slot?: number) {
+  const blocks = fillBlocks(getOwnBlocks());
+  const usedSlots = blocks.map((block) => (block.type === 'picture' ? block.slot : 0));
+  const free = slot || Array.from({ length: BLOCK_SLOTS }, (_, index) => index + 1)
+    .find((current) => !usedSlots.includes(current));
+  if (!free) throw new Error(`Картинок в блоках может быть не больше ${BLOCK_SLOTS}`);
+  await saveMedia(BLOCK_KINDS[free - 1], file);
+  if (!slot) setOwnBlocks([buildOwnBlock('picture', blocks, free), ...fillBlocks(getOwnBlocks())]);
+}
+
+async function saveMedia(kind: OwnMediaKind, file: File) {
   const media = await buildOwnMedia(kind, file);
   await MAIN_IDB_STORE.set(STORE_KEYS[kind], media);
   showMedia(kind, media);
-  setFeature('profileLook', true);
-  setFeature(MEDIA_FEATURES[kind], OWN_PICTURE);
 }
 
 function showMedia(kind: OwnMediaKind, { data, isVideo, poster, isOverlay }: OwnMedia) {
@@ -134,9 +182,9 @@ function showMedia(kind: OwnMediaKind, { data, isVideo, poster, isOverlay }: Own
 
 async function buildOwnMedia(kind: OwnMediaKind, file: File): Promise<OwnMedia> {
   if (file.type.startsWith('video/')) {
-    if (kind !== 'banner' && kind !== 'frame') throw new Error('Для украшения подойдёт PNG, WebP или гифка без фона');
+    if (kind.startsWith('decor')) throw new Error('Для украшения подойдёт PNG, WebP или гифка без фона');
     if (file.size > MAX_VIDEO_SIZE) throw new Error('Видео больше 60 МБ. Обрежь его и попробуй ещё раз.');
-    const poster = await buildPoster(file, MAX_SIDES[kind]);
+    const poster = await buildPoster(file, getMaxSide(kind));
     return { data: new Blob([file], { type: file.type }), isVideo: true, poster };
   }
 
@@ -148,7 +196,15 @@ async function buildOwnMedia(kind: OwnMediaKind, file: File): Promise<OwnMedia> 
     if (file.size > MAX_ANIMATION_SIZE) throw new Error('Гифка больше 20 МБ. Выбери поменьше.');
     return { data: new Blob([file], { type: file.type }), isOverlay };
   }
-  return { data: await drawSmaller(bitmap, bitmap, MAX_SIDES[kind], kind !== 'banner'), isOverlay };
+  return { data: await drawSmaller(bitmap, bitmap, getMaxSide(kind), getIsOnAvatar(kind)), isOverlay };
+}
+
+function getIsOnAvatar(kind: OwnMediaKind) {
+  return kind === 'frame' || kind.startsWith('decor');
+}
+
+function getMaxSide(kind: OwnMediaKind) {
+  return getIsOnAvatar(kind) ? MAX_AVATAR_SIDE : MAX_SIDE;
 }
 
 function drawSmaller(
@@ -178,7 +234,7 @@ function getHasHole(bitmap: ImageBitmap) {
   return alpha < TRANSPARENT;
 }
 
-export async function buildPoster(file: Blob, maxSide = MAX_SIDES.banner) {
+export async function buildPoster(file: Blob, maxSide = MAX_SIDE) {
   const url = URL.createObjectURL(file);
   try {
     await Promise.race([preloadVideo(url), pause(VIDEO_TIMEOUT)]);
@@ -204,10 +260,10 @@ function applyProfileLook() {
 }
 
 function buildProfileStyles() {
-  const bubble = PROFILE_GRADIENTS[getFeatureText('bubbleStyle')];
+  const bubble = getGradientColors(getFeatureText('bubbleStyle'));
   const rules: string[] = [];
   if (getIsFeatureOn('ownBubbles') && bubble) {
-    const lastColor = bubble.split(', ').pop();
+    const lastColor = bubble.split(/, ?/).pop();
     rules.push(`.Message.own:not(.custom-shape) > .message-content-wrapper > .message-content,
       .mg-previewOwn { --background-color: ${lastColor}; --color-text: #fff; --accent-color: #fff;
         --color-message-meta-own: rgb(255 255 255 / 75%);
@@ -220,11 +276,16 @@ function buildProfileStyles() {
   if (!getIsFeatureOn('profileLook')) return rules.join('\n');
 
   const isEverywhere = getIsFeatureOn('profileLookInChats');
-  const { avatar, name, profile, row } = OWN_PLACES;
+  const {
+    avatar, name, profile, row, page,
+  } = OWN_PLACES;
   if (!isEverywhere) rules.push(`${avatar}:not(${profile} *) > .mg-decor { display: none; }`);
   rules.push(buildLookRules(getOwnLook(), shown, {
     avatar: isEverywhere ? avatar : `${profile} ${avatar}`,
-    name: isEverywhere ? name : `${profile} ${name}`, profile, row,
+    name: isEverywhere ? name : `${profile} ${name}`,
+    profile,
+    row,
+    page,
   }, getIsFeatureOn('profileStill')));
   return rules.join('\n');
 }
@@ -233,13 +294,36 @@ export function getOwnLook(): Look {
   return {
     banner: getFeatureText('profileBanner'),
     dim: getFeatureNumber('profileBannerDim', 15),
+    bannerY: getFeatureNumber('bannerY', 50),
+    bannerZoom: getFeatureNumber('bannerZoom', 100),
+    bannerBlur: getFeatureNumber('bannerBlur', 0),
+    hasSound: getIsFeatureOn('bannerSound'),
     isInList: getIsFeatureOn('bannerInList'),
     shape: getFeatureText('avatarShape'),
     ring: getFeatureText('avatarRing'),
+    ringStyle: getFeatureText('ringStyle'),
+    ringWidth: getFeatureNumber('ringWidth', DEFAULT_RING_WIDTH),
     decors: getOwnDecors(),
     color: getFeatureText('nameStyle'),
     font: getFeatureText('nameFont'),
     glow: getFeatureText('nameGlow'),
+    list: getOwnPlaceLook('list'),
+    chat: getOwnPlaceLook('chat'),
+    page: {
+      back: getFeatureText('pageBack'),
+      dim: getFeatureNumber('pageDim', 20),
+      blur: getFeatureNumber('pageBlur', 0),
+      isScrolling: getIsFeatureOn('pageScroll'),
+      effect: getFeatureText('pageEffect'),
+      text: getFeatureText('pageText'),
+      font: getFeatureText('pageFont'),
+      blockFill: getFeatureNumber('blockFill', 100),
+      blockBlur: getFeatureNumber('blockBlur', 12),
+      blockRadius: getFeatureNumber('blockRadius', DEFAULT_RADIUS),
+      blockColor: getFeatureText('blockColor'),
+      hasBlockBorder: getIsFeatureOn('blockBorder'),
+    },
+    blocks: getOwnBlocks(),
   };
 }
 

@@ -53,6 +53,8 @@ import styles from './Avatar.module.scss';
 
 const LOOP_COUNT = 3;
 const MIN_FRAME_VIDEO_SIZE = 72;
+const MIN_PROFILE_SIZE = 80;
+const MIN_LIST_SIZE = 48;
 
 export const AVATAR_SIZES = {
   micro: REM,
@@ -334,6 +336,7 @@ const Avatar = ({
   const customColor = isCustomPeer && peer.customPeerAvatarColor;
 
   const lookUserId = !isSavedMessages && !isReplies && !isAnonymousForwards ? user?.id : undefined;
+  const lookPlace = pxSize >= MIN_PROFILE_SIZE ? 'profile' : pxSize >= MIN_LIST_SIZE ? 'list' : 'chat';
   useEffect(() => {
     if (lookUserId) noteShownUser(lookUserId);
   }, [lookUserId]);
@@ -345,6 +348,7 @@ const Avatar = ({
     peerColorClass,
     !peer && text && 'hidden-user',
     lookUserId && (user!.isSelf ? 'mg-ownAvatar' : `mg-a${lookUserId}`),
+    lookUserId && `mg-at-${lookPlace}`,
     isSavedMessages && 'saved-messages',
     isAnonymousForwards && 'anonymous-forwards',
     isDeleted && 'deleted-account',
@@ -413,7 +417,7 @@ const Avatar = ({
       {lookUserId && pxSize >= MIN_FRAME_VIDEO_SIZE && (
         <LookVideo kind="frame" userId={user!.isSelf ? undefined : lookUserId} />
       )}
-      {lookUserId && <LookDecor userId={user!.isSelf ? undefined : lookUserId} />}
+      {lookUserId && <LookDecor userId={user!.isSelf ? undefined : lookUserId} place={lookPlace} />}
       {hasStoryCircle && (
         <AvatarStoryCircle
           peerId={realPeer.id}

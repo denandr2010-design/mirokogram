@@ -26,7 +26,12 @@ export type ApiStoreMessage = {
   isService?: boolean;
 };
 
-export type ApiLookPart = { text: string; file?: File };
+export type ApiLookPart = {
+  text: string;
+  file?: File;
+  // The text names the file, so a message with the same text already has it
+  canReuse?: true;
+};
 
 const PAGE_SIZE = 100;
 const MAX_PAGES = 15;
@@ -129,7 +134,13 @@ export async function publishLook({ username, tag, parts, clearedPrefixes }: {
   if (isGuest) await invokeRequest(new GramJs.channels.JoinChannel({ channel: input }), { shouldThrow: true });
   try {
     const old = await searchStore(channel, tag, 0, new GramJs.InputPeerSelf()) || [];
-    for (const { text, file } of parts) {
+    const reused = new Set<number>();
+    for (const { text, file, canReuse } of parts) {
+      const same = canReuse && old.find((message) => message.message === text && message.media);
+      if (same) {
+        reused.add(same.id);
+        continue;
+      }
       const media = file && new GramJs.InputMediaUploadedDocument({
         file: await uploadFile(file),
         mimeType: file.type,
@@ -141,7 +152,8 @@ export async function publishLook({ username, tag, parts, clearedPrefixes }: {
       await invokeRequest(media ? new GramJs.messages.SendMedia({ ...common, media })
         : new GramJs.messages.SendMessage({ ...common, noWebpage: true }), { ...IGNORED, shouldThrow: true });
     }
-    const outdated = old.filter(({ message }) => clearedPrefixes.some((prefix) => message.startsWith(prefix)));
+    const outdated = old.filter(({ id, message }) => (
+      !reused.has(id) && clearedPrefixes.some((prefix) => message.startsWith(prefix))));
     if (outdated.length) {
       await invokeRequest(new GramJs.channels.DeleteMessages({
         channel: input, id: outdated.map(({ id }) => id),

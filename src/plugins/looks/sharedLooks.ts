@@ -1,6 +1,7 @@
 import { getGlobal } from '../../global';
 
 import type { ApiLookMessage, ApiLookPart } from '../../api/gramjs/methods/looks';
+import type { Block } from './blocks';
 import { ApiMediaFormat } from '../../api/types';
 
 import { selectUser } from '../../global/selectors';
@@ -10,15 +11,17 @@ import * as mediaLoader from '../../util/mediaLoader';
 import { callApi } from '../../api/gramjs';
 import { getIsFeatureOn, subscribeToFeatures } from '../features';
 import {
-  buildPoster, DECOR_KINDS, getIsOwnMediaUsed, getOwnLook, getOwnMediaBlob, OWN_MEDIA_KINDS, type OwnMediaKind,
+  buildPoster, DECOR_KINDS, getIsMediaUsed, getOwnLook, getOwnMediaBlob, OWN_MEDIA_KINDS, type OwnMediaKind,
+  PAGE_MEDIA_KINDS,
 } from '../profileLook';
 import {
   checkCanShare, dropFlooders, findFlooders, findJunk, getIsLookHidden, noteShare, toggleLookHidden,
 } from './guard';
 import { readImageSize } from './imageSize';
 import {
-  buildDecors, buildLookRules, type Look, type LookMedia, OWN_DECOR_KEYS, OWN_PICTURE, parseLook,
+  type AvatarPlace, buildDecors, getAvatarLook, type Look, type LookMedia, OWN_DECOR_KEYS, parseLook, writeLook,
 } from './look';
+import { buildLookRules } from './lookRules';
 
 export type BadgeType = 'user' | 'owner';
 
@@ -30,14 +33,12 @@ const STORE_USERNAME = 'mirokogram_looks';
 const OWNER_USERNAMES = new Set(['ksoneq', 'kskiil']);
 const TAG = '#mglook';
 const LOOK_PREFIX = `${TAG} look `;
-const MEDIA_PREFIXES: Record<OwnMediaKind, string> = {
-  banner: `${TAG} banner`,
-  frame: `${TAG} frame`,
-  decor: `${TAG} decor`,
-  decor2: `${TAG} decor2`,
-  decor3: `${TAG} decor3`,
+const MEDIA_PREFIX = `${TAG} `;
+// The mark at the end tells one file from another, so that what is already in the group isn't sent again
+const MEDIA_TEXT = new RegExp(`^${MEDIA_PREFIX}([a-z]+\\d?)( over)?(?: =[\\da-f]{16})?$`);
+const MEDIA_TITLES: Partial<Record<OwnMediaKind, string>> = {
+  banner: 'Баннер', frame: 'Рамка', page: 'Фон страницы',
 };
-const MEDIA_TITLES: Partial<Record<OwnMediaKind, string>> = { banner: 'Баннер', frame: 'Рамка' };
 const OVERLAY_MARK = ' over';
 const CACHE_KEY = 'mirokogram-looks';
 const REFRESH_INTERVAL = 10 * 60 * 1000;
@@ -45,7 +46,8 @@ const START_DELAY = 5000;
 const MB = 1024 * 1024;
 const MAX_MEDIA_SIZE = 10 * MB;
 // What the pictures of others may take from the user's traffic until the app is closed
-const MAX_SESSION_SIZE = 100 * MB;
+const MAX_SESSION_SIZE = 150 * MB;
+const MAX_MESSAGE_LENGTH = 4000;
 const MAX_IMAGE_SIDE = 4096;
 const CLEANED_KEY = 'mirokogram-looks-cleaned';
 const FLOOD_BAN = 24 * 60 * 60;
@@ -64,6 +66,7 @@ let isStarted = false;
 let applyTimer: number | undefined;
 
 const shownIds = new Set<string>();
+const openedIds = new Set<string>();
 const media = new Map<string, Partial<Record<OwnMediaKind, LookMedia>>>();
 const requestedMedia = new Set<string>();
 const listeners = new Set<NoneToVoidFunction>();
@@ -103,11 +106,21 @@ export function getBadge(userId: string): BadgeType | undefined {
   return looks.has(userId) || userId === getGlobal().currentUserId ? 'user' : undefined;
 }
 
-export function getSharedDecors(userId: string) {
+export function getSharedDecors(userId: string, place: AvatarPlace) {
   const shared = looks.get(userId);
   if (!shared || !getIsLookShown(userId)) return undefined;
-  const own = getIsFeatureOn('othersMedia') ? media.get(userId) : undefined;
-  return buildDecors(shared.look.decors, (key) => own?.[DECOR_KINDS[OWN_DECOR_KEYS.indexOf(key)]]?.url);
+  const own = getSharedMedia(userId);
+  const { decors } = getAvatarLook(shared.look, place);
+  return buildDecors(decors, (key) => own[DECOR_KINDS[OWN_DECOR_KEYS.indexOf(key)]]?.url);
+}
+
+export function getSharedPage(userId: string) {
+  const shared = looks.get(userId);
+  return shared && getIsLookShown(userId) ? { look: shared.look, media: getSharedMedia(userId) } : undefined;
+}
+
+function getSharedMedia(userId: string) {
+  return (getIsFeatureOn('othersMedia') && media.get(userId)) || {};
 }
 
 export function getSharedVideoUrl(userId: string, kind: 'banner' | 'frame') {
@@ -120,6 +133,13 @@ export function getSharedVideoUrl(userId: string, kind: 'banner' | 'frame') {
 export function noteShownUser(userId: string) {
   if (shownIds.has(userId)) return;
   shownIds.add(userId);
+  if (looks.has(userId)) void loadMedia(userId);
+}
+
+export function noteOpenedProfile(userId: string) {
+  shownIds.add(userId);
+  if (openedIds.has(userId)) return;
+  openedIds.add(userId);
   if (looks.has(userId)) void loadMedia(userId);
 }
 
@@ -140,19 +160,23 @@ export async function shareOwnLook() {
   const look = getOwnLook();
   const parts: ApiLookPart[] = [];
   for (const kind of OWN_MEDIA_KINDS) {
-    if (!getIsOwnMediaUsed(kind)) continue;
+    if (!getIsMediaUsed(look, kind)) continue;
     const own = await getOwnMediaBlob(kind);
     if (!own) continue;
     if (own.data.size > MAX_MEDIA_SIZE) {
-      throw new Error(`${MEDIA_TITLES[kind] || 'Украшение'} больше 10 МБ: для других выбери файл поменьше`);
+      const title = MEDIA_TITLES[kind] || (kind.startsWith('block') ? 'Картинка в блоке' : 'Украшение');
+      throw new Error(`${title} больше 10 МБ: для других выбери файл поменьше`);
     }
     const type = own.data.type || 'image/jpeg';
     parts.push({
-      text: `${MEDIA_PREFIXES[kind]}${own.isOverlay ? OVERLAY_MARK : ''}`,
+      text: `${MEDIA_PREFIX}${kind}${own.isOverlay ? OVERLAY_MARK : ''} =${await buildFileMark(own.data)}`,
+      canReuse: true,
       file: new File([own.data], `${kind}.${type.split('/')[1]}`, { type }),
     });
   }
-  parts.push({ text: `${LOOK_PREFIX}${JSON.stringify(look)}` });
+  const text = `${LOOK_PREFIX}${writeLook({ ...look, blocks: look.blocks.map(cleanHiddenBlock) })}`;
+  if (text.length > MAX_MESSAGE_LENGTH) throw new Error('В блоках слишком много текста. Сократи его');
+  parts.push({ text });
   await publish(parts);
   noteShare();
 }
@@ -244,14 +268,18 @@ function getMessageKind(text: string) {
 }
 
 function getMediaKind(text: string) {
-  return OWN_MEDIA_KINDS.find((kind) => (
-    text === MEDIA_PREFIXES[kind] || text === `${MEDIA_PREFIXES[kind]}${OVERLAY_MARK}`));
+  const name = text.match(MEDIA_TEXT)?.[1];
+  return OWN_MEDIA_KINDS.find((kind) => kind === name);
 }
 
-function getIsMediaUsed({ banner, ring, decors }: Look, kind: OwnMediaKind) {
-  if (kind === 'banner') return banner === OWN_PICTURE;
-  if (kind === 'frame') return ring === OWN_PICTURE;
-  return decors.some(({ key }) => key === OWN_DECOR_KEYS[DECOR_KINDS.indexOf(kind)]);
+// What is hidden isn't meant for others, so only its place is sent
+function cleanHiddenBlock(block: Block): Block {
+  return block.type !== 'row' && block.isHidden ? { ...block, title: '', text: '', url: '' } : block;
+}
+
+async function buildFileMark(file: Blob) {
+  const hash = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+  return [...new Uint8Array(hash).slice(0, 8)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
 function getIsLookShown(userId: string) {
@@ -260,7 +288,7 @@ function getIsLookShown(userId: string) {
 
 async function publish(parts: ApiLookPart[]) {
   const isDone = await callApi('publishLook', {
-    username: STORE_USERNAME, tag: TAG, parts, clearedPrefixes: [LOOK_PREFIX, ...Object.values(MEDIA_PREFIXES)],
+    username: STORE_USERNAME, tag: TAG, parts, clearedPrefixes: [MEDIA_PREFIX],
   });
   if (!isDone) throw new Error('Общая группа оформлений ещё не создана');
   await refresh();
@@ -308,7 +336,7 @@ function collectLooks(messages: ApiLookMessage[]) {
     if (!kind || current[kind] || !documentId || !mimeType) return;
     if (!MEDIA_TYPES.test(mimeType) || !size || size > MAX_MEDIA_SIZE) return;
     if (kind.startsWith('decor') && mimeType.startsWith('video/')) return;
-    current[kind] = { documentId, mimeType, size, isOverlay: text.endsWith(OVERLAY_MARK) };
+    current[kind] = { documentId, mimeType, size, isOverlay: text.includes(OVERLAY_MARK) };
   });
   return new Map([...found].filter((entry): entry is [string, SharedLook] => Boolean(entry[1].look)));
 }
@@ -325,7 +353,7 @@ async function loadMedia(userId: string) {
   const shared = looks.get(userId)!;
   await Promise.all(OWN_MEDIA_KINDS.map(async (kind) => {
     const source = shared[kind];
-    const isUsed = getIsMediaUsed(shared.look, kind);
+    const isUsed = getIsMediaUsed(shared.look, kind) && (openedIds.has(userId) || !PAGE_MEDIA_KINDS.includes(kind));
     if (!source || !isUsed || requestedMedia.has(source.documentId)) return;
     if (downloadedSize + source.size > MAX_SESSION_SIZE) return;
     requestedMedia.add(source.documentId);
@@ -379,7 +407,10 @@ function apply() {
     .filter(([userId]) => userId !== currentUserId && /^\d+$/.test(userId) && getIsLookShown(userId))
     .map(([userId, { look }]) => buildLookRules(look, (hasMedia && media.get(userId)) || {}, {
       avatar: `.mg-a${userId}`,
-      name: `.mg-n${userId}`, profile: `.mg-p${userId}`, row: `.mg-r${userId} > .ListItem-button`,
+      name: `.mg-n${userId}`,
+      profile: `.mg-p${userId}`,
+      row: `.mg-r${userId} > .ListItem-button`,
+      page: `.mg-g${userId}`,
     }, isStill)).join('\n');
   if (styleElement.textContent !== css) styleElement.textContent = css;
 }

@@ -1,3 +1,4 @@
+import type { ElementRef } from '../../../lib/teact/teact';
 import { memo, useEffect } from '../../../lib/teact/teact';
 
 import { getSharedVideoUrl, subscribeToLooks } from '../../../plugins/looks/sharedLooks';
@@ -9,9 +10,10 @@ type OwnProps = {
   kind: 'banner' | 'frame';
   // Without it the look is the user's own
   userId?: string;
+  ref?: ElementRef<HTMLVideoElement>;
 };
 
-const LookVideo = ({ kind, userId }: OwnProps) => {
+const LookVideo = ({ kind, userId, ref }: OwnProps) => {
   const forceUpdate = useForceUpdate();
   const url = userId ? getSharedVideoUrl(userId, kind) : getOwnVideoUrl(kind);
 
@@ -22,7 +24,17 @@ const LookVideo = ({ kind, userId }: OwnProps) => {
   if (!url) return undefined;
 
   return (
-    <video key={url} className="mg-ownVideo" src={url} muted autoPlay loop playsInline disablePictureInPicture />
+    <video
+      key={url}
+      ref={ref}
+      className="mg-ownVideo"
+      src={url}
+      muted
+      autoPlay
+      loop
+      playsInline
+      disablePictureInPicture
+    />
   );
 };
 

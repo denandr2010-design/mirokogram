@@ -9,6 +9,7 @@ import buildClassName from '../../../util/buildClassName';
 
 import useLastCallback from '../../../hooks/useLastCallback';
 
+import LookSound from './LookSound';
 import LookVideo from './LookVideo';
 
 import styles from './IosProfileHero.module.scss';
@@ -24,6 +25,7 @@ type OwnProps = {
   canExpand?: boolean;
   isTall?: boolean;
   isPlain?: boolean;
+  hasSound?: boolean;
   className?: string;
   style?: string;
   background?: TeactNode;
@@ -56,8 +58,8 @@ const NAME_BOTTOM = 54;
 const SUBTITLE_BOTTOM = 27;
 
 const IosProfileHero = ({
-  lookUserId, isExpanded, canExpand, isTall, isPlain, className, style, background, gifts, avatar, photo, dashes, title,
-  subtitle, extra,
+  lookUserId, isExpanded, canExpand, isTall, isPlain, hasSound, className, style, background, gifts, avatar, photo,
+  dashes, title, subtitle, extra,
   onExpand, onCollapse, onPrevious, onNext,
 }: OwnProps) => {
   const rootRef = useRef<HTMLDivElement>();
@@ -69,6 +71,7 @@ const IosProfileHero = ({
   const textRef = useRef<HTMLDivElement>();
   const titleRef = useRef<HTMLDivElement>();
   const subtitleRef = useRef<HTMLDivElement>();
+  const videoRef = useRef<HTMLVideoElement>();
   const pullRef = useRef(0);
   const wasExpandedRef = useRef(false);
   const restHeightRef = useRef(0);
@@ -341,10 +344,11 @@ const IosProfileHero = ({
         <div className={styles.backgroundFade}>
           <div ref={backgroundRef} className={buildClassName('mg-hero-background', styles.background)}>
             {background}
-            <div className="mg-ownBanner"><LookVideo kind="banner" userId={lookUserId} /></div>
+            <div className="mg-ownBanner"><LookVideo kind="banner" userId={lookUserId} ref={videoRef} /></div>
           </div>
         </div>
-        <div className={styles.edge} />
+        <div className={buildClassName('mg-hero-edge', styles.edge)} />
+        {hasSound && <LookSound userId={lookUserId} videoRef={videoRef} className={styles.sound} />}
         {Boolean(gifts) && <div className={styles.gifts}>{gifts}</div>}
         <svg className={styles.neck} viewBox="0 0 96 18" aria-hidden>
           <path d="M0 0C22 0 26 18 48 18S74 0 96 0Z" />

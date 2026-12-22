@@ -1,3 +1,4 @@
+import type { TeactNode } from '../../../lib/teact/teact';
 import {
   memo, useMemo, useRef,
 } from '../../../lib/teact/teact';
@@ -11,6 +12,7 @@ import type {
   ApiUserFullInfo,
   ApiUsername,
 } from '../../../api/types';
+import type { RowId } from '../../../plugins/looks/blocks';
 import type { RegularLangKey } from '../../../types/language';
 import { MAIN_THREAD_ID } from '../../../api/types';
 import { type BotAppPermissions, ManagementScreens } from '../../../types';
@@ -75,6 +77,8 @@ import Icon from '../icons/Icon';
 import QrIcon from '../icons/QrIcon';
 import SafeLink from '../SafeLink';
 import BusinessHours from './BusinessHours';
+import LookBlocks from './LookBlocks';
+import ProfileMusicStrip from './ProfileMusicStrip';
 import UserBirthday from './UserBirthday';
 
 import styles from './ChatExtra.module.scss';
@@ -450,6 +454,79 @@ const ChatExtra = ({
     );
   }
 
+  const rows: Partial<Record<RowId, TeactNode>> = {
+    music: userFullInfo?.savedMusic && (
+      <ProfileMusicStrip audio={userFullInfo.savedMusic} peerId={userId!} className={styles.music} />
+    ),
+    phone: Boolean(formattedNumber?.length) && (
+      <ListItem
+        icon="phone-filled"
+        iconBg="green"
+        className={buildClassName(styles.phone, 'mg-phone')}
+        multiline
+        narrow
+        ripple
+        onClick={handlePhoneClick}
+        style={createVtnStyle('phone')}
+      >
+        <span className="title" dir={lang.isRtl ? 'rtl' : undefined}>{formattedNumber}</span>
+        <span className="subtitle">{lang('Phone')}</span>
+      </ListItem>
+    ),
+    username: activeUsernames && renderUsernames(activeUsernames),
+    id: getIsFeatureOn('showIds') && (
+      <ListItem icon="info-filled" iconBg="blue" multiline narrow ripple onClick={handleIdClick}>
+        <span className="title">{chatOrUserId}</span>
+        <span className="subtitle">ID</span>
+      </ListItem>
+    ),
+    bio: description && Boolean(description.length) && (
+      <ListItem
+        icon="info-filled"
+        iconBg="gray"
+        className={styles.description}
+        multiline
+        narrow
+        isStatic
+        allowSelection
+        style={createVtnStyle('description')}
+      >
+        <span className="title word-break allow-selection" dir={lang.isRtl ? 'rtl' : undefined}>
+          {
+            renderText(description, [
+              'br',
+              shouldRenderAllLinks ? 'links' : 'tg_links',
+              'emoji',
+            ])
+          }
+        </span>
+        <span className="subtitle">{lang(userId ? 'UserBio' : 'Info')}</span>
+      </ListItem>
+    ),
+    birthday: birthday && (
+      <UserBirthday key={peerId} birthday={birthday} user={user!} isInSettings={isInSettings} />
+    ),
+    hours: businessWorkHours && (
+      <BusinessHours businessHours={businessWorkHours} />
+    ),
+    location: businessLocation && (
+      <ListItem
+        icon="location-filled"
+        iconBg="green"
+        ripple
+        multiline
+        narrow
+        className={styles.location}
+        style={createVtnStyle('location')}
+        rightElement={locationRightComponent}
+        onClick={handleClickLocation}
+      >
+        <div className="title">{businessLocation.address}</div>
+        <span className="subtitle">{lang('BusinessProfileLocation')}</span>
+      </ListItem>
+    ),
+  };
+
   return (
     <div className={buildClassName('ChatExtra', className)} style={style || createVtnStyle('chatExtra')}>
       {user && userFullInfo?.isUnofficialSecurityRisk && (
@@ -481,51 +558,7 @@ const ChatExtra = ({
         </div>
       )}
       <Island>
-        {Boolean(formattedNumber?.length) && (
-          <ListItem
-            icon="phone-filled"
-            iconBg="green"
-            className={buildClassName(styles.phone, 'mg-phone')}
-            multiline
-            narrow
-            ripple
-            onClick={handlePhoneClick}
-            style={createVtnStyle('phone')}
-          >
-            <span className="title" dir={lang.isRtl ? 'rtl' : undefined}>{formattedNumber}</span>
-            <span className="subtitle">{lang('Phone')}</span>
-          </ListItem>
-        )}
-        {activeUsernames && renderUsernames(activeUsernames)}
-        {getIsFeatureOn('showIds') && (
-          <ListItem icon="info-filled" iconBg="blue" multiline narrow ripple onClick={handleIdClick}>
-            <span className="title">{chatOrUserId}</span>
-            <span className="subtitle">ID</span>
-          </ListItem>
-        )}
-        {description && Boolean(description.length) && (
-          <ListItem
-            icon="info-filled"
-            iconBg="gray"
-            className={styles.description}
-            multiline
-            narrow
-            isStatic
-            allowSelection
-            style={createVtnStyle('description')}
-          >
-            <span className="title word-break allow-selection" dir={lang.isRtl ? 'rtl' : undefined}>
-              {
-                renderText(description, [
-                  'br',
-                  shouldRenderAllLinks ? 'links' : 'tg_links',
-                  'emoji',
-                ])
-              }
-            </span>
-            <span className="subtitle">{lang(userId ? 'UserBio' : 'Info')}</span>
-          </ListItem>
-        )}
+        <LookBlocks userId={userId} isOwn={isSelf} rows={rows} />
         {activeChatUsernames && !isTopicInfo && renderUsernames(activeChatUsernames, true)}
         {((!activeChatUsernames && canInviteUsers) || isTopicInfo) && link && (
           <ListItem
@@ -541,9 +574,6 @@ const ChatExtra = ({
             <div className="title">{link}</div>
             <span className="subtitle">{lang('SetUrlPlaceholder')}</span>
           </ListItem>
-        )}
-        {birthday && (
-          <UserBirthday key={peerId} birthday={birthday} user={user!} isInSettings={isInSettings} />
         )}
         {hasMainMiniApp && (
           <ListItem
@@ -580,25 +610,6 @@ const ChatExtra = ({
               checked={!isMuted}
               className={styles.switch}
             />
-          </ListItem>
-        )}
-        {businessWorkHours && (
-          <BusinessHours businessHours={businessWorkHours} />
-        )}
-        {businessLocation && (
-          <ListItem
-            icon="location-filled"
-            iconBg="green"
-            ripple
-            multiline
-            narrow
-            className={styles.location}
-            style={createVtnStyle('location')}
-            rightElement={locationRightComponent}
-            onClick={handleClickLocation}
-          >
-            <div className="title">{businessLocation.address}</div>
-            <span className="subtitle">{lang('BusinessProfileLocation')}</span>
           </ListItem>
         )}
         {shouldRenderNote && (

@@ -18,6 +18,8 @@ export const OWN_FONT = 'MirokogramFont';
 
 export type FeatureValue = boolean | number | string;
 
+type Options = [value: string, label: string][];
+
 type FeatureBase = {
   key: string;
   title: string;
@@ -26,7 +28,7 @@ type FeatureBase = {
 
 export type Feature = FeatureBase & (
   { type: 'switch' }
-  | { type: 'select'; options: [value: string, label: string][] }
+  | { type: 'select'; options: Options; colors?: 'one' | 'several' }
   | { type: 'slider'; min: number; max: number; step: number; defaultValue: number; unit: string }
   | { type: 'order'; key: LayoutKey }
   | { type: 'text'; placeholder: string; isLine?: true; isSecret?: true }
@@ -46,26 +48,43 @@ export type FeaturePage = {
   color: 'blue' | 'gray' | 'green' | 'orange' | 'pink' | 'purple' | 'red';
 };
 
+export type ProfileTab = 'back' | 'avatar' | 'name' | 'blocks' | 'share';
+
 export type FeatureSection = {
   page: FeaturePageKey;
+  tab?: ProfileTab;
   title: string;
   features: Feature[];
 };
 
-const NAME_FONT_OPTIONS: [string, string][] = [
+const NAME_FONT_OPTIONS: Options = [
   ['', 'Как у всех'], ['yeseva', 'Засечки'], ['playfair', 'Журнал'], ['lobster', 'Лобстер'], ['pacifico', 'Пляж'],
   ['marck', 'Перо'], ['caveat', 'От руки'], ['neucha', 'Маркер'], ['comfortaa', 'Круглый'], ['unbounded', 'Широкий'],
   ['russo', 'Спорт'], ['pixel', 'Пиксели'],
 ];
-const GLOW_OPTIONS: [string, string][] = [
+export const GLOW_OPTIONS: Options = [
   ['', 'Нет'], ['auto', 'Под цвет имени'], ['white', 'Белое'], ['pink', 'Розовое'], ['red', 'Красное'],
   ['orange', 'Оранжевое'], ['gold', 'Золотое'], ['green', 'Зелёное'], ['blue', 'Синее'], ['purple', 'Фиолетовое'],
   ['black', 'Тень'],
 ];
 
-const GRADIENT_OPTIONS: [string, string][] = [
+export const GRADIENT_OPTIONS: Options = [
   ['', 'Нет'], ['sunset', 'Закат'], ['ocean', 'Океан'], ['neon', 'Неон'], ['forest', 'Лес'], ['space', 'Космос'],
-  ['gold', 'Золото'], ['rainbow', 'Радуга'], ['mono', 'Металл'],
+  ['gold', 'Золото'], ['rainbow', 'Радуга'], ['mono', 'Металл'], ['fire', 'Огонь'], ['ice', 'Лёд'],
+  ['candy', 'Конфета'], ['toxic', 'Кислота'], ['blood', 'Кровь'], ['aurora', 'Сияние'], ['peach', 'Персик'],
+  ['night', 'Ночь'], ['black', 'Чёрный'],
+];
+const COLOR_OPTIONS: Options = [
+  ['', 'Как в теме'], ['white', 'Белый'], ['pink', 'Розовый'], ['red', 'Красный'], ['orange', 'Оранжевый'],
+  ['gold', 'Золотой'], ['green', 'Зелёный'], ['blue', 'Синий'], ['purple', 'Фиолетовый'], ['black', 'Чёрный'],
+];
+export const AVATAR_SHAPE_OPTIONS: Options = [
+  ['', 'Как у всех'], ['squircle', 'Скруглённый квадрат'], ['hexagon', 'Шестиугольник'],
+  ['octagon', 'Восьмиугольник'], ['diamond', 'Ромб'], ['star', 'Звезда'], ['shield', 'Щит'],
+];
+export const RING_STYLE_OPTIONS: Options = [
+  ['', 'Сплошная'], ['neon', 'Неон'], ['pulse', 'Дышащий неон'], ['double', 'Двойная'], ['dashed', 'Пунктир'],
+  ['dots', 'Точки'],
 ];
 
 export const FEATURE_PAGES: FeaturePage[] = [
@@ -89,7 +108,7 @@ export const FEATURE_PAGES: FeaturePage[] = [
     key: 'profile',
     group: 'design',
     title: 'Мой профиль',
-    subtitle: 'Фон, рамка аватарки, цвет имени',
+    subtitle: 'Баннер, фон, аватарка, имя, свои блоки',
     icon: 'user',
     color: 'green',
   },
@@ -242,7 +261,147 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
   ],
 }, {
   page: 'profile',
-  title: 'Профиль',
+  tab: 'back',
+  title: 'Баннер сверху',
+  features: [
+    {
+      key: 'profileBanner',
+      type: 'select',
+      title: 'Баннер',
+      options: [...GRADIENT_OPTIONS, ['picture', 'Свой']],
+      colors: 'several',
+    },
+    {
+      key: 'profileBannerDim', type: 'slider', title: 'Затемнение',
+      min: 0, max: 80, step: 5, defaultValue: 15, unit: '%',
+    },
+    {
+      key: 'bannerY', type: 'slider', title: 'Выше или ниже',
+      min: 0, max: 100, step: 2, defaultValue: 50, unit: '%',
+    },
+    {
+      key: 'bannerZoom', type: 'slider', title: 'Приближение',
+      min: 100, max: 250, step: 5, defaultValue: 100, unit: '%',
+    },
+    {
+      key: 'bannerBlur', type: 'slider', title: 'Размытие',
+      min: 0, max: 40, step: 1, defaultValue: 0, unit: '',
+    },
+    {
+      key: 'bannerSound',
+      type: 'switch',
+      title: 'Звук баннера',
+      description: 'Если баннер — видео. У тебя включается сам, у других по кнопке',
+    },
+    {
+      key: 'bannerInList',
+      type: 'switch',
+      title: 'Баннер в списке чатов',
+      description: 'Его увидят те, у кого есть чат с тобой',
+    },
+  ],
+}, {
+  page: 'profile',
+  tab: 'back',
+  title: 'Фон всей страницы',
+  features: [
+    {
+      key: 'pageBack',
+      type: 'select',
+      title: 'Фон',
+      options: [...GRADIENT_OPTIONS, ['picture', 'Свой']],
+      colors: 'several',
+    },
+    {
+      key: 'pageDim', type: 'slider', title: 'Затемнение',
+      min: 0, max: 80, step: 5, defaultValue: 20, unit: '%',
+    },
+    {
+      key: 'pageBlur', type: 'slider', title: 'Размытие',
+      min: 0, max: 40, step: 1, defaultValue: 0, unit: '',
+    },
+    {
+      key: 'pageScroll',
+      type: 'switch',
+      title: 'Листается вместе с профилем',
+      description: 'Свой фон уезжает вверх, а под ним идёт его отражение',
+    },
+    {
+      key: 'pageEffect',
+      type: 'select',
+      title: 'Поверх фона падают',
+      options: [
+        ['', 'Ничего'], ['snow', 'Снег'], ['hearts', 'Сердечки'], ['sakura', 'Лепестки'], ['stars', 'Звёзды'],
+        ['bubbles', 'Пузыри'], ['sparks', 'Искры'],
+      ],
+    },
+    { key: 'profileStill', type: 'switch', title: 'Без движения', description: 'Меньше тратит батарею' },
+  ],
+}, {
+  page: 'profile',
+  tab: 'avatar',
+  title: 'Форма и рамка',
+  features: [
+    { key: 'avatarShape', type: 'select', title: 'Форма аватарки', options: AVATAR_SHAPE_OPTIONS },
+    {
+      key: 'avatarRing',
+      type: 'select',
+      title: 'Рамка аватарки',
+      options: [...GRADIENT_OPTIONS, ['picture', 'Своя']],
+      colors: 'several',
+    },
+    { key: 'ringStyle', type: 'select', title: 'Вид рамки', options: RING_STYLE_OPTIONS },
+    {
+      key: 'ringWidth', type: 'slider', title: 'Толщина рамки',
+      min: 1, max: 12, step: 1, defaultValue: 4, unit: '%',
+    },
+  ],
+}, {
+  page: 'profile',
+  tab: 'name',
+  title: 'Имя',
+  features: [
+    { key: 'nameFont', type: 'select', title: 'Шрифт имени', options: NAME_FONT_OPTIONS },
+    {
+      key: 'nameStyle', type: 'select', title: 'Цвет имени', options: GRADIENT_OPTIONS, colors: 'several',
+    },
+    {
+      key: 'nameGlow', type: 'select', title: 'Свечение имени', options: GLOW_OPTIONS, colors: 'one',
+    },
+  ],
+}, {
+  page: 'profile',
+  tab: 'blocks',
+  title: 'Вид блоков',
+  features: [
+    {
+      key: 'blockFill', type: 'slider', title: 'Плотность',
+      min: 0, max: 100, step: 5, defaultValue: 100, unit: '%',
+    },
+    {
+      key: 'blockBlur', type: 'slider', title: 'Размытие под блоком',
+      min: 0, max: 40, step: 1, defaultValue: 12, unit: '',
+    },
+    {
+      key: 'blockRadius', type: 'slider', title: 'Скругление',
+      min: 0, max: 40, step: 1, defaultValue: 24, unit: '',
+    },
+    {
+      key: 'blockColor', type: 'select', title: 'Цвет блоков', options: COLOR_OPTIONS, colors: 'one',
+    },
+    { key: 'blockBorder', type: 'switch', title: 'Тонкая обводка' },
+    {
+      key: 'pageText',
+      type: 'select',
+      title: 'Цвет текста',
+      options: [['', 'Как в теме'], ['light', 'Белый'], ['dark', 'Чёрный']],
+    },
+    { key: 'pageFont', type: 'select', title: 'Шрифт в профиле', options: NAME_FONT_OPTIONS },
+  ],
+}, {
+  page: 'profile',
+  tab: 'share',
+  title: 'Где показывать',
   features: [
     {
       key: 'profileLook',
@@ -250,45 +409,11 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
       title: 'Своё оформление профиля',
       description: 'Другие увидят его, когда ты нажмёшь «Показать всем»',
     },
-    {
-      key: 'profileBanner',
-      type: 'select',
-      title: 'Фон профиля',
-      options: [...GRADIENT_OPTIONS, ['picture', 'Свой']],
-    },
-    {
-      key: 'profileBannerDim', type: 'slider', title: 'Затемнение фона',
-      min: 0, max: 80, step: 5, defaultValue: 15, unit: '%',
-    },
-    {
-      key: 'avatarShape',
-      type: 'select',
-      title: 'Форма аватарки',
-      options: [
-        ['', 'Как у всех'], ['squircle', 'Скруглённый квадрат'], ['hexagon', 'Шестиугольник'],
-        ['octagon', 'Восьмиугольник'], ['diamond', 'Ромб'], ['star', 'Звезда'], ['shield', 'Щит'],
-      ],
-    },
-    {
-      key: 'avatarRing',
-      type: 'select',
-      title: 'Рамка аватарки',
-      options: [...GRADIENT_OPTIONS, ['picture', 'Своя']],
-    },
-    { key: 'nameFont', type: 'select', title: 'Шрифт имени', options: NAME_FONT_OPTIONS },
-    { key: 'nameStyle', type: 'select', title: 'Цвет имени', options: GRADIENT_OPTIONS },
-    { key: 'nameGlow', type: 'select', title: 'Свечение имени', options: GLOW_OPTIONS },
-    {
-      key: 'bannerInList',
-      type: 'switch',
-      title: 'Баннер в списке чатов',
-      description: 'Его увидят те, у кого есть чат с тобой',
-    },
     { key: 'profileLookInChats', type: 'switch', title: 'Рамка и имя не только в профиле' },
-    { key: 'profileStill', type: 'switch', title: 'Без движения', description: 'Меньше тратит батарею' },
   ],
 }, {
   page: 'profile',
+  tab: 'share',
   title: 'Другие в Mirokogram',
   features: [
     { key: 'othersLooks', type: 'switch', title: 'Показывать их оформление' },
@@ -302,10 +427,13 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
   ],
 }, {
   page: 'profile',
+  tab: 'name',
   title: 'Свои сообщения',
   features: [
     { key: 'ownBubbles', type: 'switch', title: 'Свой цвет пузырьков' },
-    { key: 'bubbleStyle', type: 'select', title: 'Цвет пузырьков', options: GRADIENT_OPTIONS },
+    {
+      key: 'bubbleStyle', type: 'select', title: 'Цвет пузырьков', options: GRADIENT_OPTIONS, colors: 'several',
+    },
   ],
 }, {
   page: 'fonts',
@@ -736,6 +864,8 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
 
 const STORAGE_KEY = 'tt-features';
 const BODY_CLASS_PREFIX = 'mg-';
+// Texts that have editors of their own
+const EDITOR_KEYS = ['decorList', 'listAvatar', 'chatAvatar', 'profileBlocks'];
 const DEFAULT_VALUES: Record<string, FeatureValue> = {
   iosUi: IS_IOS, motion: IS_IOS, typingMotion: IS_IOS, menuBlur: IS_IOS, liveCamera: IS_IOS, chatShade: IS_IOS,
   bannerInList: true, othersLooks: true, othersMedia: true, looksGuard: true, mgBadges: true,
@@ -809,6 +939,10 @@ export function importFeatures(json: string) {
     const value = parsed[key];
     const expected = type === 'switch' ? 'boolean' : type === 'slider' ? 'number' : 'string';
     if (key !== 'aiKey' && typeof value === expected) imported[key] = value as FeatureValue;
+  });
+  EDITOR_KEYS.forEach((key) => {
+    const value = parsed[key];
+    if (typeof value === 'string') imported[key] = value;
   });
   applyValues(imported);
 }

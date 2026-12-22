@@ -90,6 +90,18 @@
   }
 }
 
+// Under the buttons of the header, away from the avatar and the name
+.sound {
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--top) + 5.5rem);
+  right: 1rem;
+
+  .expanded & {
+    display: none;
+  }
+}
+
 .neck {
   position: absolute;
   top: calc(var(--top) - 0.75rem);
@@ -290,6 +302,7 @@
   .backgroundFade,
   .edge,
   .gifts,
+  .sound,
   .neck,
   .avatar,
   .title,
@@ -310,7 +323,8 @@
     animation-name: hero-edge;
   }
 
-  .gifts {
+  .gifts,
+  .sound {
     animation-name: hero-gifts;
   }
 

@@ -1,4 +1,6 @@
-import { memo, useEffect, useMemo, useState } from '../../../lib/teact/teact';
+import {
+  memo, useEffect, useMemo, useRef, useState,
+} from '../../../lib/teact/teact';
 
 import type {
   ApiChat,
@@ -71,6 +73,8 @@ import GramIcon from '../icons/GramIcon';
 import Icon from '../icons/Icon.tsx';
 import TopicIcon from '../TopicIcon.tsx';
 import IosProfileHero from './IosProfileHero';
+import { getHasBlocks } from './LookBlocks';
+import LookSound from './LookSound';
 import LookVideo from './LookVideo';
 import ProfileMusicStrip from './ProfileMusicStrip';
 import ProfilePhoto from './ProfilePhoto';
@@ -186,6 +190,7 @@ const ProfileInfo = ({
   useIntervalForceUpdate(user ? STATUS_UPDATE_INTERVAL : undefined);
 
   const { createVtnStyle } = useVtn();
+  const bannerRef = useRef<HTMLVideoElement>();
 
   const photos = profilePhotos?.photos || MEMO_EMPTY_ARRAY;
   const prevMediaIndex = usePreviousDeprecated(mediaIndex);
@@ -387,6 +392,10 @@ const ProfileInfo = ({
       </div>
     );
   }
+
+  const lookUserId = user?.isSelf ? undefined : peerId;
+  // With own blocks the music is one of them
+  const hasMusicStrip = Boolean(savedMusic && (isForSettings || !user || !getHasBlocks(lookUserId)));
 
   function renderPhotoTabs() {
     const totalPhotosLength = Math.max(photos.length, profilePhotos?.count || 0);
@@ -597,7 +606,8 @@ const ProfileInfo = ({
             profileColorSet && !isExpanded && `--rating-text-color: ${profileColorSet.bgColors[0]}`,
             profileColorSet && `--profile-button-base: ${profileColorSet.buttonBaseColor}`,
           )}
-          lookUserId={user?.isSelf ? undefined : peerId}
+          lookUserId={lookUserId}
+          hasSound={isActive && !isForSettings}
           isExpanded={isExpanded}
           canExpand={hasAvatar}
           isTall={hasWalletBalance}
@@ -659,8 +669,8 @@ const ProfileInfo = ({
           onPrevious={selectPreviousMedia}
           onNext={selectNextMedia}
         />
-        {savedMusic && (
-          <ProfileMusicStrip audio={savedMusic} peerId={peerId} className={styles.heroMusic} />
+        {hasMusicStrip && (
+          <ProfileMusicStrip audio={savedMusic!} peerId={peerId} className={styles.heroMusic} />
         )}
       </>
     );
@@ -677,7 +687,7 @@ const ProfileInfo = ({
         isPlain && styles.plain,
         hasPatternBackground && styles.withBackground,
         hasWalletBalance && styles.hasWalletBalance,
-        savedMusic && styles.hasMusic,
+        hasMusicStrip && styles.hasMusic,
       )}
       style={buildStyle(
         profileColorSet && `--rating-outline-color: ${isExpanded ? 'transparent' : profileColorSet?.bgColors[0]}`,
@@ -687,7 +697,10 @@ const ProfileInfo = ({
       )}
       dir={lang.isRtl ? 'rtl' : undefined}
     >
-      <LookVideo kind="banner" userId={user?.isSelf ? undefined : peerId} />
+      <LookVideo kind="banner" userId={lookUserId} ref={bannerRef} />
+      {isActive && !isForSettings && !isExpanded && (
+        <LookSound userId={lookUserId} videoRef={bannerRef} className={styles.sound} />
+      )}
       {hasPatternBackground && (
         <RadialPatternBackground
           backgroundColors={profileColorSet?.bgColors}
@@ -806,9 +819,9 @@ const ProfileInfo = ({
         {renderStatus()}
         {hasWalletBalance && renderWalletBalance()}
       </div>
-      {savedMusic && (
+      {hasMusicStrip && (
         <ProfileMusicStrip
-          audio={savedMusic}
+          audio={savedMusic!}
           peerId={peerId}
           isOverlay={isExpanded || !isPlain}
           className={styles.musicBand}
