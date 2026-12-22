@@ -1,13 +1,18 @@
 import type { ApiMessage } from '../api/types';
 import type { GlobalState } from '../global/types';
+import type { ThreadId } from '../types';
+import { MAIN_THREAD_ID } from '../api/types';
 
 import { SERVICE_NOTIFICATIONS_USER_ID } from '../config';
-import { updateChatMessage } from '../global/reducers';
+import { addChatMessagesById, updateChatMessage, updateListedIds } from '../global/reducers';
 import {
   selectChat, selectChatMessage, selectCommonBoxChatId, selectUser,
 } from '../global/selectors';
+import { selectThreadIdFromMessage } from '../global/selectors/threads';
 import { MAIN_IDB_STORE } from '../util/browser/idb';
 import { isCurrentTabMaster } from '../util/establishMultitabRole';
+import { buildCollectionByKey } from '../util/iteratees';
+import { isLocalMessageId } from '../util/keys/messageKey';
 import { getIsFeatureOn } from './features';
 
 // Messages that other people delete stay in the open chat with a mark, and their texts go to a list on this device.
@@ -25,7 +30,18 @@ export type DeletedMessage = {
 const STORE_KEY = 'mirokogram-deleted';
 const MAX_STORED = 500;
 
+const FULL_STORE_KEY = 'mirokogram-deleted-full';
+const MAX_FULL = 1000;
+// So many gone at once is a cleared history, and it isn't brought back
+const MAX_MISSED = 30;
+
 const ownDeletedIds = new Set<number>();
+const removedKeys = new Set<string>();
+const keptByKey = new Map<string, ApiMessage>();
+
+// What was on the device before the first loading, which starts all lists anew
+let messagesBeforeReset: GlobalState['messages']['byChatId'] = {};
+let keptPromise: Promise<void> | undefined;
 
 export function markOwnDeletion(ids: number[]) {
   ids.forEach((id) => ownDeletedIds.add(id));
@@ -42,17 +58,140 @@ export function keepDeletedMessages<T extends GlobalState>(global: T, chatId: st
     const message = messageChatId ? selectChatMessage(global, messageChatId, id) : undefined;
     if (!isOn || isOwnDeletion || !message || !getCanKeep(global, message)) {
       removedIds.push(id);
+      if (messageChatId) forget(messageChatId, id);
       return;
     }
 
     if (message.isDeletedByOthers) return;
     global = updateChatMessage(global, message.chatId, id, { isDeletedByOthers: true });
+    remember(message);
     kept.push(describe(global, message));
   });
 
-  if (kept.length && isCurrentTabMaster()) void store(kept);
+  save(kept);
 
   return { global, removedIds };
+}
+
+export function loadKeptMessages() {
+  keptPromise ||= MAIN_IDB_STORE.get<ApiMessage[]>(FULL_STORE_KEY).then((messages) => {
+    messages?.forEach((message) => {
+      const key = getKey(message.chatId, message.id);
+      if (!keptByKey.has(key) && !removedKeys.has(key)) keptByKey.set(key, message);
+    });
+  }).catch(() => undefined);
+  return keptPromise;
+}
+
+export function noteMessagesBeforeReset(global: GlobalState) {
+  messagesBeforeReset = global.messages.byChatId;
+}
+
+// The user has cleared the history on purpose
+export function forgetChat(chatId: string) {
+  messagesBeforeReset = { ...messagesBeforeReset };
+  delete messagesBeforeReset[chatId];
+  const keys = Array.from(keptByKey.values()).filter((message) => message.chatId === chatId)
+    .map(({ id }) => getKey(chatId, id));
+  keys.forEach((key) => {
+    removedKeys.add(key);
+    keptByKey.delete(key);
+  });
+  if (keys.length) save([]);
+}
+
+// The server sends a part of a chat without what has been deleted. Here the kept messages return to their places, and
+// the ones deleted while the site was closed or asleep are found: they are on the device, but not in this part.
+export function returnDeletedMessages<T extends GlobalState>(
+  global: T,
+  globalBeforeLoad: GlobalState,
+  chatId: string,
+  threadId: ThreadId,
+  part: { ids: number[]; offsetId?: number; addOffset?: number },
+) {
+  // The message that the part is counted from belongs to it too, and may itself be gone
+  const edgeIds = part.offsetId ? [...part.ids, part.offsetId] : part.ids;
+  // Nothing at all in a chat is a history cleared on another device
+  if (!getIsFeatureOn('keepDeleted') || !part.ids.length) return global;
+  const serverIds = new Set(part.ids);
+  const minId = Math.min(...edgeIds);
+  const maxId = getIsNewestPart(part) ? Infinity : Math.max(...edgeIds);
+  // What the server still sends hasn't been deleted after all
+  part.ids.forEach((id) => {
+    const key = getKey(chatId, id);
+    if (!keptByKey.delete(key)) return;
+    if (selectChatMessage(global, chatId, id)) {
+      global = updateChatMessage(global, chatId, id, { isDeletedByOthers: undefined });
+    }
+    save([]);
+  });
+  const getIsInPart = (id: number) => id >= minId && id <= maxId && !serverIds.has(id);
+
+  if (threadId === MAIN_THREAD_ID) {
+    const known = { ...messagesBeforeReset[chatId]?.byId, ...globalBeforeLoad.messages.byChatId[chatId]?.byId };
+    const missed = Object.values(known).filter((message) => {
+      const key = getKey(chatId, message.id);
+      return getIsInPart(message.id) && !isLocalMessageId(message.id) && !keptByKey.has(key) && !removedKeys.has(key)
+        && getCanKeep(global, message);
+    });
+    if (missed.length && missed.length <= MAX_MISSED) {
+      missed.forEach(remember);
+      save(missed.map((message) => describe(global, message)));
+    }
+  }
+
+  const returned = Array.from(keptByKey.values()).filter((message) => (
+    message.chatId === chatId && getIsInPart(message.id)
+    && (threadId === MAIN_THREAD_ID || selectThreadIdFromMessage(global, message) === threadId)));
+  if (!returned.length) return global;
+
+  global = addChatMessagesById(global, chatId, buildCollectionByKey(returned, 'id'));
+  // The ones that were still in the chat have no mark yet
+  returned.forEach(({ id }) => {
+    global = updateChatMessage(global, chatId, id, { isDeletedByOthers: true });
+  });
+  return updateListedIds(global, chatId, threadId, returned.map(({ id }) => id));
+}
+
+// The newest part has less after the offset than was asked for
+function getIsNewestPart({ ids, offsetId, addOffset = 0 }: { ids: number[]; offsetId?: number; addOffset?: number }) {
+  if (!offsetId) return true;
+  const askedCount = -addOffset - 1;
+  return askedCount > 0 && ids.filter((id) => id > offsetId).length < askedCount;
+}
+
+function getKey(chatId: string, id: number) {
+  return `${chatId}_${id}`;
+}
+
+function remember(message: ApiMessage) {
+  const { photo, video, document } = message.content;
+  // Local links to files don't outlive the page
+  keptByKey.set(getKey(message.chatId, message.id), {
+    ...message,
+    content: {
+      ...message.content,
+      photo: photo && { ...photo, blobUrl: undefined },
+      video: video && { ...video, blobUrl: undefined, previewBlobUrl: undefined },
+      document: document && { ...document, previewBlobUrl: undefined },
+    },
+    isDeletedByOthers: true,
+  });
+}
+
+function forget(chatId: string, id: number) {
+  const key = getKey(chatId, id);
+  removedKeys.add(key);
+  if (keptByKey.delete(key)) save([]);
+}
+
+function save(described: DeletedMessage[]) {
+  if (!isCurrentTabMaster()) return;
+  if (described.length) void store(described);
+  if (!described.length && !keptPromise) return;
+  void loadKeptMessages().then(() => (
+    MAIN_IDB_STORE.set(FULL_STORE_KEY, Array.from(keptByKey.values()).slice(-MAX_FULL))
+  )).catch(() => undefined);
 }
 
 function getCanKeep(global: GlobalState, message: ApiMessage) {
@@ -91,5 +230,7 @@ export async function loadDeletedMessages() {
 }
 
 export function clearDeletedMessages() {
+  keptByKey.clear();
+  void MAIN_IDB_STORE.del(FULL_STORE_KEY);
   return MAIN_IDB_STORE.del(STORE_KEY);
 }

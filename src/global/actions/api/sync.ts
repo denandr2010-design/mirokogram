@@ -14,6 +14,9 @@ import {
 import { isLocalMessageId } from '../../../util/keys/messageKey';
 import { finishWebLogin } from '../../../util/webLogin';
 import { callApi, reconnectApi } from '../../../api/gramjs';
+import {
+  loadKeptMessages, noteMessagesBeforeReset, returnDeletedMessages,
+} from '../../../plugins/deletedMessages';
 import { buildChatThreadKey, getIsSavedDialog, getNewsFeedMessageKeys } from '../../helpers';
 import {
   addActionHandler, getActions, getGlobal, setGlobal,
@@ -162,6 +165,7 @@ async function loadAndReplaceMessages<T extends GlobalState>(
   let global = getGlobal();
 
   const globalBeforeLoad = global;
+  if (!global.isSynced) noteMessagesBeforeReset(global);
   // After the first sync, unsent messages and the ones open outside message lists cannot be loaded again
   const shouldKeepMessages = Boolean(global.isSynced);
   const refreshedListKeys = new Set<string>();
@@ -196,12 +200,14 @@ async function loadAndReplaceMessages<T extends GlobalState>(
         ? selectListedIds(staleGlobal, currentChatId, activeThreadId)?.findLast((id) => !isLocalMessageId(id))
         : undefined;
       const isAtStaleEnd = Boolean(lastStaleId && currentViewportIds?.includes(lastStaleId));
+      const viewportAnchorId = isAtStaleEnd ? lastStaleId : currentViewportIds?.[0];
+      const topMessagesOffset = getTopMessagesOffset(global, currentChatId, activeThreadId, viewportAnchorId);
       const [result, resultDiscussion, refreshedViewportMessages] = await Promise.all([
         loadTopMessages(
           global,
           currentChatId,
           activeThreadId,
-          isAtStaleEnd ? lastStaleId : currentViewportIds?.[0],
+          viewportAnchorId,
         ),
         discussionChat
           ? callApi('fetchDiscussionMessage', {
@@ -215,6 +221,7 @@ async function loadAndReplaceMessages<T extends GlobalState>(
           }).catch(() => undefined)
           : undefined,
       ]);
+      await loadKeptMessages();
       if (!getIsCurrent()) return;
 
       global = getGlobal();
@@ -291,6 +298,11 @@ async function loadAndReplaceMessages<T extends GlobalState>(
           refreshedListKeys.add(listKey);
         }
         global = updateListedIds(global, currentChatId, activeThreadId, listedIds);
+        if (!isSavedDialog) {
+          global = returnDeletedMessages(global, globalBeforeLoad, currentChatId, activeThreadId, {
+            ids: resultMessageIds, ...topMessagesOffset,
+          });
+        }
 
         if (messagesThreads) {
           Object.values(messagesThreads).forEach((thread) => {
@@ -567,6 +579,18 @@ function resolveDiscussionChat<T extends GlobalState>(
   return { chat, messageId: Number(threadId) };
 }
 
+function getTopMessagesOffset<T extends GlobalState>(
+  global: T, chatId: string, threadId: ThreadId, viewportAnchorId?: number,
+) {
+  const isSavedDialog = getIsSavedDialog(chatId, threadId, global.currentUserId);
+  const shouldRestoreViewport = Boolean(viewportAnchorId && !isSavedDialog);
+  return {
+    offsetId: shouldRestoreViewport ? viewportAnchorId
+      : (!isSavedDialog ? selectThreadReadState(global, chatId, threadId)?.lastReadInboxMessageId : undefined),
+    addOffset: shouldRestoreViewport ? -(MESSAGE_LIST_SLICE + 1) : -(Math.round(MESSAGE_LIST_SLICE / 2) + 1),
+  };
+}
+
 function loadTopMessages<T extends GlobalState>(
   global: T,
   chatId: string,
@@ -580,15 +604,12 @@ function loadTopMessages<T extends GlobalState>(
   const chat = selectChat(global, realChatId);
   if (!chat) return undefined;
 
-  const readState = selectThreadReadState(global, chatId, threadId);
-  const shouldRestoreViewport = Boolean(viewportAnchorId && !getIsSavedDialog(chatId, threadId, currentUserId));
+  const shouldRestoreViewport = Boolean(viewportAnchorId && !isSavedDialog);
 
   return callApi('fetchMessages', {
     chat,
     threadId,
-    offsetId: shouldRestoreViewport ? viewportAnchorId
-      : (!isSavedDialog ? readState?.lastReadInboxMessageId : undefined),
-    addOffset: shouldRestoreViewport ? -(MESSAGE_LIST_SLICE + 1) : -(Math.round(MESSAGE_LIST_SLICE / 2) + 1),
+    ...getTopMessagesOffset(global, chatId, threadId, viewportAnchorId),
     limit: shouldRestoreViewport ? (MESSAGE_LIST_SLICE + 1) : MESSAGE_LIST_SLICE,
     isSavedDialog,
   });

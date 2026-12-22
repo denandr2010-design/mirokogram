@@ -81,7 +81,9 @@ import { decodeSpeechAudio } from '../../../util/speech/speechAudio';
 import { joinWords, transcribeAudio as transcribeSpeech } from '../../../util/speech/speechRecognition';
 import { cancelVideoAttachmentProcessing, processVideoAttachment } from '../../../util/videoProcessingQueue';
 import { callApi, cancelApiProgress } from '../../../api/gramjs';
-import { markOwnDeletion } from '../../../plugins/deletedMessages';
+import {
+  forgetChat, loadKeptMessages, markOwnDeletion, returnDeletedMessages,
+} from '../../../plugins/deletedMessages';
 import { getIsFeatureOn } from '../../../plugins/features';
 import { applyOutgoingFeatures } from '../../../plugins/messageFeatures';
 import { processOutgoingMessage } from '../../../plugins/pluginHost';
@@ -1524,6 +1526,7 @@ addActionHandler('deleteHistory', async (global, actions, payload): Promise<void
     return;
   }
 
+  forgetChat(chatId);
   await callApi('deleteHistory', { chat, shouldDeleteForAll });
 
   global = getGlobal();
@@ -2472,6 +2475,7 @@ async function loadViewportMessages<T extends GlobalState>(
   }
 
   global = getGlobal();
+  const globalBeforeLoad = global;
 
   const currentUserId = global.currentUserId!;
   const isSavedDialog = getIsSavedDialog(chatId, threadId, currentUserId);
@@ -2489,6 +2493,8 @@ async function loadViewportMessages<T extends GlobalState>(
   if (!result) {
     return;
   }
+
+  await loadKeptMessages();
 
   const {
     messages, count, topics,
@@ -2527,6 +2533,11 @@ async function loadViewportMessages<T extends GlobalState>(
   global = isOutlying
     ? updateOutlyingLists(global, chatId, threadId, ids)
     : updateListedIds(global, chatId, threadId, ids);
+  if (!isOutlying && !isSavedDialog) {
+    global = returnDeletedMessages(global, globalBeforeLoad, chatId, threadId, {
+      ids: messages.map(({ id }) => id), offsetId, addOffset,
+    });
+  }
 
   let listedIds = selectListedIds(global, chatId, threadId);
   const outlyingList = offsetId ? selectOutlyingListByMessageId(global, chatId, threadId, offsetId) : undefined;

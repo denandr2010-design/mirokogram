@@ -425,7 +425,7 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
       key: 'keepDeleted',
       type: 'switch',
       title: 'Сохранять удалённые сообщения',
-      description: 'Останутся в чате с пометкой, если пришли при открытом сайте. Кроме исчезающих',
+      description: 'Останутся в чате с пометкой, если успели прийти на этот айфон. Кроме исчезающих',
     },
     {
       key: 'doubleTap',
