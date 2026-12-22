@@ -128,6 +128,14 @@ export function buildLookRules(
         ${isMoving ? 'animation: mg-banner 16s ease-in-out infinite alternate;' : ''} }
       ${profile} :is(.status, .fullName, .mg-hero-subtitle) { color: #fff;
         text-shadow: 0 1px 3px rgb(0 0 0 / 45%); }`);
+    // The banner melts into the menu below. On a light page the white text needs more of it
+    rules.push(`${profile} .mg-hero-background { height: calc(100% + 1.25rem);
+        --banner-fade: linear-gradient(#000 52%, rgb(0 0 0 / 72%) 70%, rgb(0 0 0 / 30%) 87%,
+          transparent);
+        -webkit-mask-image: var(--banner-fade); mask-image: var(--banner-fade); }
+      ${profile}.mg-hero-open .mg-hero-background { height: 100%; }
+      html.theme-light ${profile} .mg-hero-background {
+        --banner-fade: linear-gradient(#000 78%, rgb(0 0 0 / 45%) 90%, transparent); }`);
     if (isOwnBanner && media.banner!.isVideo) {
       rules.push(`${place}::after { content: ""; position: absolute; z-index: -1; inset: 0; background: ${shade}; }`);
     }

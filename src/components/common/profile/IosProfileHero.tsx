@@ -331,7 +331,7 @@ const IosProfileHero = ({
         className={buildClassName(
           'mg-hero',
           styles.root,
-          isExpanded && styles.expanded,
+          isExpanded && buildClassName(styles.expanded, 'mg-hero-open'),
           isPlain && styles.plain,
           isTall && styles.tall,
           className,
@@ -339,7 +339,7 @@ const IosProfileHero = ({
         style={style}
       >
         <div className={styles.backgroundFade}>
-          <div ref={backgroundRef} className={styles.background}>
+          <div ref={backgroundRef} className={buildClassName('mg-hero-background', styles.background)}>
             {background}
             <div className="mg-ownBanner"><LookVideo kind="banner" userId={lookUserId} /></div>
           </div>
