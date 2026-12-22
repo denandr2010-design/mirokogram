@@ -9,7 +9,7 @@ import buildClassName from '../../../util/buildClassName';
 
 import useLastCallback from '../../../hooks/useLastCallback';
 
-import OwnProfileVideo from './OwnProfileVideo';
+import LookVideo from './LookVideo';
 
 import styles from './IosProfileHero.module.scss';
 
@@ -18,7 +18,8 @@ import styles from './IosProfileHero.module.scss';
 // photo as wide as the screen.
 
 type OwnProps = {
-  isOwn?: boolean;
+  // Whose banner is shown, when it isn't the user's own
+  lookUserId?: string;
   isExpanded?: boolean;
   canExpand?: boolean;
   isTall?: boolean;
@@ -55,7 +56,7 @@ const NAME_BOTTOM = 54;
 const SUBTITLE_BOTTOM = 27;
 
 const IosProfileHero = ({
-  isOwn, isExpanded, canExpand, isTall, isPlain, className, style, background, gifts, avatar, photo, dashes, title,
+  lookUserId, isExpanded, canExpand, isTall, isPlain, className, style, background, gifts, avatar, photo, dashes, title,
   subtitle, extra,
   onExpand, onCollapse, onPrevious, onNext,
 }: OwnProps) => {
@@ -340,7 +341,7 @@ const IosProfileHero = ({
         <div className={styles.backgroundFade}>
           <div ref={backgroundRef} className={styles.background}>
             {background}
-            <div className="mg-ownBanner">{isOwn && <OwnProfileVideo kind="banner" />}</div>
+            <div className="mg-ownBanner"><LookVideo kind="banner" userId={lookUserId} /></div>
           </div>
         </div>
         <div className={styles.edge} />
@@ -363,7 +364,7 @@ const IosProfileHero = ({
         )}
         {Boolean(dashes) && <div className={styles.dashes}>{dashes}</div>}
         <div ref={textRef} className={buildClassName(styles.text, 'info')}>
-          <div ref={titleRef} className={styles.title}><div>{title}</div></div>
+          <div ref={titleRef} className={styles.title}><div className="mg-hero-title">{title}</div></div>
           <div ref={subtitleRef} className={buildClassName(styles.subtitle, 'mg-hero-subtitle')}>
             <div>{subtitle}</div>
           </div>

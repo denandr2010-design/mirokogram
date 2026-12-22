@@ -2,6 +2,7 @@ import type { IconName } from '../types/icons';
 
 import { requestMeasure, requestMutation } from '../lib/fasterdom/fasterdom';
 import { IS_IOS } from '../util/browser/windowEnvironment';
+import { DECOR_OPTIONS } from './looks/decor';
 import { initIosViewport } from './iosViewport';
 import { loadOwnFont } from './ownFont';
 
@@ -47,6 +48,17 @@ export type FeatureSection = {
   title: string;
   features: Feature[];
 };
+
+const NAME_FONT_OPTIONS: [string, string][] = [
+  ['', 'Как у всех'], ['yeseva', 'Засечки'], ['playfair', 'Журнал'], ['lobster', 'Лобстер'], ['pacifico', 'Пляж'],
+  ['marck', 'Перо'], ['caveat', 'От руки'], ['neucha', 'Маркер'], ['comfortaa', 'Круглый'], ['unbounded', 'Широкий'],
+  ['russo', 'Спорт'], ['pixel', 'Пиксели'],
+];
+const GLOW_OPTIONS: [string, string][] = [
+  ['', 'Нет'], ['auto', 'Под цвет имени'], ['white', 'Белое'], ['pink', 'Розовое'], ['red', 'Красное'],
+  ['orange', 'Оранжевое'], ['gold', 'Золотое'], ['green', 'Зелёное'], ['blue', 'Синее'], ['purple', 'Фиолетовое'],
+  ['black', 'Тень'],
+];
 
 const GRADIENT_OPTIONS: [string, string][] = [
   ['', 'Нет'], ['sunset', 'Закат'], ['ocean', 'Океан'], ['neon', 'Неон'], ['forest', 'Лес'], ['space', 'Космос'],
@@ -219,7 +231,7 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
       key: 'profileLook',
       type: 'switch',
       title: 'Своё оформление профиля',
-      description: 'Видно только тебе на этом устройстве',
+      description: 'Другие увидят его, когда ты нажмёшь «Показать всем»',
     },
     {
       key: 'profileBanner',
@@ -246,10 +258,25 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
       title: 'Рамка аватарки',
       options: [...GRADIENT_OPTIONS, ['picture', 'Своя']],
     },
+    { key: 'avatarDecor', type: 'select', title: 'Украшение аватарки', options: DECOR_OPTIONS },
+    { key: 'nameFont', type: 'select', title: 'Шрифт имени', options: NAME_FONT_OPTIONS },
     { key: 'nameStyle', type: 'select', title: 'Цвет имени', options: GRADIENT_OPTIONS },
-    { key: 'nameGlow', type: 'switch', title: 'Свечение имени' },
+    { key: 'nameGlow', type: 'select', title: 'Свечение имени', options: GLOW_OPTIONS },
+    {
+      key: 'bannerInList',
+      type: 'switch',
+      title: 'Баннер в списке чатов',
+      description: 'Его увидят те, у кого есть чат с тобой',
+    },
     { key: 'profileLookInChats', type: 'switch', title: 'Рамка и имя не только в профиле' },
     { key: 'profileStill', type: 'switch', title: 'Без движения', description: 'Меньше тратит батарею' },
+  ],
+}, {
+  page: 'profile',
+  title: 'Другие в Mirokogram',
+  features: [
+    { key: 'othersLooks', type: 'switch', title: 'Показывать их оформление' },
+    { key: 'mgBadges', type: 'switch', title: 'Галочки Mirokogram', description: 'Рядом с именами тех, кто с нами' },
   ],
 }, {
   page: 'profile',
@@ -620,6 +647,7 @@ const STORAGE_KEY = 'tt-features';
 const BODY_CLASS_PREFIX = 'mg-';
 const DEFAULT_VALUES: Record<string, FeatureValue> = {
   iosUi: IS_IOS, motion: IS_IOS, typingMotion: IS_IOS, menuDim: IS_IOS, liveCamera: IS_IOS, chatShade: IS_IOS,
+  bannerInList: true, othersLooks: true, mgBadges: true,
 };
 
 let values: Record<string, FeatureValue> = readValues();

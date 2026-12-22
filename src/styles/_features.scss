@@ -302,3 +302,8 @@ body.mg-typingCursor .messages-layout [contenteditable] {
 @keyframes mg-ring {
   to { transform: rotate(360deg); }
 }
+
+@keyframes mg-float {
+  from { transform: translateY(1.5%); }
+  to { transform: translateY(-2.5%); }
+}

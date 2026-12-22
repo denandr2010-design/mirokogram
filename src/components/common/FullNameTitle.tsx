@@ -31,6 +31,7 @@ import CustomEmoji from './CustomEmoji';
 import FakeIcon from './FakeIcon';
 import GiftEffectWrapper from './gift/GiftEffectWrapper';
 import StarIcon from './icons/StarIcon';
+import LookBadge from './LookBadge';
 import VerifiedIcon from './VerifiedIcon';
 
 import styles from './FullNameTitle.module.scss';
@@ -89,6 +90,7 @@ const FullNameTitle = ({
   const customPeer = 'isCustomPeer' in peer ? peer : undefined;
   const isUser = realPeer && isApiPeerUser(realPeer);
   const title = realPeer && (isUser ? getUserFullName(lang, realPeer) : getChatTitle(lang, realPeer));
+  const lookUserId = isUser && !isSavedMessages ? realPeer.id : undefined;
   const isPremium = (isUser && realPeer.isPremium) || customPeer?.isPremium;
   const canShowEmojiStatus = withEmojiStatus && !isSavedMessages;
   const emojiStatus = realPeer?.emojiStatus
@@ -148,7 +150,7 @@ const FullNameTitle = ({
         role="button"
         className={buildClassName(
           'fullName',
-          'isSelf' in peer && peer.isSelf && 'mg-ownName',
+          lookUserId && ('isSelf' in peer && peer.isSelf ? 'mg-ownName' : `mg-n${lookUserId}`),
           styles.fullName,
           canCopyTitle && styles.canCopy,
         )}
@@ -159,6 +161,9 @@ const FullNameTitle = ({
       {!iconElement && peer && (
         <>
           {!noVerified && peer?.isVerified && <VerifiedIcon />}
+          {!noVerified && lookUserId && (
+            <LookBadge userId={lookUserId} name={title} isInteractive={canCopyTitle} />
+          )}
           {!noFake && fakeType && <FakeIcon fakeType={fakeType} />}
           {canShowEmojiStatus && emojiStatus && (
             <Transition

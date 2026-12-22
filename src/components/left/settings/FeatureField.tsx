@@ -3,7 +3,8 @@ import type { ChangeEvent } from 'react';
 import {
   type Feature, getFeatureNumber, getFeatureText, getIsFeatureOn, setFeature,
 } from '../../../plugins/features';
-import { getHasOwnMedia, OWN_PICTURE } from '../../../plugins/profileLook';
+import { OWN_PICTURE } from '../../../plugins/looks/look';
+import { getHasOwnMedia } from '../../../plugins/profileLook';
 
 import Slider from '../../gili/primitives/Slider';
 import SliderField from '../../gili/templates/SliderField';

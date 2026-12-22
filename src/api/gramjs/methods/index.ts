@@ -60,6 +60,7 @@ export * from './misc';
 export * from './wallet';
 
 export * from './plugins';
+export * from './looks';
 export * from './tonConnect';
 
 export * from './feed';

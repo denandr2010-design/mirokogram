@@ -1,18 +1,23 @@
 import { memo, useEffect } from '../../../lib/teact/teact';
 
+import { getSharedVideoUrl, subscribeToLooks } from '../../../plugins/looks/sharedLooks';
 import { getOwnVideoUrl, type OwnMediaKind, subscribeToOwnMedia } from '../../../plugins/profileLook';
 
 import useForceUpdate from '../../../hooks/useForceUpdate';
 
 type OwnProps = {
   kind: OwnMediaKind;
+  // Without it the look is the user's own
+  userId?: string;
 };
 
-const OwnProfileVideo = ({ kind }: OwnProps) => {
+const LookVideo = ({ kind, userId }: OwnProps) => {
   const forceUpdate = useForceUpdate();
-  const url = getOwnVideoUrl(kind);
+  const url = userId ? getSharedVideoUrl(userId, kind) : getOwnVideoUrl(kind);
 
-  useEffect(() => subscribeToOwnMedia(forceUpdate), [forceUpdate]);
+  useEffect(() => (
+    userId ? subscribeToLooks(forceUpdate) : subscribeToOwnMedia(forceUpdate)
+  ), [userId, forceUpdate]);
 
   if (!url) return undefined;
 
@@ -21,4 +26,4 @@ const OwnProfileVideo = ({ kind }: OwnProps) => {
   );
 };
 
-export default memo(OwnProfileVideo);
+export default memo(LookVideo);

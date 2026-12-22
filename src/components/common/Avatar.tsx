@@ -1,6 +1,6 @@
 import type { ElementRef, TeactNode } from '../../lib/teact/teact';
 import {
-  memo, useMemo, useRef, useState,
+  memo, useEffect, useMemo, useRef, useState,
 } from '../../lib/teact/teact';
 import { getActions } from '../../global';
 
@@ -31,6 +31,7 @@ import buildClassName from '../../util/buildClassName';
 import buildStyle from '../../util/buildStyle';
 import { isUserId } from '../../util/entities/ids';
 import { getFirstLetters } from '../../util/text/textFormat';
+import { noteShownUser } from '../../plugins/looks/sharedLooks';
 import { REM } from './helpers/mediaDimensions';
 import renderText from './helpers/renderText';
 
@@ -44,7 +45,7 @@ import { getPeerColorClass } from '../../hooks/usePeerColor';
 import OptimizedVideo from '../ui/OptimizedVideo';
 import AvatarStoryCircle from './AvatarStoryCircle';
 import Icon from './icons/Icon';
-import OwnProfileVideo from './profile/OwnProfileVideo';
+import LookVideo from './profile/LookVideo';
 
 import './Avatar.scss';
 import styles from './Avatar.module.scss';
@@ -331,13 +332,18 @@ const Avatar = ({
   const isPremiumGradient = isCustomPeer && peer.withPremiumGradient;
   const customColor = isCustomPeer && peer.customPeerAvatarColor;
 
+  const lookUserId = !isSavedMessages && !isReplies && !isAnonymousForwards ? user?.id : undefined;
+  useEffect(() => {
+    if (lookUserId) noteShownUser(lookUserId);
+  }, [lookUserId]);
+
   const fullClassName = buildClassName(
     'Avatar',
     className,
     typeof size === 'string' && `size-${size}`,
     peerColorClass,
     !peer && text && 'hidden-user',
-    user?.isSelf && !isSavedMessages && 'mg-ownAvatar',
+    lookUserId && (user!.isSelf ? 'mg-ownAvatar' : `mg-a${lookUserId}`),
     isSavedMessages && 'saved-messages',
     isAnonymousForwards && 'anonymous-forwards',
     isDeleted && 'deleted-account',
@@ -403,7 +409,9 @@ const Avatar = ({
           ? <span className="letters">{renderText(content, [isBig ? 'hq_emoji' : 'emoji'])}</span>
           : content}
       </div>
-      {user?.isSelf && !isSavedMessages && pxSize >= MIN_FRAME_VIDEO_SIZE && <OwnProfileVideo kind="frame" />}
+      {lookUserId && pxSize >= MIN_FRAME_VIDEO_SIZE && (
+        <LookVideo kind="frame" userId={user!.isSelf ? undefined : lookUserId} />
+      )}
       {hasStoryCircle && (
         <AvatarStoryCircle
           peerId={realPeer.id}

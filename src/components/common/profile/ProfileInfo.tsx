@@ -71,7 +71,7 @@ import GramIcon from '../icons/GramIcon';
 import Icon from '../icons/Icon.tsx';
 import TopicIcon from '../TopicIcon.tsx';
 import IosProfileHero from './IosProfileHero';
-import OwnProfileVideo from './OwnProfileVideo';
+import LookVideo from './LookVideo';
 import ProfileMusicStrip from './ProfileMusicStrip';
 import ProfilePhoto from './ProfilePhoto';
 import ProfilePinnedGifts from './ProfilePinnedGifts.tsx';
@@ -591,13 +591,13 @@ const ProfileInfo = ({
     return (
       <>
         <IosProfileHero
-          className={buildClassName('ProfileInfo', user?.isSelf && 'mg-ownProfile')}
+          className={buildClassName('ProfileInfo', user?.isSelf ? 'mg-ownProfile' : `mg-p${peerId}`)}
           style={buildStyle(
             profileColorSet && `--rating-outline-color: ${isExpanded ? 'transparent' : profileColorSet.bgColors[0]}`,
             profileColorSet && !isExpanded && `--rating-text-color: ${profileColorSet.bgColors[0]}`,
             profileColorSet && `--profile-button-base: ${profileColorSet.buttonBaseColor}`,
           )}
-          isOwn={user?.isSelf}
+          lookUserId={user?.isSelf ? undefined : peerId}
           isExpanded={isExpanded}
           canExpand={hasAvatar}
           isTall={hasWalletBalance}
@@ -670,7 +670,8 @@ const ProfileInfo = ({
     <div
       className={buildClassName(
         'ProfileInfo',
-        user?.isSelf && 'mg-ownProfile mg-ownBanner',
+        'mg-ownBanner',
+        user?.isSelf ? 'mg-ownProfile' : `mg-p${peerId}`,
         styles.root,
         !isExpanded && styles.minimized,
         isPlain && styles.plain,
@@ -686,7 +687,7 @@ const ProfileInfo = ({
       )}
       dir={lang.isRtl ? 'rtl' : undefined}
     >
-      {user?.isSelf && <OwnProfileVideo kind="banner" />}
+      <LookVideo kind="banner" userId={user?.isSelf ? undefined : peerId} />
       {hasPatternBackground && (
         <RadialPatternBackground
           backgroundColors={profileColorSet?.bgColors}

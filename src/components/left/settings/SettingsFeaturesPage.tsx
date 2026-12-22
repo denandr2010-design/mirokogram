@@ -1,5 +1,5 @@
 import type { ChangeEvent } from 'react';
-import { memo, useEffect, useRef } from '../../../lib/teact/teact';
+import { memo, useEffect, useRef, useState } from '../../../lib/teact/teact';
 import { getActions } from '../../../global';
 
 import { SettingsScreens } from '../../../types';
@@ -10,7 +10,10 @@ import { applyMessageTextSize } from '../../../util/messageTextSize';
 import { clearDeletedMessages, loadDeletedMessages } from '../../../plugins/deletedMessages';
 import { getFeaturePageKey } from '../../../plugins/featurePage';
 import { FEATURE_SECTIONS, getIsFeatureOn, subscribeToFeatures } from '../../../plugins/features';
-import { showPluginDialog } from '../../../plugins/pluginHost';
+import {
+  createStore, getShareState, shareOwnLook, subscribeToLooks, unshareOwnLook,
+} from '../../../plugins/looks/sharedLooks';
+import { askInDialog, showPluginDialog } from '../../../plugins/pluginHost';
 import { addOwnMedia, getHasOwnMedia, type OwnMediaKind } from '../../../plugins/profileLook';
 
 import useSelector from '../../../hooks/data/useSelector';
@@ -76,6 +79,9 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
     onBack: onReset,
   });
 
+  const [isSharing, setIsSharing] = useState(false);
+  const share = getShareState();
+  useEffect(() => subscribeToLooks(forceUpdate), [forceUpdate]);
   useEffect(() => subscribeToFeatures(forceUpdate), [forceUpdate]);
 
   const handleShowDeleted = useLastCallback(async () => {
@@ -107,6 +113,37 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
       { backgroundColor: 'color-mix(in srgb, var(--color-primary) 32%, transparent)', offset: 0.3 },
       { backgroundColor: 'transparent' },
     ], { duration: HIGHLIGHT_DURATION, delay: HIGHLIGHT_DELAY });
+  });
+
+  const runShare = async (action: () => Promise<void>, doneText: string) => {
+    if (isSharing) return;
+    setIsSharing(true);
+    try {
+      await action();
+      showNotification({ message: doneText });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      showNotification({ message: message.startsWith('FLOOD') || message.includes('FLOOD_WAIT')
+        ? 'Telegram просит подождать. Попробуй через несколько минут.' : message });
+    } finally {
+      setIsSharing(false);
+    }
+  };
+
+  const handleShare = useLastCallback(async () => {
+    const question = 'Оформление уйдёт сообщением от твоего имени в открытую группу Mirokogram: баннер, рамка и вид '
+      + 'имени. Её может открыть кто угодно, и там видно, что ты пользуешься Mirokogram. Убрать можно в любой момент.';
+    if (!share.isPublished && !await askInDialog(question, 'Показать всем')) return;
+    await runShare(shareOwnLook, 'Готово. Другие увидят это в течение 10 минут');
+  });
+
+  const handleUnshare = useLastCallback(() => runShare(unshareOwnLook, 'Оформление убрано'));
+
+  const handleCreateStore = useLastCallback(async () => {
+    const question = 'На твоём аккаунте появится открытая группа «Mirokogram Looks» с именем @mirokogram_looks. '
+      + 'Не удаляй её: в ней хранится оформление всех пользователей, а её создатель получает особую галочку.';
+    if (!await askInDialog(question, 'Создать')) return;
+    await runShare(createStore, 'Группа создана. Теперь нажми «Показать всем»');
   });
 
   const handlePictureChange = useLastCallback(async (e: ChangeEvent<HTMLInputElement>, kind: OwnMediaKind) => {
@@ -181,7 +218,36 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
             </Island>
             <IslandDescription>
               Подойдут фото, гифка или видео. Рамка-картинка с прозрачной серединой ложится поверх аватарки.
-              Всё это видно только тебе.
+            </IslandDescription>
+            <Island>
+              {share.canCreateStore ? (
+                <Row
+                  before={<RowIcon name="group" color="purple" />}
+                  title="Создать общую группу"
+                  dividerInset={RowDividerInset.IconCompact}
+                  onClick={handleCreateStore}
+                />
+              ) : (
+                <Row
+                  before={<RowIcon name="eye" color="green" />}
+                  title={isSharing ? 'Отправляю…' : share.isPublished ? 'Обновить у всех' : 'Показать всем'}
+                  dividerInset={RowDividerInset.IconCompact}
+                  onClick={handleShare}
+                />
+              )}
+              {share.isPublished && (
+                <Row
+                  before={<RowIcon name="eye-crossed" color="red" />}
+                  title="Убрать у всех"
+                  dividerInset={RowDividerInset.IconCompact}
+                  onClick={handleUnshare}
+                />
+              )}
+            </Island>
+            <IslandDescription>
+              {share.canCreateStore
+                ? 'В ней хранится оформление всех, кто им делится. Создать её нужно один раз, это делаешь только ты.'
+                : 'Твой баннер, рамку и имя увидят те, кто открыл Telegram через Mirokogram.'}
             </IslandDescription>
           </>
         )}

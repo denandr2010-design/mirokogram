@@ -13,8 +13,9 @@ import useSelector from '../../../hooks/data/useSelector';
 
 import Avatar from '../../common/Avatar';
 import Icon from '../../common/icons/Icon';
+import LookBadge from '../../common/LookBadge';
 import MoneyAmount from '../../common/MoneyAmount';
-import OwnProfileVideo from '../../common/profile/OwnProfileVideo';
+import LookVideo from '../../common/profile/LookVideo';
 import Wallpaper from '../../common/Wallpaper';
 
 import styles from './FeaturePreview.module.scss';
@@ -333,17 +334,28 @@ const FeaturePreview = ({ page, onSelect }: OwnProps) => {
 
   function renderProfile() {
     const hasOwnBubble = getIsFeatureOn('ownBubbles');
+    const ownName = [currentUser?.firstName, currentUser?.lastName].filter(Boolean).join(' ');
     return (
       <>
         <div className={buildClassName(styles.profile, 'mg-ownProfile mg-ownBanner')} data-feature="profileBanner">
-          <OwnProfileVideo kind="banner" />
+          <LookVideo kind="banner" />
           <div data-feature="avatarRing">
             <Avatar peer={currentUser} size="jumbo" className={styles.profileAvatar} />
           </div>
           <div className={buildClassName(styles.profileName, 'fullName', 'mg-ownName')} data-feature="nameStyle">
-            {[currentUser?.firstName, currentUser?.lastName].filter(Boolean).join(' ')}
+            {ownName}
           </div>
           <div className={buildClassName(styles.profileStatus, 'status')}>в сети</div>
+        </div>
+        <div className={buildClassName(styles.lookRow, 'mg-ownProfile mg-ownRow')} data-feature="bannerInList">
+          <Avatar peer={currentUser} size="medium" />
+          <div className={styles.lookRowText}>
+            <div className={styles.lookRowTitle}>
+              <span className="mg-ownName">{ownName}</span>
+              {currentUser && <LookBadge userId={currentUser.id} />}
+            </div>
+            <div className={styles.lookRowMessage}>Так меня видят в списке чатов</div>
+          </div>
         </div>
         <div
           className={buildClassName(styles.bubble, styles.own, styles.sample, hasOwnBubble && 'mg-previewOwn')}
