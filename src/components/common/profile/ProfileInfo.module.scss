@@ -686,3 +686,14 @@
   margin-inline: -0.1875rem;
   font-size: 0.875rem;
 }
+
+// Arrows are not drawn over the photo on iOS
+.bare {
+  width: 33%;
+  opacity: 0 !important;
+}
+
+.heroMusic {
+  position: relative;
+  height: 1.75rem;
+}

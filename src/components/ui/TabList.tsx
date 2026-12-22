@@ -7,6 +7,7 @@ import type { TabWithProperties } from './SquareTabList';
 
 export type { TabWithProperties };
 
+import { IS_IOS } from '../../util/browser/windowEnvironment';
 import buildClassName from '../../util/buildClassName';
 import renderText from '../common/helpers/renderText';
 
@@ -26,6 +27,8 @@ import MenuSeparator from './MenuSeparator';
 import styles from './TabList.module.scss';
 
 const EMOJI_SIZE = 20;
+const LONG_TAP_DURATION = 400;
+const LONG_TAP_SLOP = 8;
 
 type OwnProps = {
   tabs: readonly TabWithProperties[];
@@ -65,6 +68,9 @@ const TabList = ({
   const [menuAnchor, setMenuAnchor] = useState<IAnchorPosition | undefined>();
   const [menuTabIndex, setMenuTabIndex] = useState<number | undefined>();
   const menuTargetRef = useRef<HTMLElement>();
+  const longTapTimerRef = useRef<number>();
+  const longTapStartRef = useRef<IAnchorPosition>();
+  const isLongTapRef = useRef(false);
 
   useHorizontalScroll(containerRef, !tabs.length, true);
 
@@ -93,6 +99,11 @@ const TabList = ({
   useScrollToActiveTab(containerRef, activeTab);
 
   const handleTabClick = useLastCallback((index: number) => {
+    // The finger that has opened the menu is only being lifted
+    if (isLongTapRef.current) {
+      isLongTapRef.current = false;
+      return;
+    }
     onSwitchTab(index);
   });
 
@@ -100,15 +111,53 @@ const TabList = ({
     handleFileHoverOpenEvent(e, () => onFileHoverOpen!(index));
   });
 
-  const handleContextMenu = useLastCallback((index: number, e: React.MouseEvent) => {
-    const actions = tabs[index]?.contextActions;
-    if (!actions?.length) return;
-    e.preventDefault();
-    menuTargetRef.current = e.currentTarget as HTMLElement;
+  const openTabMenu = useLastCallback((index: number, target: HTMLElement, anchor: IAnchorPosition) => {
+    menuTargetRef.current = target;
     setMenuTabIndex(index);
-    setMenuAnchor({ x: e.clientX, y: e.clientY });
+    setMenuAnchor(anchor);
     openMenu();
   });
+
+  const handleContextMenu = useLastCallback((index: number, e: React.MouseEvent) => {
+    if (!tabs[index]?.contextActions?.length) return;
+    e.preventDefault();
+    openTabMenu(index, e.currentTarget as HTMLElement, { x: e.clientX, y: e.clientY });
+  });
+
+  // iOS sends no `contextmenu` on a long press
+  const cancelLongTap = useLastCallback(() => {
+    window.clearTimeout(longTapTimerRef.current);
+  });
+
+  const handleTouchStart = useLastCallback((index: number, e: React.TouchEvent) => {
+    cancelLongTap();
+    isLongTapRef.current = false;
+    if (e.touches.length !== 1 || !tabs[index]?.contextActions?.length) return;
+    const { clientX: x, clientY: y } = e.touches[0];
+    const target = e.currentTarget as HTMLElement;
+    longTapStartRef.current = { x, y };
+    longTapTimerRef.current = window.setTimeout(() => {
+      isLongTapRef.current = true;
+      openTabMenu(index, target, { x, y });
+    }, LONG_TAP_DURATION);
+  });
+
+  const handleTouchMove = useLastCallback((e: React.TouchEvent) => {
+    const start = longTapStartRef.current;
+    if (!start) return;
+    const { clientX, clientY } = e.touches[0];
+    if (Math.hypot(clientX - start.x, clientY - start.y) > LONG_TAP_SLOP) cancelLongTap();
+  });
+
+  const handleTouchEnd = useLastCallback((e: React.TouchEvent) => {
+    cancelLongTap();
+    if (isLongTapRef.current && e.cancelable) {
+      e.preventDefault();
+      isLongTapRef.current = false;
+    }
+  });
+
+  useEffect(() => cancelLongTap, []);
 
   const handleMenuClose = useLastCallback(() => {
     closeMenu();
@@ -129,6 +178,7 @@ const TabList = ({
   if (!tabs.length) return undefined;
 
   const hasContextActions = tabs.some((tab) => tab.contextActions?.length);
+  const hasLongTap = IS_IOS && hasContextActions;
 
   // The active indicator repeats the tabs, so only the main row gets test ids
   const renderTab = (tab: TabWithProperties, index: number, isIndicator?: boolean) => {
@@ -150,6 +200,10 @@ const TabList = ({
         data-file-hover-open={onFileHoverOpen ? true : undefined}
         onFileHoverOpen={onFileHoverOpen ? (e) => handleFileHoverOpen(index, e) : undefined}
         onContextMenu={hasContextActions ? (e) => handleContextMenu(index, e) : undefined}
+        onTouchStart={hasLongTap ? (e) => handleTouchStart(index, e) : undefined}
+        onTouchMove={hasLongTap ? handleTouchMove : undefined}
+        onTouchEnd={hasLongTap ? handleTouchEnd : undefined}
+        onTouchCancel={hasLongTap ? cancelLongTap : undefined}
       >
         {stringEmoticon && <span className={styles.tabEmoji}>{stringEmoticon}</span>}
         {customEmojiId && (

@@ -38,6 +38,7 @@ import MenuSeparator from '../../ui/MenuSeparator';
 import ResponsiveHoverButton from '../../ui/ResponsiveHoverButton';
 import AttachBotItem from './AttachBotItem';
 import FormattedDateModal from './FormattedDateModal';
+import GallerySheet from './GallerySheet';
 
 import './AttachMenu.scss';
 
@@ -68,6 +69,7 @@ export type OwnProps = {
   canExpandRichInput?: boolean;
   menuPositionX: 'left' | 'right';
   onFileSelect: (files: File[], shouldSendAsFile?: boolean) => void;
+  onFilesSend?: (files: File[], caption: string) => void;
   onDateInsert: (text: ApiFormattedText) => void;
   onTodoListCreate: NoneToVoidFunction;
   onRichInputExpand: NoneToVoidFunction;
@@ -102,6 +104,7 @@ const AttachMenu = ({
   canExpandRichInput,
   menuPositionX,
   onFileSelect,
+  onFilesSend,
   onDateInsert,
   onMenuOpen,
   onMenuClose,
@@ -128,6 +131,9 @@ const AttachMenu = ({
   const isPhotoOrVideo = editingMessage && editingMessage?.groupedId
     && Boolean(getMessagePhoto(editingMessage)
       || Boolean(getMessageVideo(editingMessage)));
+  // The iPhone gets a gallery sheet with the other kinds of attachments under it
+  const isGalleryUsed = Boolean(IS_IOS && onFilesSend && canAttachMedia && canAttachFiles && canSendVideoOrPhoto
+    && !editingMessage && !isRichInputExpanded);
   const isFile = editingMessage && editingMessage?.groupedId && Boolean(getMessageAudio(editingMessage)
     || getMessageVoice(editingMessage) || getMessageDocument(editingMessage));
 
@@ -162,21 +168,18 @@ const AttachMenu = ({
     }
   });
 
+  const mediaTypes = Array.from(canSendVideoAndPhoto ? CONTENT_TYPES_WITH_PREVIEW : (
+    canSendPhotos ? SUPPORTED_PHOTO_CONTENT_TYPES : SUPPORTED_VIDEO_CONTENT_TYPES
+  )).join(',');
+
   const handleQuickSelect = useLastCallback(() => {
     updateAttachmentSettings({ shouldCompress: true });
-    openSystemFilesDialog(
-      Array.from(canSendVideoAndPhoto ? CONTENT_TYPES_WITH_PREVIEW : (
-        canSendPhotos ? SUPPORTED_PHOTO_CONTENT_TYPES : SUPPORTED_VIDEO_CONTENT_TYPES
-      )).join(','),
-      (e) => handleFileSelect(e),
-    );
+    openSystemFilesDialog(mediaTypes, (e) => handleFileSelect(e));
   });
 
-  const handleCameraOpen = useLastCallback(() => {
+  const handleGalleryEdit = useLastCallback((files: File[]) => {
     updateAttachmentSettings({ shouldCompress: true });
-    openSystemFilesDialog(canSendVideoAndPhoto ? 'image/*,video/*' : canSendPhotos ? 'image/*' : 'video/*', (e) => {
-      handleFileSelect(e);
-    }, true, true);
+    onFileSelect(files);
   });
 
   const handleDocumentSelect = useLastCallback(() => {
@@ -234,6 +237,77 @@ const AttachMenu = ({
     return undefined;
   }
 
+  const menuItems = (
+    <>
+      {/*
+     ** Using ternary operator here causes some attributes from first clause
+     ** transferring to the fragment content in the second clause
+     */}
+      {!canAttachMedia && (
+        <MenuItem className="media-disabled" disabled>
+          {lang(messageListType === 'scheduled' && paidMessagesStars
+            ? 'DescriptionScheduledPaidMediaNotAllowed'
+            : 'DescriptionRestrictedMedia')}
+        </MenuItem>
+      )}
+      {canAttachMedia && canAttachFiles && (
+        <>
+          {!isGalleryUsed && canSendVideoOrPhoto && !isFile && (
+            <MenuItem icon="media" onClick={handleQuickSelect} testId="attach-media">
+              {lang(canSendVideoAndPhoto ? 'AttachmentMenuPhotoOrVideo'
+                : (canSendPhotos ? 'AttachPhoto' : 'AttachVideo'))}
+            </MenuItem>
+          )}
+          {((canSendDocuments || canSendAudios) && !isPhotoOrVideo)
+            && (
+              <MenuItem icon="document" onClick={handleDocumentSelect} testId="attach-document">
+                {lang(!canSendDocuments && canSendAudios ? 'InputAttachPopoverMusic' : 'AttachDocument')}
+              </MenuItem>
+            )}
+          {canSendAudios && !editingMessage && (
+            <MenuItem icon="music" onClick={handleMusicSelect}>{lang('AttachMusic')}</MenuItem>
+          )}
+          {canSendDocuments && shouldCollectDebugLogs && (
+            <MenuItem icon="bug" onClick={handleSendLogs}>
+              {lang('DebugSendLogs')}
+            </MenuItem>
+          )}
+        </>
+      )}
+      {canAttachPolls && !editingMessage && (
+        <MenuItem icon="poll" onClick={handlePollCreate}>{lang('Poll')}</MenuItem>
+      )}
+      {canAttachToDoLists && !editingMessage && (
+        <MenuItem icon="select" onClick={onTodoListCreate}>{lang('TitleToDoList')}</MenuItem>
+      )}
+      {canInsertDate && !editingMessage && (
+        <MenuItem icon="calendar" onClick={handleDateMenuClick}>{lang('GiftInfoDate')}</MenuItem>
+      )}
+      {canExpandRichInput && (
+        <MenuItem icon="article" onClick={onRichInputExpand}>{lang('AttachmentMenuArticle')}</MenuItem>
+      )}
+      {canSendMoney && !editingMessage && (
+        <MenuItem icon="gram-outline" onClick={handleSendGram}>{lang('WalletSendMoney')}</MenuItem>
+      )}
+
+      {!editingMessage && !canEditMedia && !isScheduled && Boolean(bots?.length) && (
+        <>
+          <MenuSeparator />
+          {bots.map((bot) => (
+            <AttachBotItem
+              bot={bot}
+              chatId={chatId}
+              threadId={threadId}
+              theme={theme}
+              onMenuOpened={markAttachmentBotMenuOpen}
+              onMenuClosed={unmarkAttachmentBotMenuOpen}
+            />
+          ))}
+        </>
+      )}
+    </>
+  );
+
   return (
     <div className="AttachMenu">
       {isButtonVisible && (
@@ -271,7 +345,7 @@ const AttachMenu = ({
           }
           <Menu
             id="attach-menu-controls"
-            isOpen={isMenuOpen}
+            isOpen={isMenuOpen && !isGalleryUsed}
             autoClose
             positionX={menuPositionX}
             positionY="bottom"
@@ -283,77 +357,19 @@ const AttachMenu = ({
             noCloseOnBackdrop={!IS_TOUCH_ENV}
             ariaLabelledBy="attach-menu-button"
           >
-            {/*
-           ** Using ternary operator here causes some attributes from first clause
-           ** transferring to the fragment content in the second clause
-           */}
-            {!canAttachMedia && (
-              <MenuItem className="media-disabled" disabled>
-                {lang(messageListType === 'scheduled' && paidMessagesStars
-                  ? 'DescriptionScheduledPaidMediaNotAllowed'
-                  : 'DescriptionRestrictedMedia')}
-              </MenuItem>
-            )}
-            {canAttachMedia && canAttachFiles && (
-              <>
-                {canSendVideoOrPhoto && !isFile && (
-                  <MenuItem icon="media" onClick={handleQuickSelect} testId="attach-media">
-                    {IS_IOS && canSendVideoAndPhoto ? 'Галерея' : lang(
-                      canSendVideoAndPhoto ? 'AttachmentMenuPhotoOrVideo'
-                        : (canSendPhotos ? 'AttachPhoto' : 'AttachVideo'))}
-                  </MenuItem>
-                )}
-                {((canSendDocuments || canSendAudios) && !isPhotoOrVideo)
-                  && (
-                    <MenuItem icon="document" onClick={handleDocumentSelect} testId="attach-document">
-                      {lang(!canSendDocuments && canSendAudios ? 'InputAttachPopoverMusic' : 'AttachDocument')}
-                    </MenuItem>
-                  )}
-                {canSendAudios && !editingMessage && (
-                  <MenuItem icon="music" onClick={handleMusicSelect}>{lang('AttachMusic')}</MenuItem>
-                )}
-                {canSendDocuments && shouldCollectDebugLogs && (
-                  <MenuItem icon="bug" onClick={handleSendLogs}>
-                    {lang('DebugSendLogs')}
-                  </MenuItem>
-                )}
-              </>
-            )}
-            {IS_IOS && canAttachMedia && canAttachFiles && canSendVideoOrPhoto && !isFile && (
-              <MenuItem icon="camera" className="attach-camera" onClick={handleCameraOpen}>Камера</MenuItem>
-            )}
-            {canAttachPolls && !editingMessage && (
-              <MenuItem icon="poll" onClick={handlePollCreate}>{lang('Poll')}</MenuItem>
-            )}
-            {canAttachToDoLists && !editingMessage && (
-              <MenuItem icon="select" onClick={onTodoListCreate}>{lang('TitleToDoList')}</MenuItem>
-            )}
-            {canInsertDate && !editingMessage && (
-              <MenuItem icon="calendar" onClick={handleDateMenuClick}>{lang('GiftInfoDate')}</MenuItem>
-            )}
-            {canExpandRichInput && (
-              <MenuItem icon="article" onClick={onRichInputExpand}>{lang('AttachmentMenuArticle')}</MenuItem>
-            )}
-            {canSendMoney && !editingMessage && (
-              <MenuItem icon="gram-outline" onClick={handleSendGram}>{lang('WalletSendMoney')}</MenuItem>
-            )}
-
-            {!editingMessage && !canEditMedia && !isScheduled && Boolean(bots?.length) && (
-              <>
-                <MenuSeparator />
-                {bots.map((bot) => (
-                  <AttachBotItem
-                    bot={bot}
-                    chatId={chatId}
-                    threadId={threadId}
-                    theme={theme}
-                    onMenuOpened={markAttachmentBotMenuOpen}
-                    onMenuClosed={unmarkAttachmentBotMenuOpen}
-                  />
-                ))}
-              </>
-            )}
+            {!isGalleryUsed && menuItems}
           </Menu>
+          {onFilesSend && (
+            <GallerySheet
+              isOpen={isMenuOpen && isGalleryUsed}
+              accept={mediaTypes}
+              onSend={onFilesSend}
+              onEdit={handleGalleryEdit}
+              onClose={closeAttachMenu}
+            >
+              {menuItems}
+            </GallerySheet>
+          )}
         </>
       )}
       <FormattedDateModal

@@ -26,13 +26,15 @@ type Flight = {
 
 const FRAME = 1 / 60;
 const STIFFNESS = 380;
-const DAMPING = 29;
+const DAMPING = 27;
 const LIFT_STIFFNESS = 520;
-const LIFT_DAMPING = 26;
+const LIFT_DAMPING = 25;
 const MAX_FLIGHT_FRAMES = 90;
 const LIFT_SCALE_X = 0.16;
-const LIFT_SCALE_Y = 0.24;
-const LIFT_ZOOM = 0.14;
+const LIFT_SCALE_Y = 0.3;
+const LIFT_ZOOM = 0.16;
+// How long a tapped drop stays up on its way
+const HOP_FRAMES = 15;
 const STRETCH = 0.00012;
 const MAX_STRETCH = 0.22;
 const DRAG_THRESHOLD = 6;
@@ -68,6 +70,7 @@ export default function useGlassLens({
     let pointerX = 0;
     let frame: number | undefined;
     let lastTime = 0;
+    let landingTimeout: number | undefined;
 
     const getTabWidth = () => width / count;
     const getCenter = (index: number) => getTabWidth() * (index + 0.5);
@@ -116,12 +119,14 @@ export default function useGlassLens({
 
     function flyTo(index: number, isHeld?: boolean) {
       stopFlight();
+      clearTimeout(landingTimeout);
       const targetX = getCenter(index);
       const targetLift = isHeld ? 1 : 0;
       const settled = { x: targetX, velocity: 0, lift: targetLift, liftVelocity: 0 };
       const isFar = Math.abs(stateRef.current.x - targetX) > 1;
 
       if (!getHasMotion()) {
+        delete root!.dataset.lifted;
         stateRef.current = settled;
         apply(settled);
         return;
@@ -129,7 +134,13 @@ export default function useGlassLens({
 
       const states = [stateRef.current];
       // A tapped drop hops: it lifts on the way and lands on the new tab
-      const hopFrames = isFar ? 8 : 0;
+      const hopFrames = isFar ? HOP_FRAMES : 0;
+      if (isHeld || isFar) root!.dataset.lifted = 'true';
+      if (!isHeld) {
+        landingTimeout = window.setTimeout(() => {
+          delete root!.dataset.lifted;
+        }, hopFrames * FRAME * 1000);
+      }
       while (states.length < MAX_FLIGHT_FRAMES) {
         const last = states[states.length - 1];
         const next = step(last, targetX, states.length < hopFrames ? 1 : targetLift, FRAME);
@@ -240,6 +251,7 @@ export default function useGlassLens({
     return () => {
       flyRef.current = undefined;
       isHeldRef.current = false;
+      clearTimeout(landingTimeout);
       if (frame !== undefined) cancelAnimationFrame(frame);
       observer.disconnect();
       root.removeEventListener('pointerdown', handlePointerDown);

@@ -1,0 +1,509 @@
+// `--top` is the edge of the Dynamic Island zone. All positions are those of the native app, measured from it.
+.root,
+.space {
+  --top: env(safe-area-inset-top, 0px);
+  --height: calc(var(--top) + 14.75rem);
+  --photo-height: min(120vw, 30rem);
+}
+
+.tall {
+  --height: calc(var(--top) + 16.5rem);
+}
+
+.root {
+  pointer-events: none;
+
+  position: sticky;
+  z-index: 3;
+  top: 0;
+
+  flex-shrink: 0;
+
+  height: 0;
+
+  color: #fff;
+}
+
+.plain:not(.expanded) {
+  color: var(--color-text);
+
+  .subtitle {
+    color: var(--color-text-secondary);
+  }
+}
+
+.space {
+  flex-shrink: 0;
+  height: var(--height);
+}
+
+.spaceExpanded {
+  height: var(--photo-height);
+}
+
+.backgroundFade,
+.edge,
+.gifts {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+}
+
+.backgroundFade {
+  height: var(--height);
+}
+
+.background {
+  position: relative;
+  transform-origin: 50% 0;
+
+  overflow: hidden;
+
+  height: 100%;
+
+  background-color: var(--color-background-secondary);
+
+  > :global(*) {
+    position: absolute;
+    inset: 0;
+  }
+}
+
+.edge {
+  height: calc(var(--top) + 4.75rem);
+  opacity: 0;
+  background: linear-gradient(var(--color-background-secondary) calc(100% - 1.5rem), transparent);
+}
+
+.gifts {
+  top: calc(var(--top) - 0.25rem);
+  right: calc(50% - 8rem);
+  left: calc(50% - 8rem);
+  height: 12.25rem;
+
+  > :global(*) {
+    pointer-events: auto;
+    overflow: visible;
+    width: 100%;
+    height: 100%;
+  }
+}
+
+.neck {
+  position: absolute;
+  top: calc(var(--top) - 0.75rem);
+  left: calc(50% - 3rem);
+  transform-origin: 50% 0;
+  transform: scaleY(0);
+
+  display: none;
+
+  width: 6rem;
+  height: 1.125rem;
+
+  fill: #000;
+
+  :global(html.ios-island) & {
+    display: block;
+  }
+}
+
+.avatar {
+  position: absolute;
+  top: calc(var(--top) + 2.8125rem);
+  left: calc(50% - 3.0625rem);
+
+  width: 6.125rem;
+  height: 6.125rem;
+}
+
+.avatarPull {
+  pointer-events: auto;
+}
+
+.photoClip {
+  position: absolute;
+  inset: 0 0 auto;
+
+  // The square photo is wider than the screen, and stretches down when pulled
+  overflow: clip visible;
+  height: var(--photo-height);
+}
+
+.photo {
+  position: absolute;
+  top: 0;
+  left: calc(50% - var(--photo-height) / 2);
+
+  width: var(--photo-height);
+  height: var(--photo-height);
+
+  visibility: hidden;
+  opacity: 0;
+}
+
+.photoShape {
+  position: relative;
+
+  overflow: hidden;
+
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+
+  > :global(.Transition) {
+    width: 100%;
+    height: 100%;
+  }
+}
+
+.photoShown {
+  .photo {
+    visibility: visible;
+    opacity: 1;
+  }
+
+  .avatarPull,
+  .gifts {
+    opacity: 0;
+  }
+}
+
+.expanded {
+  .photo {
+    pointer-events: auto;
+  }
+
+  .shade {
+    opacity: 1;
+  }
+
+  .text {
+    text-shadow: 0 1px 4px rgb(0 0 0 / 40%);
+  }
+}
+
+.shade {
+  top: calc(var(--photo-height) - 9rem);
+
+  height: 9rem;
+
+  opacity: 0;
+  background: linear-gradient(transparent, rgb(0 0 0 / 62%));
+
+  transition: opacity 0.3s;
+}
+
+.dashes {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+
+  height: calc(var(--top) + 4.5rem);
+  padding: calc(var(--top) - 0.25rem) 0.5rem 0;
+
+  background: linear-gradient(rgb(0 0 0 / 35%), transparent);
+
+  .root & > * {
+    position: relative;
+    top: 0;
+
+    &::before {
+      display: none;
+    }
+  }
+}
+
+.text {
+  position: absolute;
+  top: calc(var(--top) + 9.9375rem);
+  right: 0;
+  left: 0;
+}
+
+.title,
+.subtitle,
+.extra {
+  position: relative;
+  display: flex;
+  justify-content: center;
+
+  > div {
+    overflow: clip visible;
+    max-width: calc(100vw - 2rem);
+  }
+}
+
+.title {
+  height: 1.75rem;
+
+  :global(.fullName) {
+    margin: 0;
+    font-size: 1.75rem !important;
+    font-weight: var(--font-weight-semibold) !important;
+    line-height: 1.75rem !important;
+  }
+
+  :global(.title) {
+    pointer-events: auto;
+  }
+}
+
+.subtitle {
+  height: 1.5rem;
+  margin-top: 0.125rem;
+
+  font-size: 1.0625rem;
+  line-height: 1.5rem;
+  color: rgb(255 255 255 / 75%);
+  white-space: nowrap;
+
+  > div {
+    pointer-events: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  span {
+    opacity: 1;
+  }
+}
+
+.extra {
+  pointer-events: auto;
+  margin-top: 0.125rem;
+  transition: opacity 0.2s;
+
+  .expanded & {
+    pointer-events: none;
+    opacity: 0;
+  }
+}
+
+@supports (animation-timeline: --hero) {
+  :global(.mg-hero-scroll) {
+    scroll-timeline: --hero block;
+  }
+
+  .backgroundFade,
+  .edge,
+  .gifts,
+  .neck,
+  .avatar,
+  .title,
+  .subtitle,
+  .extra {
+    // Spelled out, since the minifier drops a shorthand without a name
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+    animation-timeline: --hero;
+    animation-range: 0 184px;
+  }
+
+  .backgroundFade {
+    animation-name: hero-background;
+  }
+
+  .edge {
+    animation-name: hero-edge;
+  }
+
+  .gifts {
+    animation-name: hero-gifts;
+  }
+
+  .neck {
+    animation-name: hero-neck;
+  }
+
+  .avatar {
+    animation-name: hero-avatar;
+
+    :global(html.ios-island) & {
+      animation-name: hero-avatar-island;
+    }
+  }
+
+  .title {
+    animation-name: hero-title;
+
+    // Past the colored background the name lies on the page
+    > div {
+      animation-name: hero-title-color;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-timeline: --hero;
+      animation-range: 140px 184px;
+    }
+  }
+
+  .expanded .title > div {
+    animation: none;
+  }
+
+  .subtitle,
+  .extra {
+    animation-name: hero-subtitle;
+  }
+
+  .extra {
+    animation-name: hero-extra;
+  }
+}
+
+// Without scroll timelines the header simply leaves with the page
+@supports not (animation-timeline: --hero) {
+  .root {
+    position: relative;
+  }
+}
+
+@keyframes hero-background {
+  76% {
+    transform: translateY(-140px);
+    opacity: 1;
+  }
+
+  100% {
+    transform: translateY(-184px);
+    opacity: 0;
+  }
+}
+
+@keyframes hero-edge {
+  0%,
+  80% {
+    opacity: 0;
+  }
+
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes hero-gifts {
+  35%,
+  100% {
+    transform: translateY(-3.5rem) scale(0.45);
+    opacity: 0;
+  }
+}
+
+// The drop reaches out of the island towards the avatar and is pulled back in with it
+@keyframes hero-neck {
+  0%,
+  31% {
+    transform: scale(0.7, 0);
+  }
+
+  41% {
+    transform: scale(0.95, 1);
+  }
+
+  60% {
+    transform: scale(1, 0.95);
+  }
+
+  76%,
+  100% {
+    transform: scale(0.6, 0);
+  }
+}
+
+@keyframes hero-avatar-island {
+  0% {
+    transform: none;
+    filter: blur(0) brightness(1);
+  }
+
+  25.5% {
+    transform: translateY(-46px) scale(0.878);
+    filter: blur(3px) brightness(0.9);
+  }
+
+  35.3% {
+    transform: translateY(-61px) scale(0.755);
+    filter: blur(6px) brightness(0.55);
+  }
+
+  48.9% {
+    transform: translateY(-79px) scale(0.592);
+    filter: blur(8px) brightness(0.2);
+  }
+
+  54.9% {
+    transform: translateY(-91px) scale(0.551);
+    filter: blur(8px) brightness(0.08);
+  }
+
+  62% {
+    transform: translateY(-107px) scale(0.51);
+    filter: blur(4px) brightness(0);
+  }
+
+  67.4% {
+    transform: translateY(-115px) scale(0.469);
+    filter: blur(1px) brightness(0);
+  }
+
+  74.4% {
+    transform: translateY(-123px) scale(0.36);
+    opacity: 1;
+    filter: blur(0) brightness(0);
+  }
+
+  75%,
+  100% {
+    transform: translateY(-123px) scale(0.36);
+    opacity: 0;
+    filter: blur(0) brightness(0);
+  }
+}
+
+@keyframes hero-avatar {
+  35% {
+    opacity: 1;
+  }
+
+  65%,
+  100% {
+    transform: translateY(-100px) scale(0.4);
+    opacity: 0;
+  }
+}
+
+@keyframes hero-title {
+  78%,
+  100% {
+    transform: translateY(-143px) scale(0.62);
+  }
+}
+
+@keyframes hero-title-color {
+  to {
+    color: var(--color-text);
+  }
+}
+
+@keyframes hero-subtitle {
+  35% {
+    transform: translateY(-65px) scale(0.86);
+    opacity: 1;
+  }
+
+  70%,
+  100% {
+    transform: translateY(-134px) scale(0.68);
+    opacity: 0;
+  }
+}
+
+@keyframes hero-extra {
+  30%,
+  100% {
+    transform: translateY(-58px);
+    opacity: 0;
+  }
+}

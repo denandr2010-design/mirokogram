@@ -73,6 +73,74 @@ body.mg-iosUi {
     }
   }
 
+  // In the settings, boxes are switches and dots are check marks, both on the right
+  #Settings,
+  .Management {
+    .Checkbox:not(.round, .nested, .withNestedList, .onlyInput, .loading, .withIcon) {
+      padding-inline: 1rem 5rem;
+
+      .Checkbox-main::before {
+        right: 1rem;
+        left: auto;
+
+        width: 3.1875rem;
+        height: 1.75rem;
+        border: 0;
+        border-radius: 1rem;
+
+        background-color: rgb(120 120 128 / 32%);
+      }
+
+      .Checkbox-main::after {
+        content: "";
+
+        right: 2.0625rem;
+        left: auto;
+
+        width: 2rem;
+        height: 1.5rem;
+        border-radius: 0.75rem;
+
+        opacity: 1;
+        background-color: #fff;
+
+        transition: translate 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+      }
+
+      input:checked ~ .Checkbox-main::before {
+        background-color: #34c759;
+      }
+
+      input:checked ~ .Checkbox-main::after {
+        translate: 0.9375rem 0;
+      }
+    }
+
+    .Radio:not(.with-icon, .hidden-widget, .loading) {
+      padding-inline: 1rem 3rem;
+
+      .Radio-main::before {
+        content: none;
+      }
+
+      .Radio-main::after {
+        content: "";
+
+        right: 1.25rem;
+        left: auto;
+        transform: translateY(-65%) rotate(45deg);
+
+        width: 0.5rem;
+        height: 0.875rem;
+        border-right: 0.125rem solid var(--color-primary);
+        border-bottom: 0.125rem solid var(--color-primary);
+        border-radius: 0;
+
+        background: none;
+      }
+    }
+  }
+
   input[type="range"] ~ span:last-child {
     border: 0;
     background-color: #fff;
@@ -264,16 +332,6 @@ html.ios-gap {
       .MenuSeparator {
         display: none;
       }
-
-      .attach-camera {
-        position: sticky;
-        right: -0.3125rem;
-
-        flex-shrink: 0;
-        order: 1;
-
-        background-color: color-mix(in srgb, var(--color-text) 16%, var(--color-background));
-      }
     }
 
     .messages-layout .MessageList {
@@ -320,6 +378,7 @@ html.ios-gap {
         border-radius: 1.375rem;
 
         font-size: 1rem;
+        text-align: center;
         text-transform: none;
         white-space: normal;
 
@@ -562,6 +621,11 @@ html.ios-gap {
       }
     }
 
+    // Next to the back button
+    .LeftMainHeader:not(.ios-over-list) #LeftMainHeader .SearchInput {
+      margin-inline: 0.5rem;
+    }
+
     .LeftMainHeader.ios-over-list #LeftMainHeader {
       .main-menu,
       .DropdownMenu,
@@ -719,7 +783,7 @@ html.ios-gap {
         overflow-x: hidden;
       }
 
-      .custom-scroll {
+      .custom-scroll:not(.bubble) {
         padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
       }
     }
@@ -728,17 +792,109 @@ html.ios-gap {
       background-color: #f2f2f7;
     }
 
+    // The page goes under its buttons, see `IosProfileHero.tsx`
     .left-header[data-screen="Main"] {
+      pointer-events: none;
+
+      position: absolute;
+      z-index: 4;
+      inset: 0 0 auto;
+
+      background: none !important;
+
       > .Button:first-child {
         display: none;
       }
 
       h3 {
-        margin-inline-start: 0.75rem;
+        visibility: hidden;
+      }
+
+      .settings-main-header {
+        > * {
+          pointer-events: auto;
+        }
+
+        > .DropdownMenu {
+          order: -1;
+          margin-inline: 0;
+
+          .bubble {
+            right: auto;
+            left: 0;
+            transform-origin: 0 0;
+          }
+        }
       }
     }
 
+    #RightColumn {
+      // A screen whose code has just been loaded replaces its placeholder and loses the classes of the slide
+      > .Transition-slideLayers > :not(.Transition_slide) {
+        position: absolute;
+        z-index: 1;
+        inset: 0;
+
+        background: var(--slide-background-color);
+
+        animation: slide-in var(--layer-transition);
+      }
+
+      > .RightHeader {
+        position: absolute;
+        z-index: 4;
+        inset: 0 0 auto;
+
+        .Button.round {
+          width: 2.75rem;
+          height: 2.75rem;
+          color: var(--color-text);
+
+          @include ios-glass.surface;
+          @include ios-glass.pressable;
+        }
+      }
+
+      > .Transition {
+        height: 100%;
+
+        > * {
+          padding-top: var(--column-header-height);
+
+          &:has(.mg-hero) {
+            padding-top: 0;
+          }
+        }
+      }
+
+      &:has(.mg-hero) > .RightHeader[data-profile] {
+        pointer-events: none;
+        background: none;
+
+        .Button,
+        .DropdownMenu {
+          pointer-events: auto;
+        }
+
+        .title {
+          visibility: hidden;
+        }
+      }
+
+      .mg-hero-scroll .shared-media-tabs {
+        top: var(--column-header-height);
+      }
+    }
+
+    .mg-hero-scroll::before {
+      display: none !important;
+    }
+
     .settings-main-scroll {
+      overflow-x: hidden;
+      height: 100%;
+      background-color: var(--color-background-secondary);
+
       // Short rows with an arrow, as in the native app
       [data-list-row] {
         grid-template-areas: "before title after";

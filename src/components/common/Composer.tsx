@@ -1739,6 +1739,27 @@ const Composer = ({
     });
   });
 
+  // Photos from the gallery sheet go out at once. What can't, opens in the usual window with an explanation there
+  const handleGallerySend = useLastCallback(async (files: File[], caption: string) => {
+    if (caption) insertFormattedTextAndUpdateCursor({ text: caption });
+    const isAllowed = files.every((file) => file.size <= fileSizeLimit
+      && (file.type.startsWith('video/') ? canSendVideos : canSendPhotos));
+    if (!isAllowed || !isInMessageList || isInScheduledList || paidMessagesStars) {
+      handleFileSelect(files);
+      return;
+    }
+    const newAttachments = await Promise.all(files.map(async (file) => prepareAttachment(
+      await buildAttachment(file.name, file, { shouldSendInHighQuality: attachmentSettings.shouldSendInHighQuality }),
+    ))).catch(() => undefined);
+    if (!newAttachments) {
+      handleFileSelect(files);
+      return;
+    }
+    if (canSendAttachments(newAttachments)) {
+      sendAttachments({ attachments: newAttachments, sendCompressed: true, sendGrouped: true });
+    }
+  });
+
   const handleSendAttachmentsFromModal = useLastCallback((
     sendCompressed: boolean,
     sendGrouped: boolean,
@@ -3583,6 +3604,7 @@ const Composer = ({
               canSendAudios={canSendAudios}
               canInsertDate={!isComposerBlocked}
               onFileSelect={isRichInputExpansionActive ? handleRichMediaSelect : handleFileSelect}
+              onFilesSend={handleGallerySend}
               onDateInsert={handleFormattedDateInsert}
               onTodoListCreate={handleTodoListCreate}
               isScheduled={isInScheduledList}

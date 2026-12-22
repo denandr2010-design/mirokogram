@@ -45,9 +45,9 @@
 
   transition: transform 0.5s ios-glass.$spring;
 
-  // The bar itself gives a little under a finger
-  [data-held] > & {
-    transform: scale(1.015, 1.04);
+  // The bar itself swells together with the drop
+  [data-lifted] > & {
+    transform: scale(1.03, 1.05);
   }
 }
 
@@ -94,10 +94,12 @@
   height: 3.375rem;
   border-radius: 1.6875rem;
 
-  background-color: var(--ios-glass-selected);
+  background-color: var(--ios-glass-lifted);
 
-  // The look of the lifted drop fades in as a layer of its own, which costs no redrawing
-  &::before {
+  // On the ground the drop is a dark pill, in the air it is clear glass. Each look is a layer of its own that only
+  // fades, which costs no redrawing
+  &::before,
+  &::after {
     content: "";
 
     position: absolute;
@@ -105,14 +107,24 @@
 
     border-radius: inherit;
 
-    opacity: 0;
-    background-color: var(--ios-glass-lifted);
-    box-shadow: var(--ios-glass-rim);
-
-    transition: opacity 0.25s;
+    transition: opacity 0.2s;
   }
 
-  [data-held] > &::before {
+  &::before {
+    background-color: var(--ios-glass-selected);
+  }
+
+  &::after {
+    opacity: 0;
+    background-image: linear-gradient(rgb(255 255 255 / 16%), transparent 32%, transparent 76%, rgb(255 255 255 / 9%));
+    box-shadow: var(--ios-glass-rim);
+  }
+
+  [data-lifted] > &::before {
+    opacity: 0;
+  }
+
+  [data-lifted] > &::after {
     opacity: 1;
   }
 }

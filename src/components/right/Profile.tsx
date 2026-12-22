@@ -90,6 +90,7 @@ import { buildCollectionByKey } from '../../util/iteratees.ts';
 import { MEMO_EMPTY_ARRAY } from '../../util/memo';
 import { resolveTransitionName } from '../../util/resolveTransitionName.ts';
 import { openStoryMediaPicker } from '../../util/storyPosting';
+import { getIsFeatureOn } from '../../plugins/features';
 import { LOCAL_TGS_URLS } from '../common/helpers/animatedAssets';
 import renderText from '../common/helpers/renderText';
 import { getSenderName } from '../left/search/helpers/getSenderName';
@@ -291,6 +292,7 @@ const Profile = ({
   threadId,
   chatInfo,
   profileState,
+  isMobile,
   theme,
   monoforumChannel,
   linkedCommunity,
@@ -393,6 +395,7 @@ const Profile = ({
   const profileId = isSavedDialog ? String(threadId) : chatId;
   const isGeneralSavedMessages = isSavedMessages && !isSavedDialog;
   const [isProfileExpanded, expandProfile, collapseProfile] = useFlag();
+  const isIosHero = Boolean(isMobile && getIsFeatureOn('iosUi'));
 
   useEffect(() => {
     onProfileExpandedChange?.(isProfileExpanded);
@@ -718,6 +721,10 @@ const Profile = ({
 
   const handleExpandProfile = useLastCallback(() => {
     if (isProfileExpanded) return;
+    if (isIosHero) {
+      expandProfile();
+      return;
+    }
     startViewTransition(VTT_RIGHT_PROFILE_EXPAND, () => {
       expandProfile();
     });
@@ -725,6 +732,10 @@ const Profile = ({
 
   const handleCollapseProfile = useLastCallback(() => {
     if (!isProfileExpanded) return;
+    if (isIosHero) {
+      collapseProfile();
+      return;
+    }
     startViewTransition(VTT_RIGHT_PROFILE_COLLAPSE, () => {
       collapseProfile();
     });
@@ -830,7 +841,7 @@ const Profile = ({
     onOverscroll: handleExpandProfile,
     onReset: handleCollapseProfile,
     isOverscrolled: isProfileExpanded,
-    isDisabled: !hasAvatar || !shouldRenderProfileInfo,
+    isDisabled: isIosHero || !hasAvatar || !shouldRenderProfileInfo,
   });
 
   useEffect(() => {
@@ -1402,7 +1413,9 @@ const Profile = ({
           peerId={peerId}
           canPlayVideo={isReady}
           isForMonoforum={Boolean(monoforumChannel)}
+          isIosHero={isIosHero}
           onExpand={handleExpandProfile}
+          onCollapse={handleCollapseProfile}
         />
         {linkedCommunity && (
           <Island className={styles.linkedCommunityIsland}>
@@ -1474,7 +1487,12 @@ const Profile = ({
       ref={containerRef}
       scrollable
       noPadding
-      className={buildClassName(styles.root, 'Profile', isGeneralSavedMessages && 'is-saved-messages')}
+      className={buildClassName(
+        styles.root,
+        'Profile',
+        isGeneralSavedMessages && 'is-saved-messages',
+        isIosHero && shouldRenderProfileInfo && 'mg-hero-scroll',
+      )}
       onScroll={handleScroll}
       data-dropzone={isStoryDragOver || undefined}
       onDragOver={canAddStory ? handleStoryDragOver : undefined}

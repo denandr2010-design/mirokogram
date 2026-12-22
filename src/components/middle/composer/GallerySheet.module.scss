@@ -1,0 +1,368 @@
+@use "../../../styles/ios-glass";
+
+$curve: cubic-bezier(0.32, 0.72, 0, 1);
+
+.root {
+  position: fixed;
+  z-index: var(--z-modal-low-priority);
+  inset: 0;
+}
+
+.scrim {
+  position: absolute;
+  inset: 0;
+
+  opacity: 0;
+  background: rgb(0 0 0 / 45%);
+
+  transition: opacity 0.3s;
+
+  :global(.open) > & {
+    opacity: 1;
+  }
+}
+
+.sheet {
+  position: absolute;
+  inset: auto 0 0;
+  transform: translateY(100%);
+
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+
+  height: 68%;
+  border-radius: 2.25rem 2.25rem 0 0;
+
+  color: var(--color-text);
+
+  background-color: #1c1c1e;
+
+  transition: transform 0.38s $curve, translate 0.3s $curve;
+
+  :global(html.theme-light) & {
+    background-color: #fff;
+  }
+
+  :global(.open) > & {
+    transform: none;
+  }
+}
+
+.header {
+  touch-action: none;
+
+  position: relative;
+
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+
+  height: 4.25rem;
+  padding: 0.5rem 1rem 0;
+
+  &::before {
+    content: "";
+
+    position: absolute;
+    top: 0.375rem;
+    left: 50%;
+    transform: translateX(-50%);
+
+    width: 2.25rem;
+    height: 0.3125rem;
+    border-radius: 0.25rem;
+
+    background-color: color-mix(in srgb, var(--color-text) 28%, transparent);
+  }
+}
+
+.title {
+  font-size: 1.0625rem;
+  font-weight: var(--font-weight-semibold);
+}
+
+.round,
+.send {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+
+  font-size: 1.5rem;
+  color: var(--color-text);
+
+  background-color: color-mix(in srgb, var(--color-text) 12%, transparent);
+  outline: none;
+
+  @include ios-glass.pressable;
+}
+
+.grid {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  grid-auto-rows: max-content;
+  grid-template-columns: repeat(3, 1fr);
+  flex: 1;
+  gap: 0.125rem;
+
+  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+}
+
+.item,
+.action {
+  position: relative;
+
+  overflow: hidden;
+
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+
+  background-color: color-mix(in srgb, var(--color-text) 8%, transparent);
+  outline: none;
+}
+
+.action {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  align-items: center;
+  justify-content: center;
+
+  font-size: 0.8125rem;
+  color: var(--color-text);
+
+  > :global(.icon) {
+    font-size: 2rem;
+    color: var(--color-primary);
+  }
+}
+
+.item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: scale 0.25s ios-glass.$spring;
+}
+
+.mark {
+  position: absolute;
+  top: 0.375rem;
+  right: 0.375rem;
+
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 0.125rem solid #fff;
+  border-radius: 50%;
+
+  font-size: 0.8125rem;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.3125rem;
+  color: #fff;
+  text-align: center;
+
+  background-color: rgb(0 0 0 / 25%);
+}
+
+.selected {
+  img {
+    scale: 0.86;
+  }
+
+  .mark {
+    background-color: var(--color-primary);
+  }
+}
+
+.video {
+  position: absolute;
+  bottom: 0.375rem;
+  left: 0.375rem;
+
+  font-size: 1.125rem;
+  color: #fff;
+
+  filter: drop-shadow(0 0 2px #000);
+}
+
+.hint {
+  position: absolute;
+  inset: 55% 2rem auto;
+
+  font-size: 0.875rem;
+  color: var(--color-text-secondary);
+  text-align: center;
+}
+
+.footer {
+  position: absolute;
+  inset: auto 0 0;
+
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+
+  padding: 0.625rem 0.75rem calc(0.625rem + max(env(safe-area-inset-bottom), var(--ios-keyboard-height, 0px)));
+
+  background: linear-gradient(transparent, rgb(0 0 0 / 65%));
+
+  :global(html.theme-light) & {
+    background: linear-gradient(transparent, rgb(255 255 255 / 85%));
+  }
+}
+
+.bar,
+.camera {
+  height: 3.75rem;
+  border: 0;
+  border-radius: 1.875rem;
+
+  @include ios-glass.surface;
+}
+
+.bar {
+  scrollbar-width: none;
+
+  overflow: auto hidden;
+  display: flex;
+  flex: 1;
+  gap: 0.125rem;
+  align-items: center;
+
+  min-width: 0;
+  padding: 0.3125rem;
+
+  :global(.MenuItem),
+  .barItem {
+    display: flex;
+    flex: 1 0 3.25rem;
+    align-items: center;
+    justify-content: center;
+
+    width: auto;
+    height: 3.125rem;
+    margin: 0;
+    padding: 0;
+    border-radius: 1.5625rem;
+
+    font-size: 0;
+  }
+
+  // The names of the tabs are left to screen readers
+  :global(.MenuItem) * {
+    font-size: 0;
+  }
+
+  :global(.MenuItem) > :global(.icon),
+  :global(.MenuItem) > :global(.icon)::before,
+  .barItem > :global(.icon) {
+    margin: 0;
+    font-size: 1.625rem;
+  }
+
+  img,
+  svg {
+    width: 1.625rem;
+    height: 1.625rem;
+    margin: 0;
+  }
+
+  .active {
+    flex: 0 0 auto;
+    gap: 0.5rem;
+
+    padding-inline: 0.875rem 1.125rem;
+
+    font-size: 1rem;
+    color: var(--color-primary);
+    white-space: nowrap;
+
+    background-color: color-mix(in srgb, var(--color-primary) 24%, transparent);
+  }
+}
+
+.camera {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+
+  width: 3.75rem;
+  padding: 0;
+
+  font-size: 1.75rem;
+  color: var(--color-text);
+
+  outline: none;
+
+  @include ios-glass.pressable;
+}
+
+.caption {
+  flex: 1;
+
+  min-width: 0;
+  height: 2.75rem;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: 1.375rem;
+
+  font-size: 1.0625rem;
+  color: var(--color-text);
+
+  background-color: #2c2c2e;
+  outline: none;
+
+  :global(html.theme-light) & {
+    background-color: #f2f2f7;
+  }
+}
+
+.footer .round {
+  background-color: #2c2c2e;
+
+  :global(html.theme-light) & {
+    background-color: #f2f2f7;
+  }
+}
+
+.send {
+  position: relative;
+  color: #fff;
+  background-color: var(--color-primary);
+}
+
+.sendCount {
+  position: absolute;
+  top: -0.25rem;
+  right: -0.125rem;
+
+  min-width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 0.5625rem;
+
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  color: #000;
+
+  background-color: #fff;
+}
+
+.spinning {
+  animation: gallery-spin 1s linear infinite;
+}
+
+@keyframes gallery-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

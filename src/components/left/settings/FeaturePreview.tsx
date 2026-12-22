@@ -335,7 +335,7 @@ const FeaturePreview = ({ page, onSelect }: OwnProps) => {
     const hasOwnBubble = getIsFeatureOn('ownBubbles');
     return (
       <>
-        <div className={buildClassName(styles.profile, 'mg-ownProfile')} data-feature="profileBanner">
+        <div className={buildClassName(styles.profile, 'mg-ownProfile mg-ownBanner')} data-feature="profileBanner">
           <div data-feature="avatarRing">
             <Avatar peer={currentUser} size="jumbo" className={styles.profileAvatar} />
           </div>

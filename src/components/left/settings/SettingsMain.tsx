@@ -21,6 +21,7 @@ import { getIsFeatureOn } from '../../../plugins/features';
 import { clickPluginMenuItem, getPluginMenuItems, subscribeToPlugins } from '../../../plugins/pluginHost';
 
 import useAppLayout from '../../../hooks/useAppLayout';
+import useFlag from '../../../hooks/useFlag';
 import useForceUpdate from '../../../hooks/useForceUpdate';
 import useHistoryBack from '../../../hooks/useHistoryBack';
 import useLang from '../../../hooks/useLang';
@@ -75,6 +76,7 @@ const SettingsMain = ({
     openSettingsScreen,
     openSettingsConfirmation,
     openChat,
+    openChatWithInfo,
     openLeftColumnContent,
   } = getActions();
 
@@ -103,27 +105,64 @@ const SettingsMain = ({
 
   useEffect(() => subscribeToPlugins(forceUpdate), [forceUpdate]);
 
+  const isIosUi = isMobile && getIsFeatureOn('iosUi');
+  const [isPhotoExpanded, expandPhoto, collapsePhoto] = useFlag();
+
+  useEffect(() => {
+    if (!isActive) collapsePhoto();
+  }, [isActive, collapsePhoto]);
+
   const pluginItems = getPluginMenuItems().filter(({ type }) => type === 'DRAWER_MENU' || type === 'MAIN_MENU');
 
   return (
-    <div className={buildClassName(styles.root, 'settings-main-scroll', 'custom-scroll')}>
-      <div className={styles.selfProfile}>
-        {currentUserId && (
-          <ProfileInfo
-            peerId={currentUserId}
-            isActive={Boolean(isActive)}
-            canPlayVideo={Boolean(isActive)}
-            isForSettings
-          />
+    <div className={buildClassName(styles.root, 'settings-main-scroll', 'custom-scroll', isIosUi && 'mg-hero-scroll')}>
+      {isIosUi && currentUserId && (
+        <ProfileInfo
+          peerId={currentUserId}
+          isActive={Boolean(isActive)}
+          canPlayVideo={Boolean(isActive)}
+          isForSettings
+          isIosHero
+          isExpanded={isPhotoExpanded}
+          onExpand={expandPhoto}
+          onCollapse={collapsePhoto}
+        />
+      )}
+      {!isIosUi && (
+        <div className={styles.selfProfile}>
+          {currentUserId && (
+            <ProfileInfo
+              peerId={currentUserId}
+              isActive={Boolean(isActive)}
+              canPlayVideo={Boolean(isActive)}
+              isForSettings
+            />
+          )}
+          {currentUserId && (
+            <ChatExtra
+              chatOrUserId={currentUserId}
+              isInSettings
+            />
+          )}
+        </div>
+      )}
+      <div className={buildClassName(styles.menuSection, isIosUi && styles.iosMenu)}>
+        {isIosUi && (
+          <Island>
+            <Row
+              before={<RowIcon name="user-filled" color="red" />}
+              title={lang('MenuMyProfile')}
+              dividerInset={RowDividerInset.IconCompact}
+              onClick={() => openChatWithInfo({ id: currentUserId!, shouldReplaceHistory: true, isOwnProfile: true })}
+            />
+            <Row
+              before={<RowIcon name="camera" color="blue" />}
+              title="Фото, имя и описание"
+              dividerInset={RowDividerInset.IconCompact}
+              onClick={() => openSettingsScreen({ screen: SettingsScreens.EditProfile })}
+            />
+          </Island>
         )}
-        {currentUserId && (
-          <ChatExtra
-            chatOrUserId={currentUserId}
-            isInSettings
-          />
-        )}
-      </div>
-      <div className={styles.menuSection}>
         {isWalletAvailable && (
           <Island>
             <Row
@@ -143,7 +182,7 @@ const SettingsMain = ({
           </Island>
         )}
 
-        {isMobile && getIsFeatureOn('iosUi') && (
+        {isIosUi && (
           <Island>
             <Row
               before={<RowIcon name="saved-messages-filled" color="blue" />}

@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useState } from '../../../lib/teact/teact';
 
 import type {
   ApiChat,
+  ApiCountryCode,
   ApiEmojiStatusType,
   ApiPeerColorOption,
   ApiPeerPhotos,
@@ -46,9 +47,12 @@ import { IS_TOUCH_ENV } from '../../../util/browser/windowEnvironment';
 import buildClassName from '../../../util/buildClassName';
 import buildStyle from '../../../util/buildStyle';
 import { captureEvents, SwipeDirection } from '../../../util/captureEvents';
+import { compact } from '../../../util/iteratees';
 import { formatTonParts } from '../../../util/localization/format';
 import { MEMO_EMPTY_ARRAY } from '../../../util/memo';
+import { formatPhoneNumberWithCode } from '../../../util/phoneNumber';
 import { resolveTransitionName } from '../../../util/resolveTransitionName';
+import { getIsFeatureOn } from '../../../plugins/features';
 import { REM } from '../helpers/mediaDimensions.ts';
 import renderText from '../helpers/renderText.tsx';
 
@@ -66,6 +70,7 @@ import FullNameTitle from '../FullNameTitle.tsx';
 import GramIcon from '../icons/GramIcon';
 import Icon from '../icons/Icon.tsx';
 import TopicIcon from '../TopicIcon.tsx';
+import IosProfileHero from './IosProfileHero';
 import ProfileMusicStrip from './ProfileMusicStrip';
 import ProfilePhoto from './ProfilePhoto';
 import ProfilePinnedGifts from './ProfilePinnedGifts.tsx';
@@ -82,7 +87,9 @@ type OwnProps = {
   isForSettings?: boolean;
   canPlayVideo: boolean;
   isForMonoforum?: boolean;
+  isIosHero?: boolean;
   onExpand?: NoneToVoidFunction;
+  onCollapse?: NoneToVoidFunction;
 };
 
 type StateProps = {
@@ -106,6 +113,7 @@ type StateProps = {
   savedGifts?: ApiSavedGifts;
   hasAvatar?: boolean;
   isSystemAccount?: boolean;
+  phoneCodeList: ApiCountryCode[];
 };
 
 const MAX_LEVEL_ICON = 90;
@@ -117,6 +125,9 @@ const MAX_PHOTO_DASH_COUNT = 30;
 const STATUS_UPDATE_INTERVAL = 1000 * 60; // 1 min
 
 const PATTERN_Y_SHIFT = 8 * REM;
+const HERO_PATTERN_Y = 9.5 * REM;
+const HERO_AVATAR_SIZE = 98;
+const HERO_EMOJI_STATUS_SIZE = 28;
 
 const ProfileInfo = ({
   isExpanded,
@@ -146,7 +157,10 @@ const ProfileInfo = ({
   savedGifts,
   hasAvatar,
   isSystemAccount,
+  phoneCodeList,
+  isIosHero,
   onExpand,
+  onCollapse,
 }: OwnProps & StateProps) => {
   const {
     openMediaViewer,
@@ -312,7 +326,7 @@ const ProfileInfo = ({
   });
 
   const handleMinimizedAvatarClick = useLastCallback(() => {
-    if (isForSettings) {
+    if (isForSettings && !isIosHero) {
       handleProfilePhotoClick();
       return;
     }
@@ -536,15 +550,125 @@ const ProfileInfo = ({
     );
   }
 
+  // As in the native app, the settings show how others find the user
+  function renderOwnContacts() {
+    const usernames = user!.usernames?.filter(({ isActive: isUsed }) => isUsed);
+    const phone = !getIsFeatureOn('hidePhone') && user!.phoneNumber
+      ? formatPhoneNumberWithCode(phoneCodeList, user!.phoneNumber) : undefined;
+    const contacts = compact([phone, usernames?.[0] && `@${usernames[0].username}`]);
+    return contacts.length ? contacts.join(' • ') : renderStatus();
+  }
+
+  function renderNavigation() {
+    return (
+      <>
+        {!isFirst && (
+          <button
+            type="button"
+            className={buildClassName(styles.navigation, styles.navigation_prev, styles.bare)}
+            aria-label={lang('AccDescrPrevious')}
+            onClick={selectPreviousMedia}
+          />
+        )}
+        {!isLast && (
+          <button
+            type="button"
+            className={buildClassName(styles.navigation, styles.navigation_next, styles.bare)}
+            aria-label={lang('Next')}
+            onClick={selectNextMedia}
+          />
+        )}
+      </>
+    );
+  }
+
   if (topic) {
     return renderTopic();
+  }
+
+  if (isIosHero) {
+    return (
+      <>
+        <IosProfileHero
+          className={buildClassName('ProfileInfo', user?.isSelf && 'mg-ownProfile')}
+          style={buildStyle(
+            profileColorSet && `--rating-outline-color: ${isExpanded ? 'transparent' : profileColorSet.bgColors[0]}`,
+            profileColorSet && !isExpanded && `--rating-text-color: ${profileColorSet.bgColors[0]}`,
+            profileColorSet && `--profile-button-base: ${profileColorSet.buttonBaseColor}`,
+          )}
+          isExpanded={isExpanded}
+          canExpand={hasAvatar}
+          isTall={hasWalletBalance}
+          isPlain={isPlain}
+          background={hasPatternBackground && (
+            <RadialPatternBackground
+              backgroundColors={profileColorSet?.bgColors}
+              patternIcon={backgroundEmoji}
+              patternSize={16}
+              withLinearGradient={!collectibleEmojiStatus}
+              yPosition={HERO_PATTERN_Y}
+            />
+          )}
+          gifts={Boolean(pinnedGifts?.length) && (
+            <ProfilePinnedGifts peerId={peerId} gifts={pinnedGifts} withGlow={!isPlain} />
+          )}
+          avatar={(
+            <Avatar
+              withStory
+              storyColors={profileColorSet?.storyColors}
+              key={peer?.id}
+              size={HERO_AVATAR_SIZE}
+              peer={peer}
+              photo={avatarPhoto}
+              withVideo={canPlayVideo && !isExpanded}
+              loopIndefinitely
+              onClick={hasAvatar ? handleMinimizedAvatarClick : undefined}
+            />
+          )}
+          photo={hasAvatar && isActive && (
+            <>
+              <Transition
+                activeKey={currentPhotoIndex}
+                name={resolveTransitionName('slide', animationLevel, !hasSlideAnimation, lang.isRtl)}
+              >
+                {(isPhotoActive: boolean) => renderPhoto(isPhotoActive && isExpanded)}
+              </Transition>
+              {renderNavigation()}
+            </>
+          )}
+          dashes={isExpanded && renderPhotoTabs()}
+          title={(
+            <FullNameTitle
+              peer={(user || chat)!}
+              withEmojiStatus
+              withStatusTextColor
+              emojiStatusSize={HERO_EMOJI_STATUS_SIZE}
+              onEmojiStatusClick={handleStatusClick}
+              noLoopLimit
+              canCopyTitle
+              isScrolling
+              isScrollingPaused={!isActive}
+            />
+          )}
+          subtitle={isForSettings && user ? renderOwnContacts() : renderStatus()}
+          extra={hasWalletBalance && renderWalletBalance()}
+          onExpand={onExpand}
+          onCollapse={onCollapse}
+          onPrevious={selectPreviousMedia}
+          onNext={selectNextMedia}
+        />
+        {savedMusic && (
+          <ProfileMusicStrip audio={savedMusic} peerId={peerId} className={styles.heroMusic} />
+        )}
+      </>
+    );
   }
 
   return (
     <div
       className={buildClassName(
         'ProfileInfo',
-        user?.isSelf && 'mg-ownProfile',
+        user?.isSelf && 'mg-ownProfile mg-ownBanner',
         styles.root,
         !isExpanded && styles.minimized,
         isPlain && styles.plain,
@@ -741,6 +865,7 @@ export default memo(withGlobal<OwnProps>(
       savedGifts,
       hasAvatar,
       isSystemAccount,
+      phoneCodeList: global.countryList.phoneCodes,
     };
   },
 )(ProfileInfo));

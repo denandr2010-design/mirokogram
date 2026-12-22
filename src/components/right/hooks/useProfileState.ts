@@ -17,9 +17,16 @@ const runThrottledForScroll = throttle((cb) => cb(), 250, false);
 
 let isScrollingProgrammatically = false;
 
+// In the iPhone look the page goes under its header
+function getHeaderHeight(container: HTMLElement) {
+  if (!container.classList.contains('mg-hero-scroll')) return 0;
+  return document.querySelector<HTMLElement>('.RightHeader')?.offsetHeight || 0;
+}
+
 function getTabsNaturalTop(container: HTMLElement): number {
   const profileInfo = container.querySelector<HTMLElement>('.profile-info');
-  return profileInfo ? profileInfo.offsetHeight : 0;
+  if (!profileInfo) return 0;
+  return profileInfo.offsetHeight - getHeaderHeight(container);
 }
 
 export default function useProfileState({
@@ -56,6 +63,7 @@ export default function useProfileState({
           container,
           element: tabsEl,
           position: 'start',
+          margin: getHeaderHeight(container),
           forceDuration: TRANSITION_DURATION,
         });
         setTimeout(() => {

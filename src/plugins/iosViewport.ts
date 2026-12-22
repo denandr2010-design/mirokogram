@@ -12,6 +12,7 @@ const ZOOM_CHECK_DELAY = 300;
 const ICON_NOTICE_KEY = 'mirokogram-icon-notice';
 const NOTCH_MIN_SCREEN_HEIGHT = 812;
 const MAX_SCREEN_GAP = 120;
+const ISLAND_MIN_INSET = 55;
 
 let wasKeyboardOpen = false;
 let lastStyle = '';
@@ -34,6 +35,8 @@ export function initIosViewport() {
   window.addEventListener('scroll', update);
   document.addEventListener('gesturestart', preventZoom, { passive: false });
   update();
+  // Phones with a plain notch leave less room for the status bar
+  if (measureTopInset() >= ISLAND_MIN_INSET) document.documentElement.classList.add('ios-island');
   window.setTimeout(checkIcon, ICON_CHECK_DELAY);
 }
 

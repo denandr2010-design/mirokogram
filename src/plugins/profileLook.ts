@@ -99,11 +99,13 @@ function buildProfileStyles() {
   if (bannerImage) {
     const isMoving = !isStill && banner !== OWN_PICTURE;
     const dim = getFeatureNumber('profileBannerDim', 15);
-    rules.push(`.mg-ownProfile { isolation: isolate; }
-      .mg-ownProfile::before { content: ""; position: absolute; z-index: -1; inset: ${isMoving ? '-45%' : 0};
+    const place = ':is(.mg-ownProfile .mg-ownBanner, .mg-ownProfile.mg-ownBanner)';
+    rules.push(`${place} { isolation: isolate; }
+      ${place}::before { content: ""; position: absolute; z-index: -1; inset: ${isMoving ? '-45%' : 0};
         background: linear-gradient(rgb(0 0 0 / ${dim}%), rgb(0 0 0 / ${dim}%)), ${bannerImage} center / cover;
         ${isMoving ? 'animation: mg-banner 16s ease-in-out infinite alternate;' : ''} }
-      .mg-ownProfile .status, .mg-ownProfile .fullName { color: #fff; text-shadow: 0 1px 3px rgb(0 0 0 / 45%); }`);
+      .mg-ownProfile :is(.status, .fullName, .mg-hero-subtitle) { color: #fff;
+        text-shadow: 0 1px 3px rgb(0 0 0 / 45%); }`);
   }
 
   const shape = getFeatureText('avatarShape');

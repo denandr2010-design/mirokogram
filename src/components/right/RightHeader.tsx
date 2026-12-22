@@ -674,6 +674,7 @@ const RightHeader = ({
   return (
     <div
       className={buildClassName('RightHeader', isSecondaryBackground && 'secondary')}
+      data-profile={(isProfile && profileState === ProfileState.Profile) || undefined}
       data-tauri-drag-region={IS_TAURI && IS_MAC_OS ? true : undefined}
     >
       <Button
