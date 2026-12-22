@@ -11,6 +11,7 @@ import { callApi } from '../../../api/gramjs';
 import useInterval from '../../../hooks/schedulers/useInterval';
 import useLastCallback from '../../../hooks/useLastCallback';
 
+import Icon from '../../common/icons/Icon';
 import Spinner from '../../ui/Spinner';
 
 import styles from './OneTimeMediaModal.module.scss';
@@ -71,11 +72,16 @@ const DisappearingView = ({ message, onClose }: OwnProps) => {
     else setSecondsLeft(secondsLeft - 1);
   }, url && !isOnce ? 1000 : undefined, true);
 
-  if (!url) return <Spinner color="white" />;
-
   return (
     <>
-      {photo ? (
+      <div className={styles.header}>
+        <button type="button" className={styles.back} aria-label="Закрыть, фото исчезнет" onClick={onClose}>
+          <Icon name="previous" />
+        </button>
+        <div className={styles.title}>{photo ? 'Исчезающее фото' : 'Исчезающее видео'}</div>
+        <div className={styles.timer}>{isOnce ? <Icon name="view-once" /> : secondsLeft}</div>
+      </div>
+      {!url ? <Spinner color="white" /> : photo ? (
         <img
           className={styles.disappearing}
           src={url}
@@ -96,7 +102,6 @@ const DisappearingView = ({ message, onClose }: OwnProps) => {
           onEnded={isOnce ? onClose : undefined}
         />
       )}
-      {!isOnce && <div className={styles.countdown}>{secondsLeft}</div>}
     </>
   );
 };

@@ -919,8 +919,8 @@ const ActionMessageText = ({
         } = action;
         if (isVoice) return lang('ActionExpiredVoice');
         if (isRoundVideo) return lang('ActionExpiredVideo');
-        if (isPhoto) return 'Фото просмотрено и исчезло';
-        if (isVideo) return 'Видео просмотрено и исчезло';
+        if (isPhoto) return 'Истёкшая фотография';
+        if (isVideo) return 'Истёкшее видео';
 
         return lang(UNSUPPORTED_LANG_KEY);
       }

@@ -86,20 +86,22 @@ const OneTimeMediaModal = ({
   }
 
   return (
-    <div className={buildClassName(styles.root, transitionClassNames)}>
+    <div className={buildClassName(styles.root, message.content.disappearing && styles.black, transitionClassNames)}>
       {renderMedia()}
-      <div className={styles.footer}>
-        <Button
-          faded
-          onClick={handleClose}
-          pill
-          size="smaller"
-          color={theme === 'dark' ? 'dark' : 'secondary'}
-          className={styles.closeBtn}
-        >
-          {closeBtnTitle}
-        </Button>
-      </div>
+      {!message.content.disappearing && (
+        <div className={styles.footer}>
+          <Button
+            faded
+            onClick={handleClose}
+            pill
+            size="smaller"
+            color={theme === 'dark' ? 'dark' : 'secondary'}
+            className={styles.closeBtn}
+          >
+            {closeBtnTitle}
+          </Button>
+        </div>
+      )}
     </div>
   );
 };
