@@ -20,6 +20,7 @@ import styles from './FeaturePreview.module.scss';
 
 type OwnProps = {
   page: FeaturePageKey;
+  onSelect: (key: string) => void;
 };
 
 type ListRow = { name: string; text: string; time: string; count?: number; isMuted?: boolean; color: string };
@@ -51,7 +52,14 @@ const LIST_ROWS: ListRow[] = [
     time: '01:15', count: 105, isMuted: true, color: '#34c759',
   },
 ];
+const BUBBLE_FEATURES: Partial<Record<FeaturePageKey, string>> = {
+  look: 'bubbleRadius', fonts: 'font', chats: 'doubleTap', privacy: 'streamer', send: 'replacements',
+};
 const SAMPLE_OUTGOING = 'спс, буду к восьми.';
+
+const FOLDERS: [emoji: string, title: string, count?: number][] = [
+  ['💬', 'Все', 105], ['👤', 'Чаты'], ['⭐️', 'Miroko', 2],
+];
 
 const TABS: [key: string, icon: IconName, title: string][] = [
   ['hideCallsTab', 'phone-filled', 'Звонки'], ['hideNewsTab', 'news', 'Новости'], ['', 'chat-badge', 'Чаты'],
@@ -59,7 +67,7 @@ const TABS: [key: string, icon: IconName, title: string][] = [
 ];
 
 // Follows the settings below it at once. Reads them on every render, as the screen redraws it after each change
-const FeaturePreview = ({ page }: OwnProps) => {
+const FeaturePreview = ({ page, onSelect }: OwnProps) => {
   const currentUserId = useSelector(selectCurrentUserId);
   const currentUser = currentUserId ? selectUser(getGlobal(), currentUserId) : undefined;
   const [isShifted, setIsShifted] = useState(false);
@@ -74,15 +82,20 @@ const FeaturePreview = ({ page }: OwnProps) => {
     return (
       <div
         className={buildClassName(styles.bubble, isOwn && styles.own, getIsFeatureOn('wideMessages') && styles.wide)}
+        data-feature={BUBBLE_FEATURES[page]}
         style={`border-radius: ${isOwn
           ? `${radius}px ${radius}px ${tail}px ${radius}px` : `${radius}px ${radius}px ${radius}px ${tail}px`}`}
       >
         {extra}
         <span className={isStreamer ? styles.blurred : undefined}>{text}</span>
         <span className={styles.meta}>
-          {!isOwn && page === 'chats' && !getIsFeatureOn('hideViews') && <Icon name="eye" />}
-          {!isOwn && page === 'chats' && !getIsFeatureOn('hideViews') && '1.2K '}
-          {!getIsFeatureOn('hideMessageTime') && meta}
+          {!isOwn && page === 'chats' && !getIsFeatureOn('hideViews') && (
+            <span data-feature="hideViews">
+              <Icon name="eye" />
+              {'1.2K '}
+            </span>
+          )}
+          {!getIsFeatureOn('hideMessageTime') && <span data-feature="seconds">{meta}</span>}
           {isOwn && <Icon name="message-read" />}
         </span>
       </div>
@@ -93,6 +106,7 @@ const FeaturePreview = ({ page }: OwnProps) => {
     return (
       <div
         className={buildClassName(styles.avatar, isStreamer && styles.blurred)}
+        data-feature={page === 'chats' ? 'hideGroupAvatars' : 'avatarRadius'}
         style={`background: ${color}; border-radius: ${getFeatureNumber('avatarRadius', 50)}%`}
       >
         {name[0]}
@@ -103,7 +117,9 @@ const FeaturePreview = ({ page }: OwnProps) => {
   function renderChat() {
     return (
       <>
-        {page === 'chats' && !getIsFeatureOn('hideDates') && <div className={styles.date}>Сегодня</div>}
+        {page === 'chats' && !getIsFeatureOn('hideDates') && (
+          <div className={styles.date} data-feature="hideDates">Сегодня</div>
+        )}
         <div className={styles.incoming}>
           {!getIsFeatureOn('hideGroupAvatars') && renderAvatar('Самир', '#ff8a5c')}
           {renderBubble(
@@ -114,15 +130,24 @@ const FeaturePreview = ({ page }: OwnProps) => {
             </>, '23:11', undefined, (
               <span className={buildClassName(styles.name, isStreamer && styles.blurred)}>
                 Самир
-                {page === 'chats' && !getIsFeatureOn('hideRanks') && <span className={styles.rank}>админ</span>}
+                {page === 'chats' && !getIsFeatureOn('hideRanks') && (
+                  <span className={styles.rank} data-feature="hideRanks">админ</span>
+                )}
               </span>
             ),
           )}
         </div>
         {renderBubble('Берём, в Токио уже утро 😎', '23:26', true)}
-        {page === 'chats' && !getIsFeatureOn('hideReactions') && <div className={styles.reaction}>👍 2</div>}
+        {page === 'chats' && !getIsFeatureOn('hideReactions') && (
+          <div className={styles.reaction} data-feature="hideReactions">👍 2</div>
+        )}
         {page === 'chats' && getIsFeatureOn('keepDeleted') && (
-          <div className={styles.deleted}>{renderBubble('Это сообщение удалили · удалено', '23:27')}</div>
+          <div
+            className={styles.deleted}
+            data-feature="keepDeleted"
+          >
+            {renderBubble('Это сообщение удалили · удалено', '23:27')}
+          </div>
         )}
       </>
     );
@@ -137,46 +162,98 @@ const FeaturePreview = ({ page }: OwnProps) => {
     );
   }
 
-  function renderList() {
+  function renderListRow(row: ListRow) {
     const isOneLine = getFeatureText('chatLines') === 'one';
     return (
+      <div key={row.name} className={styles.row}>
+        <div className={styles.rowAvatar}>
+          {renderAvatar(row.name, row.color)}
+          {!row.isMuted && !getIsFeatureOn('hideOnlineDots') && (
+            <span className={styles.online} data-feature="hideOnlineDots" />
+          )}
+        </div>
+        <div className={buildClassName(styles.rowText, !getIsFeatureOn('hideDividers') && styles.divided)}>
+          <div className={buildClassName(styles.rowName, isStreamer && styles.blurred)}>
+            {row.name}
+            {!row.isMuted && !getIsFeatureOn('hideVerified') && (
+              <span data-feature="hideVerified"><Icon name="check-filled" className={styles.verified} /></span>
+            )}
+          </div>
+          {!getIsFeatureOn('hidePreview') && (
+            <div
+              className={buildClassName(styles.rowMessage, isOneLine && styles.oneLine)}
+              data-feature="chatLines"
+            >
+              {row.text}
+            </div>
+          )}
+        </div>
+        <div className={styles.rowMeta}>
+          <span>
+            {!row.isMuted && !getIsFeatureOn('hideTicks') && (
+              <span data-feature="hideTicks"><Icon name="message-read" /></span>
+            )}
+            {!getIsFeatureOn('hideChatTime') && <span data-feature="hideChatTime">{row.time}</span>}
+          </span>
+          {Boolean(row.count) && !(row.isMuted && getIsFeatureOn('hideMutedBadges')) && (
+            <span
+              className={buildClassName(styles.badge, row.isMuted && styles.muted)}
+              data-feature="hideMutedBadges"
+            >
+              {row.count}
+            </span>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  function renderList() {
+    return (
       <div className={styles.list}>
-        {!getIsFeatureOn('hideFolders') && (
-          <div className={styles.folders}>
-            <span className={styles.folder}>Все</span>
-            <span>Чаты</span>
-            <span>Miroko</span>
-          </div>
-        )}
-        {LIST_ROWS.map((row) => (
-          <div key={row.name} className={styles.row}>
-            <div className={styles.rowAvatar}>
-              {renderAvatar(row.name, row.color)}
-              {!row.isMuted && !getIsFeatureOn('hideOnlineDots') && <span className={styles.online} />}
-            </div>
-            <div className={buildClassName(styles.rowText, !getIsFeatureOn('hideDividers') && styles.divided)}>
-              <div className={buildClassName(styles.rowName, isStreamer && styles.blurred)}>
-                {row.name}
-                {!row.isMuted && !getIsFeatureOn('hideVerified') && (
-                  <Icon name="check-filled" className={styles.verified} />
-                )}
-              </div>
-              {!getIsFeatureOn('hidePreview') && (
-                <div className={buildClassName(styles.rowMessage, isOneLine && styles.oneLine)}>{row.text}</div>
-              )}
-            </div>
-            <div className={styles.rowMeta}>
-              <span>
-                {!row.isMuted && !getIsFeatureOn('hideTicks') && <Icon name="message-read" />}
-                {!getIsFeatureOn('hideChatTime') && row.time}
-              </span>
-              {Boolean(row.count) && !(row.isMuted && getIsFeatureOn('hideMutedBadges')) && (
-                <span className={buildClassName(styles.badge, row.isMuted && styles.muted)}>{row.count}</span>
-              )}
-            </div>
-          </div>
-        ))}
+        {!getIsFeatureOn('hideFolders') && renderFolders()}
+        {LIST_ROWS.map(renderListRow)}
         {renderTabBar()}
+      </div>
+    );
+  }
+
+  function renderFolders() {
+    const content = getFeatureText('folderTitle');
+    const style = getFeatureText('folderStyle');
+    const size = getFeatureText('folderSize');
+    return (
+      <div
+        className={buildClassName(
+          styles.folders,
+          style === 'separate' && styles.separateFolders,
+          style === 'line' && styles.lineFolders,
+          size === 'small' && styles.smallFolders,
+          size === 'large' && styles.largeFolders,
+        )}
+      >
+        {FOLDERS.map(([emoji, title, count], index) => (
+          <span
+            key={title}
+            className={index ? undefined : styles.folder}
+            data-feature={page === 'folders' ? 'folderStyle' : undefined}
+          >
+            {content && <span data-feature="folderTitle">{emoji}</span>}
+            {content !== 'icon' && title}
+            {Boolean(count) && !getIsFeatureOn('hideFolderCounters') && (
+              <span className={styles.folderCount} data-feature="hideFolderCounters">{count}</span>
+            )}
+          </span>
+        ))}
+      </div>
+    );
+  }
+
+  function renderFoldersPage() {
+    return (
+      <div className={styles.list}>
+        {!getIsFeatureOn('hideFolders') && renderFolders()}
+        {renderListRow(LIST_ROWS[0])}
       </div>
     );
   }
@@ -184,8 +261,12 @@ const FeaturePreview = ({ page }: OwnProps) => {
   function renderTabBar() {
     return (
       <div className={buildClassName(styles.tabBar, styles.glass)}>
-        {TABS.filter(([key]) => !key || !getIsFeatureOn(key)).map(([, icon, title]) => (
-          <div key={title} className={buildClassName(styles.tab, title === 'Чаты' && styles.activeTab)}>
+        {TABS.filter(([key]) => !key || !getIsFeatureOn(key)).map(([key, icon, title]) => (
+          <div
+            key={title}
+            className={buildClassName(styles.tab, title === 'Чаты' && styles.activeTab)}
+            data-feature={page === 'look' ? 'glassFill' : key || 'hideTabLabels'}
+          >
             <Icon name={icon} />
             {!getIsFeatureOn('hideTabLabels') && <span>{title}</span>}
           </div>
@@ -216,19 +297,24 @@ const FeaturePreview = ({ page }: OwnProps) => {
     return (
       <>
         {!getIsFeatureOn('hideMenuReactions') && (
-          <div className={buildClassName(styles.reactions, surface)}>👍 ❤️ 🔥 😂 👏</div>
+          <div className={buildClassName(styles.reactions, surface)} data-feature="hideMenuReactions">👍 ❤️ 🔥 😂 👏</div>
         )}
-        <div className={buildClassName(styles.message, getIsFeatureOn('menuDim') && styles.dimmed)}>
+        <div
+          className={buildClassName(styles.message, getIsFeatureOn('menuDim') && styles.dimmed)}
+          data-feature="menuDim"
+        >
           {renderBubble('Всё в одном месте', '00:00')}
         </div>
         <div className={buildClassName(styles.menu, surface, getIsFeatureOn('bigMenu') && styles.bigMenu)}>
           {!isGrouped && MAIN_ACTIONS.slice(0, 3).map(([icon, title]) => renderMenuItem(icon, title))}
-          {STANDARD_ITEMS.filter(([key]) => !getIsFeatureOn(key)).map(([, icon, title]) => renderMenuItem(icon, title))}
-          {items.map(([, icon, title]) => renderMenuItem(icon, title))}
+          {STANDARD_ITEMS.filter(([key]) => !getIsFeatureOn(key)).map(([key, icon, title]) => (
+            renderMenuItem(icon, title, key)
+          ))}
+          {items.map(([key, icon, title]) => renderMenuItem(icon, title, key))}
           {!isGrouped && renderMenuItem('delete', 'Удалить')}
         </div>
         {isGrouped && (
-          <div className={buildClassName(styles.actions, surface)}>
+          <div className={buildClassName(styles.actions, surface)} data-feature="menuGroup">
             {MAIN_ACTIONS.map(([icon]) => <Icon key={icon} name={icon} />)}
           </div>
         )}
@@ -236,9 +322,9 @@ const FeaturePreview = ({ page }: OwnProps) => {
     );
   }
 
-  function renderMenuItem(icon: IconName, title: string) {
+  function renderMenuItem(icon: IconName, title: string, key = 'menuGroup') {
     return (
-      <div key={title} className={styles.menuItem}>
+      <div key={title} className={styles.menuItem} data-feature={key}>
         <Icon name={icon} />
         {title}
       </div>
@@ -249,14 +335,19 @@ const FeaturePreview = ({ page }: OwnProps) => {
     const hasOwnBubble = getIsFeatureOn('ownBubbles');
     return (
       <>
-        <div className={buildClassName(styles.profile, 'mg-ownProfile')}>
-          <Avatar peer={currentUser} size="jumbo" className={styles.profileAvatar} />
-          <div className={buildClassName(styles.profileName, 'fullName', 'mg-ownName')}>
+        <div className={buildClassName(styles.profile, 'mg-ownProfile')} data-feature="profileBanner">
+          <div data-feature="avatarRing">
+            <Avatar peer={currentUser} size="jumbo" className={styles.profileAvatar} />
+          </div>
+          <div className={buildClassName(styles.profileName, 'fullName', 'mg-ownName')} data-feature="nameStyle">
             {[currentUser?.firstName, currentUser?.lastName].filter(Boolean).join(' ')}
           </div>
           <div className={buildClassName(styles.profileStatus, 'status')}>в сети</div>
         </div>
-        <div className={buildClassName(styles.bubble, styles.own, styles.sample, hasOwnBubble && 'mg-previewOwn')}>
+        <div
+          className={buildClassName(styles.bubble, styles.own, styles.sample, hasOwnBubble && 'mg-previewOwn')}
+          data-feature="bubbleStyle"
+        >
           Так выглядят мои сообщения
         </div>
       </>
@@ -267,10 +358,12 @@ const FeaturePreview = ({ page }: OwnProps) => {
     return (
       <>
         {renderBubble(transformOutgoingText(SAMPLE_OUTGOING), '18:20', true)}
-        {getIsFeatureOn('smartInput') && <div className={buildClassName(styles.hint, styles.glass)}>28</div>}
+        {getIsFeatureOn('smartInput') && (
+          <div className={buildClassName(styles.hint, styles.glass)} data-feature="smartInput">28</div>
+        )}
         <div className={buildClassName(styles.input, styles.glass)}>
           <span className={styles.inputText}>{getIsFeatureOn('smartInput') ? '2*(5+9)=' : SAMPLE_OUTGOING}</span>
-          {!getIsFeatureOn('hideEmojiButton') && <Icon name="smile" />}
+          {!getIsFeatureOn('hideEmojiButton') && <span data-feature="hideEmojiButton"><Icon name="smile" /></span>}
         </div>
       </>
     );
@@ -280,7 +373,7 @@ const FeaturePreview = ({ page }: OwnProps) => {
     return (
       <>
         {renderBubble('See you at the station at eight', '19:02')}
-        <div className={buildClassName(styles.hint, styles.glass)}>
+        <div className={buildClassName(styles.hint, styles.glass)} data-feature="translateTo">
           <Icon name={getFeatureText('translator') === 'ai' ? 'ai' : 'language'} />
           {' '}
           Встретимся на вокзале в восемь
@@ -294,14 +387,20 @@ const FeaturePreview = ({ page }: OwnProps) => {
     motion: renderMotion,
     fonts: renderFonts,
     list: renderList,
+    folders: renderFoldersPage,
     menu: renderMenu,
     send: renderInput,
     ai: renderAi,
   };
 
+  function handleClick(e: React.MouseEvent<HTMLDivElement>) {
+    const key = (e.target as HTMLElement).closest<HTMLElement>('[data-feature]')?.dataset.feature;
+    if (key) onSelect(key);
+  }
+
   return (
     <Wallpaper className={styles.root} isStatic>
-      <div className={styles.content}>
+      <div className={styles.content} onClick={handleClick}>
         {(pageRenderers[page] || renderChat)()}
         {page === 'look' && renderTabBar()}
       </div>

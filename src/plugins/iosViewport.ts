@@ -31,6 +31,7 @@ export function initIosViewport() {
     focusTimer = window.setTimeout(dropIdleFocus, FOCUS_CHECK_DELAY);
   });
   window.addEventListener('resize', update);
+  window.addEventListener('scroll', update);
   document.addEventListener('gesturestart', preventZoom, { passive: false });
   update();
   window.setTimeout(checkIcon, ICON_CHECK_DELAY);

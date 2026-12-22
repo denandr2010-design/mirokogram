@@ -1,5 +1,5 @@
 import type { ChangeEvent } from 'react';
-import { memo, useEffect } from '../../../lib/teact/teact';
+import { memo, useEffect, useRef } from '../../../lib/teact/teact';
 import { getActions } from '../../../global';
 
 import { SettingsScreens } from '../../../types';
@@ -39,9 +39,13 @@ type OwnProps = {
 
 const MIN_TEXT_SIZE = 12;
 const MAX_TEXT_SIZE = 24;
+const HIGHLIGHT_DELAY = 250;
+const HIGHLIGHT_DURATION = 1400;
 
 const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
   const { openSettingsScreen, showNotification, updatePerformanceSettings } = getActions();
+
+  const contentRef = useRef<HTMLDivElement>();
 
   const lang = useLang();
   const performance = useSelector(selectPerformanceSettings);
@@ -74,6 +78,20 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
     if (button === -3) await clearDeletedMessages();
   });
 
+  const handleSelect = useLastCallback((key: string) => {
+    const row = contentRef.current?.querySelector<HTMLElement>(`[data-feature-row="${key}"]`);
+    if (!row) return;
+    // `scrollIntoView` would move the page itself along with the list
+    const list = contentRef.current!;
+    const offset = row.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    list.scrollBy({ top: offset - (list.clientHeight - row.offsetHeight) / 2, behavior: 'smooth' });
+    row.animate([
+      { backgroundColor: 'transparent' },
+      { backgroundColor: 'color-mix(in srgb, var(--color-primary) 32%, transparent)', offset: 0.3 },
+      { backgroundColor: 'transparent' },
+    ], { duration: HIGHLIGHT_DURATION, delay: HIGHLIGHT_DELAY });
+  });
+
   const handlePictureChange = useLastCallback(async (e: ChangeEvent<HTMLInputElement>) => {
     const input = e.currentTarget;
     const file = input.files?.[0];
@@ -88,8 +106,11 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
 
   return (
     <div className={styles.page}>
-      <FeaturePreview page={pageKey} />
-      <div className="settings-content custom-scroll" key={pageKey}>
+      <FeaturePreview page={pageKey} onSelect={handleSelect} />
+      <div ref={contentRef} className="settings-content custom-scroll" key={pageKey}>
+        {pageKey !== 'motion' && (
+          <div className={styles.previewHint}>Нажми на что-нибудь в окне, покажу его настройку</div>
+        )}
 
         {pageKey === 'look' && (
           <>
@@ -109,11 +130,27 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
           </>
         )}
 
+        {pageKey === 'folders' && (
+          <Island>
+            <Row
+              before={<RowIcon name="folder-filled" color="blue" />}
+              title="Создать и изменить папки"
+              subtitle="Чаты в папке, порядок, ссылка, удаление"
+              dividerInset={RowDividerInset.IconCompact}
+              onClick={() => openSettingsScreen({ screen: SettingsScreens.Folders })}
+            />
+          </Island>
+        )}
+
         {FEATURE_SECTIONS.filter((section) => section.page === pageKey).map(({ title, features }) => (
           <>
             <IslandTitle>{title}</IslandTitle>
             <Island key={title}>
-              {features.map((feature) => <FeatureField key={feature.key} feature={feature} />)}
+              {features.map((feature) => (
+                <div key={feature.key} className={styles.featureRow} data-feature-row={feature.key}>
+                  <FeatureField feature={feature} />
+                </div>
+              ))}
             </Island>
           </>
         ))}

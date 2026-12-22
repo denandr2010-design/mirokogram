@@ -25,6 +25,15 @@ export type TypingEffectsSettings = {
   shouldSkipSpaces: boolean;
 };
 
+type FlyingLetter = {
+  range: Range;
+  element: HTMLElement;
+  // Where the real letter stood when the flight began
+  left: number;
+  top: number;
+  finish: NoneToVoidFunction;
+};
+
 type Particle = {
   x: number;
   y: number;
@@ -60,8 +69,10 @@ export const DEFAULT_TYPING_EFFECTS: TypingEffectsSettings = {
 
 const HIGHLIGHT_NAME = 'mg-typing';
 const EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
-// Pasted texts and autocorrection of whole words appear at once
-const MAX_ANIMATED_LETTERS = 3;
+// A letter outside the basic plane takes two units. Pasted texts and whole words from the keyboard appear at once
+const MAX_ANIMATED_LETTERS = 2;
+const CURSOR_CHECK_INTERVAL = 150;
+const MOVE_THRESHOLD = 1;
 const MAX_PARTICLES = 500;
 const PARTICLE_DURATION = 650;
 
@@ -74,6 +85,10 @@ let deletedLetters: { rect: DOMRect; color: string }[] = [];
 let particles: Particle[] = [];
 let isDrawing = false;
 let cursorX: number | undefined;
+let cursorY: number | undefined;
+let cursorTimer: number | undefined;
+let inputObserver: MutationObserver | undefined;
+let flyingLetters: FlyingLetter[] = [];
 
 export function startTypingEffects(newSettings: TypingEffectsSettings) {
   const isRunning = Boolean(settings);
@@ -86,6 +101,7 @@ export function startTypingEffects(newSettings: TypingEffectsSettings) {
   document.addEventListener('focusin', handleFocus, true);
   document.addEventListener('focusout', hideCursor, true);
   document.addEventListener('selectionchange', moveCursor);
+  window.visualViewport?.addEventListener('resize', landLetters);
 }
 
 export function stopTypingEffects() {
@@ -97,6 +113,10 @@ export function stopTypingEffects() {
   document.removeEventListener('focusin', handleFocus, true);
   document.removeEventListener('focusout', hideCursor, true);
   document.removeEventListener('selectionchange', moveCursor);
+  window.visualViewport?.removeEventListener('resize', landLetters);
+  inputObserver?.disconnect();
+  landLetters();
+  hideCursor();
   CSS.highlights?.delete(HIGHLIGHT_NAME);
   layer?.remove();
   layer = undefined;
@@ -108,6 +128,25 @@ export function stopTypingEffects() {
 function getInput(target: EventTarget | null) {
   const input = target instanceof HTMLElement ? target.closest<HTMLElement>(`#${EDITABLE_INPUT_ID}`) : undefined;
   return input || undefined;
+}
+
+// The keyboard of the iPhone shifts the whole page, fixed layers included, so places on the screen are counted from
+// the layer itself
+function toLayer(rect: DOMRect) {
+  const { left, top } = getLayer().getBoundingClientRect();
+  return new DOMRect(rect.left - left, rect.top - top, rect.width, rect.height);
+}
+
+function landLetters() {
+  flyingLetters.forEach(({ finish }) => finish());
+}
+
+// The text around has moved, been erased or sent
+function landMovedLetters() {
+  flyingLetters.forEach(({ range, left, top, finish }) => {
+    const rect = range.collapsed ? undefined : range.getBoundingClientRect();
+    if (!rect || Math.abs(rect.left - left) > MOVE_THRESHOLD || Math.abs(rect.top - top) > MOVE_THRESHOLD) finish();
+  });
 }
 
 function getLayer() {
@@ -124,6 +163,13 @@ function handleFocus(e: FocusEvent) {
   const input = getInput(e.target);
   if (!input) return;
   previousText = input.textContent || '';
+  inputObserver?.disconnect();
+  // The app changes the text on its own as well, for example when a message is sent
+  inputObserver = new MutationObserver(() => {
+    landMovedLetters();
+    moveCursor();
+  });
+  inputObserver.observe(input, { childList: true, characterData: true, subtree: true });
   requestAnimationFrame(moveCursor);
 }
 
@@ -138,7 +184,7 @@ function handleBeforeInput(e: InputEvent) {
   const text = range?.toString();
   if (!range || !text?.trim() || text.length > settings.massDeleteThreshold) return;
   const { color } = getComputedStyle(input);
-  deletedLetters = Array.from(range.getClientRects()).map((rect) => ({ rect, color }));
+  deletedLetters = Array.from(range.getClientRects()).map((rect) => ({ rect: toLayer(rect), color }));
 }
 
 function getDeletedRange(input: HTMLElement) {
@@ -192,24 +238,25 @@ function handleInput(e: Event) {
   deletedLetters.forEach(({ rect, color }) => explode(rect, color));
   deletedLetters = [];
   requestAnimationFrame(moveCursor);
-  if (text.length <= before.length) return;
+  landMovedLetters();
 
-  let start = 0;
-  while (start < before.length && before[start] === text[start]) start++;
-  const end = start + text.length - before.length;
-  // The same letter typed twice in a row is found one place earlier than the cursor stands
+  // Only a letter typed at the cursor flies in: the keyboard also corrects, replaces and dictates
+  const { data, inputType, isComposing } = e as InputEvent;
+  if (inputType !== 'insertText' || isComposing || !data || data.length > MAX_ANIMATED_LETTERS) return;
+  if (settings.shouldSkipSpaces && !data.trim()) return;
   const selection = window.getSelection();
-  const caret = selection?.rangeCount ? getTextOffset(input, selection.getRangeAt(0)) : end;
-  const shift = caret > end && text.slice(start, end) === text.slice(caret - (end - start), caret) ? caret - end : 0;
-  const letters = text.slice(start + shift, end + shift);
-  if (end - start > MAX_ANIMATED_LETTERS || (settings.shouldSkipSpaces && !letters.trim())) return;
-  const range = buildRange(input, start + shift, end + shift);
-  if (range) animateLetters(input, range, letters);
+  if (!selection?.rangeCount || !selection.isCollapsed) return;
+  const end = getTextOffset(input, selection.getRangeAt(0));
+  const start = end - data.length;
+  if (start < 0 || text !== before.slice(0, start) + data + before.slice(start)) return;
+  const range = buildRange(input, start, end);
+  if (range) animateLetters(input, range, data);
 }
 
 function animateLetters(input: HTMLElement, range: Range, letters: string) {
-  const rect = range.getBoundingClientRect();
-  if (!settings || !rect.width) return;
+  const screenRect = range.getBoundingClientRect();
+  if (!settings || !screenRect.width) return;
+  const rect = toLayer(screenRect);
 
   const {
     duration, blurRadius, slideDistance, startScale, startAngle, assembleParticles, spoilerParticles, spoilerDuration,
@@ -247,9 +294,13 @@ function animateLetters(input: HTMLElement, range: Range, letters: string) {
     fill: 'backwards',
   });
   const finish = () => {
+    flyingLetters = flyingLetters.filter(({ element }) => element !== letter);
     highlight?.delete(range);
     letter.remove();
   };
+  flyingLetters.push({
+    range, element: letter, left: screenRect.left, top: screenRect.top, finish,
+  });
   animation.onfinish = finish;
   animation.oncancel = finish;
 }
@@ -341,14 +392,14 @@ function drawParticles(now: number) {
     getLayer().appendChild(canvas);
   }
   const ratio = Math.min(window.devicePixelRatio, 2);
-  const { innerWidth, innerHeight } = window;
-  if (canvas.width !== innerWidth * ratio || canvas.height !== innerHeight * ratio) {
-    canvas.width = innerWidth * ratio;
-    canvas.height = innerHeight * ratio;
+  const { offsetWidth, offsetHeight } = getLayer();
+  if (canvas.width !== offsetWidth * ratio || canvas.height !== offsetHeight * ratio) {
+    canvas.width = offsetWidth * ratio;
+    canvas.height = offsetHeight * ratio;
   }
   const context = canvas.getContext('2d')!;
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
-  context.clearRect(0, 0, innerWidth, innerHeight);
+  context.clearRect(0, 0, offsetWidth, offsetHeight);
 
   particles = particles.filter(({ start, duration }) => now < start + duration);
   particles.forEach((particle) => {
@@ -382,9 +433,12 @@ function getParticleOpacity({ isGathering, isSpoiler }: Particle, progress: numb
 // Cursor
 
 function hideCursor() {
+  window.clearInterval(cursorTimer);
+  cursorTimer = undefined;
   cursor?.remove();
   cursor = undefined;
   cursorX = undefined;
+  cursorY = undefined;
 }
 
 function moveCursor() {
@@ -396,8 +450,8 @@ function moveCursor() {
     return;
   }
 
-  const rect = getCaretRect(input, selection.getRangeAt(0));
-  const inputRect = input.parentElement!.getBoundingClientRect();
+  const rect = toLayer(getCaretRect(input, selection.getRangeAt(0)));
+  const inputRect = toLayer(input.parentElement!.getBoundingClientRect());
   if (rect.top < inputRect.top - rect.height || rect.bottom > inputRect.bottom + rect.height) {
     hideCursor();
     return;
@@ -407,9 +461,13 @@ function moveCursor() {
     cursor = document.createElement('div');
     cursor.className = 'mg-typing-cursor';
     getLayer().appendChild(cursor);
+    // The input moves without any event: replies, the keyboard and new lines push it
+    cursorTimer = window.setInterval(moveCursor, CURSOR_CHECK_INTERVAL);
   }
+  if (rect.left === cursorX && rect.top === cursorY) return;
   const duration = Math.round(300 - Math.min(settings.cursorSpeed, 100) * 2.4);
-  const distance = cursorX === undefined ? 0 : Math.abs(rect.left - cursorX);
+  // It glides along the line only, and jumps when the line itself moves
+  const distance = cursorX === undefined || rect.top !== cursorY ? 0 : Math.abs(rect.left - cursorX);
   cursor.style.width = `${settings.cursorWidth}px`;
   cursor.style.height = `${rect.height}px`;
   cursor.style.transition = distance ? `translate ${duration}ms ${EASING}` : 'none';
@@ -424,6 +482,7 @@ function moveCursor() {
     if ('animationName' in animation) animation.currentTime = 0;
   });
   cursorX = rect.left;
+  cursorY = rect.top;
 }
 
 function getCaretRect(input: HTMLElement, range: Range) {

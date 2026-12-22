@@ -15,7 +15,8 @@ import buildClassName from '../../../util/buildClassName';
 import captureEscKeyListener from '../../../util/captureEscKeyListener';
 import { captureEvents, SwipeDirection } from '../../../util/captureEvents';
 import { resolveTransitionName } from '../../../util/resolveTransitionName';
-import { getIsFeatureOn } from '../../../plugins/features';
+import { getFeatureText, getIsFeatureOn } from '../../../plugins/features';
+import useFeatures from '../ios/useFeatures';
 
 import useFolderTabs from '../../../hooks/useFolderTabs';
 import useHistoryBack from '../../../hooks/useHistoryBack';
@@ -111,9 +112,11 @@ const ChatFolders = ({
     setActiveChatFolder({ activeChatFolder: index }, { forceOnHeavyAnimation: true });
   });
 
+  useFeatures();
+
   const { displayedFolders, folderTabs } = useFolderTabs({
     sidebarMode: false,
-    noEmoticons: true,
+    noEmoticons: !getFeatureText('folderTitle'),
     orderedFolderIds,
     chatFoldersById,
     maxFolders,
@@ -125,6 +128,7 @@ const ChatFolders = ({
     onOpenFolder: openFolder,
   });
 
+  const isSwipeOff = getIsFeatureOn('noFolderSwipe');
   const allChatsFolderIndex = displayedFolders?.findIndex((folder) => folder.id === ALL_FOLDER_ID);
   const isInAllChatsFolder = allChatsFolderIndex === activeChatFolder;
   const isInFirstFolder = FIRST_FOLDER_INDEX === activeChatFolder;
@@ -150,7 +154,7 @@ const ChatFolders = ({
   }, [activeChatFolder, folderTabs, setActiveChatFolder]);
 
   useEffect(() => {
-    if (!IS_TOUCH_ENV || !folderTabs?.length || isForumPanelOpen) {
+    if (!IS_TOUCH_ENV || !folderTabs?.length || isForumPanelOpen || isSwipeOff) {
       return undefined;
     }
 
@@ -171,7 +175,7 @@ const ChatFolders = ({
         return false;
       },
     });
-  }, [activeChatFolder, folderTabs, isForumPanelOpen, setActiveChatFolder]);
+  }, [activeChatFolder, folderTabs, isForumPanelOpen, isSwipeOff, setActiveChatFolder]);
 
   const isNotInFirstFolderRef = useRef();
   isNotInFirstFolderRef.current = !isInFirstFolder;

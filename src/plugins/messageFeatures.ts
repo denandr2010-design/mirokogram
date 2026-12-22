@@ -2,7 +2,9 @@ import { getActions, getGlobal } from '../global';
 
 import type { ApiMessage, ApiMessageEntity } from '../api/types';
 
-import { selectChat, selectChatLastMessageId, selectChatMessage } from '../global/selectors';
+import {
+  selectAllowedMessageActionsSlow, selectChat, selectChatLastMessageId, selectChatMessage, selectCurrentMessageList,
+} from '../global/selectors';
 import { copyTextToClipboard } from '../util/clipboard';
 import { getFeatureText, getIsFeatureOn, transformOutgoingText } from './features';
 import { askInDialog, showPluginDialog } from './pluginHost';
@@ -102,12 +104,30 @@ export function showMessageDetails(message: ApiMessage) {
 }
 
 export function runDoubleTapFeature(chatId: string, messageId: number, canReply?: boolean) {
-  const action = getFeatureText('doubleTap');
-  if (!action) return false;
-  const message = selectChatMessage(getGlobal(), chatId, messageId);
+  const global = getGlobal();
+  const message = selectChatMessage(global, chatId, messageId);
+  const action = (message?.isOutgoing && getFeatureText('doubleTapOwn')) || getFeatureText('doubleTap');
+  if (!action || action === 'reaction') return false;
   if (!message) return true;
 
   switch (action) {
+    case 'edit': {
+      const { threadId } = selectCurrentMessageList(global) || {};
+      if (threadId && selectAllowedMessageActionsSlow(global, message, threadId).canEdit) {
+        getActions().startEditingMessage({ messageId });
+      } else {
+        getActions().showNotification({ message: 'Это сообщение уже не изменить' });
+      }
+      break;
+    }
+    case 'delete':
+      getActions().openDeleteMessageModal({ chatId, messageIds: [messageId] });
+      break;
+    case 'forward':
+      if (!selectChat(global, chatId)?.isProtected) {
+        getActions().openForwardMenu({ fromChatId: chatId, messageIds: [messageId] });
+      }
+      break;
     case 'reply':
       if (canReply) {
         getActions().updateDraftReplyInfo({

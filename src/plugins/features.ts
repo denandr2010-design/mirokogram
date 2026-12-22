@@ -29,7 +29,7 @@ export type Feature = FeatureBase & (
 );
 
 export type FeaturePageKey = 'look' | 'fonts' | 'list' | 'chats' | 'menu' | 'send' | 'ai' | 'privacy'
-  | 'motion' | 'profile';
+  | 'motion' | 'profile' | 'folders';
 
 export type FeaturePageGroup = 'design' | 'chatting' | 'system';
 
@@ -82,9 +82,17 @@ export const FEATURE_PAGES: FeaturePage[] = [
     key: 'list',
     group: 'design',
     title: 'Список чатов',
-    subtitle: 'Строки, папки, нижняя панель',
+    subtitle: 'Строки, значки, нижняя панель',
     icon: 'chat-badge',
     color: 'blue',
+  },
+  {
+    key: 'folders',
+    group: 'design',
+    title: 'Папки',
+    subtitle: 'Создать, изменить, вид вкладок',
+    icon: 'folder-filled',
+    color: 'orange',
   },
   {
     key: 'motion',
@@ -278,7 +286,6 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
     { key: 'hideChatTime', type: 'switch', title: 'Скрыть время' },
     { key: 'hideOnlineDots', type: 'switch', title: 'Скрыть точку «в сети»' },
     { key: 'hideVerified', type: 'switch', title: 'Скрыть галочки официальных' },
-    { key: 'hideFolders', type: 'switch', title: 'Скрыть вкладки папок' },
     { key: 'hideFab', type: 'switch', title: 'Скрыть кнопку нового сообщения' },
     { key: 'hidePreview', type: 'switch', title: 'Скрыть текст последнего сообщения' },
     { key: 'hideMutedBadges', type: 'switch', title: 'Скрыть счётчики чатов без звука' },
@@ -291,6 +298,34 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
     { key: 'hideTabLabels', type: 'switch', title: 'Без подписей' },
     { key: 'hideCallsTab', type: 'switch', title: 'Скрыть «Звонки»' },
     { key: 'hideNewsTab', type: 'switch', title: 'Скрыть «Новости»' },
+  ],
+}, {
+  page: 'folders',
+  title: 'Вкладки папок',
+  features: [
+    {
+      key: 'folderTitle',
+      type: 'select',
+      title: 'Что на вкладке',
+      options: [['', 'Название'], ['both', 'Эмодзи и название'], ['icon', 'Только эмодзи']],
+    },
+    {
+      key: 'folderStyle',
+      type: 'select',
+      title: 'Вид вкладок',
+      options: [['', 'Общая капсула'], ['separate', 'Отдельные кнопки'], ['line', 'Подчёркивание']],
+    },
+    {
+      key: 'folderSize',
+      type: 'select',
+      title: 'Размер',
+      options: [['', 'Обычный'], ['small', 'Мелкий'], ['large', 'Крупный']],
+    },
+    { key: 'hideFolderCounters', type: 'switch', title: 'Скрыть счётчики' },
+    { key: 'noFolderSwipe', type: 'switch', title: 'Не листать папки свайпом' },
+    {
+      key: 'hideFolders', type: 'switch', title: 'Скрыть вкладки папок', description: 'Сами папки никуда не денутся',
+    },
   ],
 }, {
   page: 'motion',
@@ -352,9 +387,19 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
     {
       key: 'doubleTap',
       type: 'select',
-      title: 'Двойное нажатие на сообщение',
+      title: 'Двойной тап по чужому',
       options: [
-        ['', 'Реакция'], ['reply', 'Ответить'], ['copy', 'Скопировать текст'], ['save', 'В Избранное'],
+        ['', 'Реакция'], ['reply', 'Ответить'], ['copy', 'Скопировать текст'], ['forward', 'Переслать'],
+        ['save', 'В Избранное'], ['repeat', 'Повторить'], ['none', 'Ничего'],
+      ],
+    },
+    {
+      key: 'doubleTapOwn',
+      type: 'select',
+      title: 'Двойной тап по своему',
+      options: [
+        ['', 'Как по чужому'], ['edit', 'Изменить'], ['delete', 'Удалить'], ['reaction', 'Реакция'],
+        ['reply', 'Ответить'], ['copy', 'Скопировать текст'], ['forward', 'Переслать'], ['save', 'В Избранное'],
         ['repeat', 'Повторить'], ['none', 'Ничего'],
       ],
     },
@@ -652,6 +697,12 @@ function applyFeatures() {
   document.body.classList.toggle('mg-screenFade', isFade);
   document.body.classList.toggle('mg-screenSlide', !isFade && getIsFeatureOn('iosUi'));
   document.body.classList.toggle('mg-oneLineChats', getFeatureText('chatLines') === 'one');
+  ['separate', 'line'].forEach((style) => {
+    document.body.classList.toggle(`mg-folderStyle-${style}`, getFeatureText('folderStyle') === style);
+  });
+  ['small', 'large'].forEach((size) => {
+    document.body.classList.toggle(`mg-folderSize-${size}`, getFeatureText('folderSize') === size);
+  });
 
   if (!styleElement) {
     styleElement = document.createElement('style');

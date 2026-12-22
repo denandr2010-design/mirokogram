@@ -3,8 +3,8 @@ import { memo } from '../../../lib/teact/teact';
 import type { TabWithProperties } from '../../ui/TabList';
 
 import buildClassName from '../../../util/buildClassName';
-
-import useLastCallback from '../../../hooks/useLastCallback';
+import { getFeatureText, getIsFeatureOn } from '../../../plugins/features';
+import useFeatures from '../ios/useFeatures';
 
 import TabList from '../../ui/TabList';
 
@@ -25,19 +25,25 @@ const ChatFolderTabList = ({
   onSwitchTab,
   onFileHoverOpen,
 }: OwnProps) => {
-  const renderExtra = useLastCallback((tab: TabWithProperties) => {
-    if (!tab.badgeCount) return undefined;
+  const renderExtra = (tab: TabWithProperties) => {
+    if (!tab.badgeCount || getIsFeatureOn('hideFolderCounters')) return undefined;
     return (
       <span className={buildClassName(styles.badge, tab.isBadgeActive && styles.badgeActive)}>
         {tab.badgeCount}
       </span>
     );
-  });
+  };
+
+  useFeatures();
+
+  // Folders without an emoji keep their name
+  const shownTabs = getFeatureText('folderTitle') === 'icon'
+    ? tabs.map((tab) => (tab.emoticon ? { ...tab, title: '' } : tab)) : tabs;
 
   return (
     <div className={buildClassName(styles.root, 'mg-folder-tabs')}>
       <TabList
-        tabs={tabs}
+        tabs={shownTabs}
         activeTab={activeTab}
         renderExtra={renderExtra}
         className={buildClassName(styles.tabList, className)}
