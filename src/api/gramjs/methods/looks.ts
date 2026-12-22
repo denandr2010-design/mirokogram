@@ -2,7 +2,8 @@ import { Api as GramJs } from '../../../lib/gramjs';
 import { generateRandomBigInt } from '../../../lib/gramjs/Helpers';
 
 import { buildApiPeerId } from '../apiBuilders/peers';
-import { DEFAULT_PRIMITIVES } from '../gramjsBuilders';
+import { buildInputPeer, DEFAULT_PRIMITIVES } from '../gramjsBuilders';
+import localDb from '../localDb';
 import { invokeRequest, uploadFile } from './client';
 
 // The looks of Mirokogram users are messages in one public group. Telegram itself vouches for who has sent each, so
@@ -17,10 +18,19 @@ export type ApiLookMessage = {
   size?: number;
 };
 
+export type ApiStoreMessage = {
+  id: number;
+  date: number;
+  userId?: string;
+  text: string;
+  isService?: boolean;
+};
+
 export type ApiLookPart = { text: string; file?: File };
 
 const PAGE_SIZE = 100;
 const MAX_PAGES = 15;
+const MAX_HISTORY_PAGES = 10;
 const IGNORED = { shouldIgnoreUpdates: true };
 
 let store: GramJs.Channel | undefined;
@@ -31,6 +41,7 @@ export async function fetchLooks({ username, tag }: { username: string; tag: str
 
   const messages: ApiLookMessage[] = [];
   let offsetId = 0;
+  let isComplete = false;
   for (let i = 0; i < MAX_PAGES; i++) {
     const page = await searchStore(channel, tag, offsetId);
     if (!page) {
@@ -38,10 +49,71 @@ export async function fetchLooks({ username, tag }: { username: string; tag: str
       break;
     }
     messages.push(...page.map(buildLookMessage).filter(Boolean));
-    if (page.length < PAGE_SIZE) break;
+    if (page.length < PAGE_SIZE) {
+      isComplete = true;
+      break;
+    }
     offsetId = page[page.length - 1].id;
   }
-  return { messages, ownerId: await fetchOwnerId(channel) };
+  return { messages, isComplete, ownerId: await fetchOwnerId(channel), isOwner: Boolean(channel.creator) };
+}
+
+// Everything in the group since the given message, for its owner to clean
+export async function fetchStoreHistory({ username, minId }: { username: string; minId: number }) {
+  const channel = await resolveStore(username);
+  if (!channel?.creator) return undefined;
+
+  const messages: ApiStoreMessage[] = [];
+  let offsetId = 0;
+  for (let i = 0; i < MAX_HISTORY_PAGES; i++) {
+    const result = await invokeRequest(new GramJs.messages.GetHistory({
+      peer: buildStorePeer(channel),
+      offsetId,
+      offsetDate: DEFAULT_PRIMITIVES.INT,
+      addOffset: DEFAULT_PRIMITIVES.INT,
+      limit: PAGE_SIZE,
+      maxId: DEFAULT_PRIMITIVES.INT,
+      minId,
+      hash: DEFAULT_PRIMITIVES.BIGINT,
+    }), { shouldIgnoreErrors: true });
+    if (!result || !('messages' in result) || !result.messages.length) break;
+    messages.push(...result.messages.map(buildStoreMessage).filter(Boolean));
+    if (result.messages.length < PAGE_SIZE) break;
+    offsetId = result.messages[result.messages.length - 1].id;
+  }
+  return messages;
+}
+
+export async function deleteStoreMessages({ username, ids }: { username: string; ids: number[] }) {
+  const channel = await resolveStore(username);
+  if (!channel?.creator) return false;
+  for (let i = 0; i < ids.length; i += PAGE_SIZE) {
+    const result = await invokeRequest(new GramJs.channels.DeleteMessages({
+      channel: buildStoreInput(channel), id: ids.slice(i, i + PAGE_SIZE),
+    }), IGNORED);
+    if (!result) return false;
+  }
+  return true;
+}
+
+// Without a date the ban has no end. Everything that the user has sent to the group goes too
+export async function banInStore({ username, userId, untilDate = 0 }: {
+  username: string; userId: string; untilDate?: number;
+}) {
+  const channel = await resolveStore(username);
+  const accessHash = localDb.users[userId]?.accessHash;
+  if (!channel?.creator || accessHash === undefined) return false;
+  const participant = buildInputPeer(userId, String(accessHash));
+  const input = buildStoreInput(channel);
+
+  const isBanned = await invokeRequest(new GramJs.channels.EditBanned({
+    channel: input,
+    participant,
+    bannedRights: new GramJs.ChatBannedRights({ viewMessages: true, sendMessages: true, untilDate }),
+  }), IGNORED);
+  if (!isBanned) return false;
+  await invokeRequest(new GramJs.channels.DeleteParticipantHistory({ channel: input, participant }), IGNORED);
+  return true;
 }
 
 export async function publishLook({ username, tag, parts, clearedPrefixes }: {
@@ -171,6 +243,20 @@ function buildLookMessage({ id, fromId, message, media }: GramJs.Message): ApiLo
     documentId: document && String(document.id),
     mimeType: document?.mimeType,
     size: document && Number(document.size),
+  };
+}
+
+function buildStoreMessage(message: GramJs.TypeMessage): ApiStoreMessage | undefined {
+  if (message instanceof GramJs.MessageEmpty) return undefined;
+  const { id, date, fromId } = message;
+  return {
+    id,
+    date,
+    userId: fromId instanceof GramJs.PeerUser ? buildApiPeerId(fromId.userId, 'user') : undefined,
+    text: message instanceof GramJs.Message ? message.message : '',
+    // The record of the creation of the group stays
+    isService: message instanceof GramJs.MessageService
+      && !(message.action instanceof GramJs.MessageActionChannelCreate) ? true : undefined,
   };
 }
 

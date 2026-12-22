@@ -9,9 +9,9 @@ import { selectMessageTextSize } from '../../../global/selectors/sharedState';
 import { applyMessageTextSize } from '../../../util/messageTextSize';
 import { clearDeletedMessages, loadDeletedMessages } from '../../../plugins/deletedMessages';
 import { getFeaturePageKey } from '../../../plugins/featurePage';
-import { FEATURE_SECTIONS, getIsFeatureOn, subscribeToFeatures } from '../../../plugins/features';
+import { FEATURE_SECTIONS, getIsFeatureOn, setFeature, subscribeToFeatures } from '../../../plugins/features';
 import {
-  createStore, getShareState, shareOwnLook, subscribeToLooks, unshareOwnLook,
+  cleanStore, createStore, getShareState, shareOwnLook, subscribeToLooks, unshareOwnLook,
 } from '../../../plugins/looks/sharedLooks';
 import { askInDialog, showPluginDialog } from '../../../plugins/pluginHost';
 import { addOwnMedia, getHasOwnMedia, type OwnMediaKind } from '../../../plugins/profileLook';
@@ -115,16 +115,14 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
     ], { duration: HIGHLIGHT_DURATION, delay: HIGHLIGHT_DELAY });
   });
 
-  const runShare = async (action: () => Promise<void>, doneText: string) => {
+  const runShare = async (action: () => Promise<void>, doneText: string | (() => string)) => {
     if (isSharing) return;
     setIsSharing(true);
     try {
       await action();
-      showNotification({ message: doneText });
+      showNotification({ message: typeof doneText === 'string' ? doneText : doneText() });
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      showNotification({ message: message.startsWith('FLOOD') || message.includes('FLOOD_WAIT')
-        ? 'Telegram просит подождать. Попробуй через несколько минут.' : message });
+      showNotification({ message: getShareError(err) });
     } finally {
       setIsSharing(false);
     }
@@ -144,6 +142,16 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
       + 'Не удаляй её: в ней хранится оформление всех пользователей, а её создатель получает особую галочку.';
     if (!await askInDialog(question, 'Создать')) return;
     await runShare(createStore, 'Группа создана. Теперь нажми «Показать всем»');
+  });
+
+  const handleCleanStore = useLastCallback(async () => {
+    const question = 'Из группы Mirokogram Looks удалятся чужая переписка, записи о входе и устаревшие оформления. '
+      + 'Твои сообщения и действующие оформления останутся.';
+    if (!await askInDialog(question, 'Очистить')) return;
+    let count = 0;
+    await runShare(async () => {
+      count = await cleanStore(true);
+    }, () => (count ? `Удалено сообщений: ${count}` : 'Мусора нет'));
   });
 
   const handlePictureChange = useLastCallback(async (e: ChangeEvent<HTMLInputElement>, kind: OwnMediaKind) => {
@@ -249,6 +257,29 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
                 ? 'В ней хранится оформление всех, кто им делится. Создать её нужно один раз, это делаешь только ты.'
                 : 'Твой баннер, рамку и имя увидят те, кто открыл Telegram через Mirokogram.'}
             </IslandDescription>
+            {share.isOwner && (
+              <>
+                <IslandTitle>Защита общей группы</IslandTitle>
+                <Island>
+                  <SwitchField
+                    label="Автозащита"
+                    description="Удаляет мусор, а за спам блокирует на сутки"
+                    checked={getIsFeatureOn('looksGuard')}
+                    onChange={(isOn) => setFeature('looksGuard', isOn)}
+                  />
+                  <Row
+                    before={<RowIcon name="delete" color="red" />}
+                    title="Очистить группу сейчас"
+                    dividerInset={RowDividerInset.IconCompact}
+                    onClick={handleCleanStore}
+                  />
+                </Island>
+                <IslandDescription>
+                  Работает, пока у тебя открыт Mirokogram. Чтобы убрать чужое оформление или заблокировать человека,
+                  нажми на его значок в профиле.
+                </IslandDescription>
+              </>
+            )}
           </>
         )}
 
@@ -291,5 +322,12 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
     </div>
   );
 };
+
+function getShareError(err: unknown) {
+  const message = err instanceof Error ? err.message : String(err);
+  if (message.includes('FLOOD')) return 'Telegram просит подождать. Попробуй через несколько минут.';
+  if (/CHANNEL_PRIVATE|BANNED|KICKED/.test(message)) return 'Тебе закрыли публикацию оформления';
+  return message;
+}
 
 export default memo(SettingsFeaturesPage);

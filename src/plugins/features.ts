@@ -281,6 +281,12 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
   title: 'Другие в Mirokogram',
   features: [
     { key: 'othersLooks', type: 'switch', title: 'Показывать их оформление' },
+    {
+      key: 'othersMedia',
+      type: 'switch',
+      title: 'Загружать их баннеры и рамки',
+      description: 'Без этого останутся только готовые цвета, шрифты и украшения',
+    },
     { key: 'mgBadges', type: 'switch', title: 'Галочки Mirokogram', description: 'Рядом с именами тех, кто с нами' },
   ],
 }, {
@@ -652,7 +658,7 @@ const STORAGE_KEY = 'tt-features';
 const BODY_CLASS_PREFIX = 'mg-';
 const DEFAULT_VALUES: Record<string, FeatureValue> = {
   iosUi: IS_IOS, motion: IS_IOS, typingMotion: IS_IOS, menuDim: IS_IOS, liveCamera: IS_IOS, chatShade: IS_IOS,
-  bannerInList: true, othersLooks: true, mgBadges: true,
+  bannerInList: true, othersLooks: true, othersMedia: true, looksGuard: true, mgBadges: true,
 };
 
 let values: Record<string, FeatureValue> = readValues();

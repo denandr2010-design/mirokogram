@@ -10,11 +10,15 @@ import * as mediaLoader from '../../util/mediaLoader';
 import { callApi } from '../../api/gramjs';
 import { getFeatureText, getIsFeatureOn, subscribeToFeatures } from '../features';
 import { buildPoster, getOwnLook, getOwnMediaBlob, type OwnMediaKind } from '../profileLook';
+import {
+  checkCanShare, dropFlooders, findFlooders, findJunk, getIsLookHidden, noteShare, toggleLookHidden,
+} from './guard';
+import { readImageSize } from './imageSize';
 import { buildLookRules, type Look, type LookMedia, OWN_PICTURE, parseLook } from './look';
 
 export type BadgeType = 'user' | 'owner';
 
-type SharedMedia = { documentId: string; mimeType: string; isOverlay?: boolean };
+type SharedMedia = { documentId: string; mimeType: string; size: number; isOverlay?: boolean };
 type SharedLook = { look: Look; banner?: SharedMedia; frame?: SharedMedia };
 
 const STORE_USERNAME = 'mirokogram_looks';
@@ -29,10 +33,18 @@ const REFRESH_INTERVAL = 10 * 60 * 1000;
 const START_DELAY = 5000;
 const MB = 1024 * 1024;
 const MAX_MEDIA_SIZE = 10 * MB;
+// What the pictures of others may take from the user's traffic until the app is closed
+const MAX_SESSION_SIZE = 100 * MB;
+const MAX_IMAGE_SIDE = 4096;
+const CLEANED_KEY = 'mirokogram-looks-cleaned';
+const FLOOD_BAN = 24 * 60 * 60;
 const MEDIA_TYPES = /^(?:image\/(?:jpeg|png|gif|webp|apng)|video\/(?:mp4|webm|quicktime))$/;
 
 let looks = new Map<string, SharedLook>();
 let ownerId: string | undefined;
+let isOwner = false;
+let downloadedSize = 0;
+let lastMessages: ApiLookMessage[] = [];
 let isStoreMissing = false;
 let isFetched = false;
 let styleElement: HTMLStyleElement | undefined;
@@ -48,7 +60,10 @@ const listeners = new Set<NoneToVoidFunction>();
 export function initSharedLooks() {
   if (isStarted) return;
   isStarted = true;
-  subscribeToFeatures(scheduleApply);
+  subscribeToFeatures(() => {
+    scheduleApply();
+    loadShownMedia();
+  });
   void MAIN_IDB_STORE.get<{ looks: [string, SharedLook][]; ownerId?: string }>(CACHE_KEY).then((cached) => {
     if (!cached || isFetched) return;
     looks = new Map(cached.looks);
@@ -76,7 +91,8 @@ export function getBadge(userId: string): BadgeType | undefined {
 
 export function getSharedVideoUrl(userId: string, kind: OwnMediaKind) {
   const current = media.get(userId)?.[kind];
-  return current?.isVideo && getIsFeatureOn('othersLooks') && !getIsFeatureOn('profileStill') ? current.url : undefined;
+  return current?.isVideo && getIsLookShown(userId) && getIsFeatureOn('othersMedia')
+    && !getIsFeatureOn('profileStill') ? current.url : undefined;
 }
 
 // Pictures of a look are downloaded once its owner has been on the screen
@@ -94,10 +110,12 @@ export function getShareState() {
     canCreateStore: isStoreMissing && Boolean(usernames?.some(({ username }) => (
       OWNER_USERNAMES.has(username.toLowerCase())))),
     isStoreMissing,
+    isOwner,
   };
 }
 
 export async function shareOwnLook() {
+  checkCanShare();
   const look = getOwnLook();
   const parts: ApiLookPart[] = [];
   const kinds: [OwnMediaKind, string][] = [['banner', 'profileBanner'], ['frame', 'avatarRing']];
@@ -116,6 +134,7 @@ export async function shareOwnLook() {
   }
   parts.push({ text: `${LOOK_PREFIX}${JSON.stringify(look)}` });
   await publish(parts);
+  noteShare();
 }
 
 export async function unshareOwnLook() {
@@ -131,6 +150,81 @@ export async function createStore() {
   });
   if (!isCreated) throw new Error(`Имя @${STORE_USERNAME} уже занято. Напиши мне об этом в чат, где мы делаем мод`);
   await refresh();
+}
+
+export function getHasLook(userId: string) {
+  return looks.has(userId);
+}
+
+export function getOwnerId() {
+  return ownerId;
+}
+
+export function getIsStoreOwner() {
+  return isOwner;
+}
+
+export function toggleHidden(userId: string) {
+  toggleLookHidden(userId);
+  if (looks.has(userId)) void loadMedia(userId);
+  update();
+}
+
+export async function removeLook(userId: string) {
+  const history = await callApi('fetchStoreHistory', { username: STORE_USERNAME, minId: 0 });
+  const ids = history?.filter((message) => message.userId === userId).map(({ id }) => id);
+  if (!ids?.length) throw new Error('Сообщения этого человека не нашлись');
+  if (!await callApi('deleteStoreMessages', { username: STORE_USERNAME, ids })) {
+    throw new Error('Telegram не дал удалить оформление');
+  }
+  forgetLook(userId);
+}
+
+export async function banLook(userId: string) {
+  if (!await callApi('banInStore', { username: STORE_USERNAME, userId })) {
+    throw new Error('Telegram не дал заблокировать этого человека');
+  }
+  forgetLook(userId);
+}
+
+export async function cleanStore(isFull?: boolean) {
+  const { currentUserId } = getGlobal();
+  if (!isOwner || !currentUserId) return 0;
+  const history = await callApi('fetchStoreHistory', {
+    username: STORE_USERNAME, minId: isFull ? 0 : Number(localStorage.getItem(CLEANED_KEY)) || 0,
+  });
+  if (!history?.length) return 0;
+
+  const flooders = findFlooders(history, currentUserId);
+  for (const userId of flooders) {
+    await callApi('banInStore', {
+      username: STORE_USERNAME, userId, untilDate: Math.floor(Date.now() / 1000) + FLOOD_BAN,
+    });
+  }
+  const rest = history.filter(({ userId }) => !userId || !flooders.includes(userId));
+  // Older looks are known from the last search. With them it is seen what the new messages have replaced
+  const historyIds = new Set(history.map(({ id }) => id));
+  const older = lastMessages.filter(({ id, userId }) => !historyIds.has(id) && !flooders.includes(userId))
+    .map(({ id, userId, text }) => ({ id, userId, text, date: 0 }));
+  const ids = findJunk([...rest, ...older], getMessageKind, currentUserId);
+  if (ids.length && !await callApi('deleteStoreMessages', { username: STORE_USERNAME, ids })) return 0;
+  localStorage.setItem(CLEANED_KEY, String(Math.max(...history.map(({ id }) => id))));
+  return ids.length + history.length - rest.length;
+}
+
+function forgetLook(userId: string) {
+  looks.delete(userId);
+  saveCache();
+  update();
+}
+
+function getMessageKind(text: string) {
+  if (text.startsWith(LOOK_PREFIX)) return parseLook(text.slice(LOOK_PREFIX.length)) && 'look';
+  return (['banner', 'frame'] as const).find((kind) => text.startsWith(MEDIA_PREFIXES[kind]));
+}
+
+function getIsLookShown(userId: string) {
+  return getIsFeatureOn('othersLooks') && !getIsLookHidden(userId);
 }
 
 async function publish(parts: ApiLookPart[]) {
@@ -152,14 +246,21 @@ async function refresh() {
   isStoreMissing = !result;
   if (result) {
     isFetched = true;
-    looks = collectLooks(result.messages);
+    lastMessages = result.messages;
+    const found = collectLooks(dropFlooders(result.messages));
+    // A flood can push the looks of others out of reach, and then the known ones stay
+    looks = result.isComplete ? found : new Map([...looks, ...found]);
     ownerId = result.ownerId || ownerId;
-    void MAIN_IDB_STORE.set(CACHE_KEY, { looks: [...looks], ownerId }).catch(() => undefined);
-    shownIds.forEach((userId) => {
-      if (looks.has(userId)) void loadMedia(userId);
-    });
+    isOwner = result.isOwner;
+    saveCache();
+    if (isOwner && getIsFeatureOn('looksGuard')) void cleanStore().catch(() => undefined);
+    loadShownMedia();
   }
   update();
+}
+
+function saveCache() {
+  void MAIN_IDB_STORE.set(CACHE_KEY, { looks: [...looks], ownerId }).catch(() => undefined);
 }
 
 // The newest message of each kind counts
@@ -175,24 +276,37 @@ function collectLooks(messages: ApiLookMessage[]) {
     const kind = (['banner', 'frame'] as const).find((key) => text.startsWith(MEDIA_PREFIXES[key]));
     if (!kind || current[kind] || !documentId || !mimeType) return;
     if (!MEDIA_TYPES.test(mimeType) || !size || size > MAX_MEDIA_SIZE) return;
-    current[kind] = { documentId, mimeType, isOverlay: text.endsWith(OVERLAY_MARK) };
+    current[kind] = { documentId, mimeType, size, isOverlay: text.endsWith(OVERLAY_MARK) };
   });
   return new Map([...found].filter((entry): entry is [string, SharedLook] => Boolean(entry[1].look)));
 }
 
+function loadShownMedia() {
+  shownIds.forEach((userId) => {
+    if (looks.has(userId)) void loadMedia(userId);
+  });
+}
+
 async function loadMedia(userId: string) {
   if (!isFetched || userId === getGlobal().currentUserId) return;
+  if (!getIsLookShown(userId) || !getIsFeatureOn('othersMedia')) return;
   const shared = looks.get(userId)!;
   await Promise.all((['banner', 'frame'] as const).map(async (kind) => {
     const source = shared[kind];
     const isUsed = (kind === 'banner' ? shared.look.banner : shared.look.ring) === OWN_PICTURE;
     if (!source || !isUsed || requestedMedia.has(source.documentId)) return;
+    if (downloadedSize + source.size > MAX_SESSION_SIZE) return;
     requestedMedia.add(source.documentId);
+    downloadedSize += source.size;
     try {
       const loadedUrl = await mediaLoader.fetch(`document${source.documentId}`, ApiMediaFormat.BlobUrl);
       if (!loadedUrl) throw new Error();
       const isVideo = source.mimeType.startsWith('video/');
       const blob = new Blob([await fetchBlob(loadedUrl)], { type: source.mimeType });
+      if (!isVideo) {
+        const size = await readImageSize(blob);
+        if (!size || Math.max(...size) > MAX_IMAGE_SIDE) return;
+      }
       const poster = isVideo ? await buildPoster(blob).catch(() => undefined) : undefined;
       media.set(userId, {
         ...media.get(userId),
@@ -228,9 +342,10 @@ function apply() {
   }
   const { currentUserId } = getGlobal();
   const isStill = getIsFeatureOn('profileStill');
+  const hasMedia = getIsFeatureOn('othersMedia');
   const css = !getIsFeatureOn('othersLooks') ? '' : [...looks]
-    .filter(([userId]) => userId !== currentUserId && /^\d+$/.test(userId))
-    .map(([userId, { look }]) => buildLookRules(look, media.get(userId) || {}, {
+    .filter(([userId]) => userId !== currentUserId && /^\d+$/.test(userId) && getIsLookShown(userId))
+    .map(([userId, { look }]) => buildLookRules(look, (hasMedia && media.get(userId)) || {}, {
       avatar: `.mg-a${userId}`,
       name: `.mg-n${userId}`, profile: `.mg-p${userId}`, row: `.mg-r${userId} > .ListItem-button`,
     }, isStill)).join('\n');
