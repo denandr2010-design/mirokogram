@@ -7,6 +7,8 @@ import useResizeObserver from '../../../hooks/useResizeObserver';
 export default function useContainerHeight(containerRef: ElementRef<HTMLDivElement>, isComposerVisible: boolean) {
   const [getContainerHeight, setContainerHeight] = useSignal<number | undefined>();
 
+  const viewportHeightRef = useRef<number>();
+
   // Container resize observer (caused by Composer reply/webpage panels)
   const handleResize = useLastCallback((entry: ResizeObserverEntry) => {
     setContainerHeight(entry.contentRect.height);
@@ -15,7 +17,11 @@ export default function useContainerHeight(containerRef: ElementRef<HTMLDivEleme
   useResizeObserver(containerRef, handleResize);
 
   useEffect(() => {
-    const currentNormalHeight = Number(containerRef.current!.dataset.normalHeight) || 0;
+    // A height from before the keyboard has opened would throw the list up by the height of the keyboard
+    const viewportHeight = Math.round(window.visualViewport?.height ?? window.innerHeight);
+    const isSameViewport = viewportHeightRef.current === viewportHeight;
+    viewportHeightRef.current = viewportHeight;
+    const currentNormalHeight = isSameViewport ? Number(containerRef.current!.dataset.normalHeight) || 0 : 0;
     const containerHeight = getContainerHeight();
 
     if (containerHeight && containerHeight > currentNormalHeight && isComposerVisible) {
