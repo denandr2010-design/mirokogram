@@ -82,7 +82,7 @@ import { joinWords, transcribeAudio as transcribeSpeech } from '../../../util/sp
 import { cancelVideoAttachmentProcessing, processVideoAttachment } from '../../../util/videoProcessingQueue';
 import { callApi, cancelApiProgress } from '../../../api/gramjs';
 import {
-  forgetChat, loadKeptMessages, markOwnDeletion, returnDeletedMessages,
+  forgetChat, getDeletedQuote, loadKeptMessages, markOwnDeletion, returnDeletedMessages,
 } from '../../../plugins/deletedMessages';
 import { getIsFeatureOn } from '../../../plugins/features';
 import { applyOutgoingFeatures, prependQuote } from '../../../plugins/messageFeatures';
@@ -626,10 +626,11 @@ addActionHandler('sendMessage', async (global, actions, payload): Promise<void> 
   let isReplyQuoted = false;
   if (payload.text && chatId && !payload.richMessage) {
     const pluginDraftReply = draft?.replyInfo;
+    const replyToId = pluginDraftReply?.type === 'message' ? pluginDraftReply.replyToMsgId : undefined;
     const pluginResult = await processOutgoingMessage({
       chatId,
       text: payload.text,
-      replyToId: pluginDraftReply?.type === 'message' ? pluginDraftReply.replyToMsgId : undefined,
+      replyToId,
     });
     if (pluginResult.cancel) return;
     if (pluginResult.entities) {
@@ -638,11 +639,12 @@ addActionHandler('sendMessage', async (global, actions, payload): Promise<void> 
       payload = { ...payload, text: pluginResult.text, entities: undefined };
     }
     payload = { ...payload, ...applyOutgoingFeatures(payload.text!, payload.entities) };
-    if (pluginResult.quote) {
-      isReplyQuoted = true;
-      payload = { ...payload, ...prependQuote(pluginResult.quote, payload.text!, payload.entities) };
-    }
     global = getGlobal();
+    const quote = pluginResult.quote || getDeletedQuote(global, chatId, replyToId);
+    if (quote) {
+      isReplyQuoted = true;
+      payload = { ...payload, ...prependQuote(quote, payload.text!, payload.entities) };
+    }
   }
 
   const { confirmedStars, shouldSendForwards } = payload;

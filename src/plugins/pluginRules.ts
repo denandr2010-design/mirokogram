@@ -143,7 +143,9 @@ export function getIsAlwaysSilent() {
 }
 
 export function getDeletedStyle() {
-  const rules = Object.values(rulesByPlugin).find(({ deletedMark }) => deletedMark !== undefined);
+  // The mark of a plugin wins over the one from the settings, which always come with an empty or own text
+  const all = Object.values(rulesByPlugin).filter(({ deletedMark }) => deletedMark !== undefined);
+  const rules = all.find(({ deletedMark }) => deletedMark) || all[0];
   return {
     mark: rules?.deletedMark || 'удалено',
     isRed: rules?.isDeletedMarkRed,

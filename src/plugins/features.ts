@@ -29,7 +29,7 @@ export type Feature = FeatureBase & (
 );
 
 export type FeaturePageKey = 'look' | 'fonts' | 'list' | 'chats' | 'menu' | 'send' | 'ai' | 'privacy'
-  | 'motion' | 'profile' | 'folders';
+  | 'motion' | 'profile' | 'folders' | 'messages';
 
 export type FeaturePageGroup = 'design' | 'chatting' | 'system';
 
@@ -117,9 +117,17 @@ export const FEATURE_PAGES: FeaturePage[] = [
     key: 'chats',
     group: 'chatting',
     title: 'Чаты',
-    subtitle: 'Удалённые, реакции, суммы в валюте',
+    subtitle: 'Двойной тап, реакции, суммы в валюте',
     icon: 'comments',
     color: 'green',
+  },
+  {
+    key: 'messages',
+    group: 'chatting',
+    title: 'Удалённые и скрытые',
+    subtitle: 'Метка, история правок, фильтры, теневой бан',
+    icon: 'eye-crossed',
+    color: 'red',
   },
   {
     key: 'menu',
@@ -422,12 +430,6 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
       ],
     },
     {
-      key: 'keepDeleted',
-      type: 'switch',
-      title: 'Сохранять удалённые сообщения',
-      description: 'Останутся в чате с пометкой, если успели прийти на этот айфон. Кроме исчезающих',
-    },
-    {
       key: 'doubleTap',
       type: 'select',
       title: 'Двойной тап по чужому',
@@ -464,6 +466,38 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
     {
       key: 'noZalgo', type: 'switch', title: 'Убирать «залипший» текст', description: 'Z̷̢a̵l̴g̶o и подобное',
     },
+  ],
+}, {
+  page: 'messages',
+  title: 'Удалённые',
+  features: [
+    {
+      key: 'keepDeleted',
+      type: 'switch',
+      title: 'Сохранять удалённые сообщения',
+      description: 'Останутся в чате с пометкой, если успели прийти на этот айфон. Кроме исчезающих',
+    },
+    { key: 'deletedMark', type: 'text', title: 'Текст метки', placeholder: 'удалено', isLine: true },
+    { key: 'deletedMarkRed', type: 'switch', title: 'Красная метка' },
+    { key: 'deletedOpaque', type: 'switch', title: 'Не делать удалённые бледными' },
+    {
+      key: 'quoteDeleted',
+      type: 'switch',
+      title: 'Цитата в ответах на удалённые',
+      description: 'Текст удалённого встанет над ответом свёрнутой цитатой',
+    },
+  ],
+}, {
+  page: 'messages',
+  title: 'Правки и скрытие',
+  features: [
+    {
+      key: 'saveEdits',
+      type: 'switch',
+      title: 'Сохранять историю правок',
+      description: 'Зажми изменённое сообщение → «История правок»',
+    },
+    { key: 'messageFilters', type: 'switch', title: 'Скрывать сообщения по фильтрам' },
     {
       key: 'hiddenWords',
       type: 'text',
@@ -501,6 +535,7 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
     { key: 'menuCopySender', type: 'switch', title: 'Скопировать ID отправителя' },
     { key: 'menuSpeak', type: 'switch', title: 'Прочитать вслух' },
     { key: 'menuStats', type: 'switch', title: 'Посчитать слова и символы' },
+    { key: 'menuHideSender', type: 'switch', title: 'Теневой бан', description: 'Скрыть человека только у себя' },
     { key: 'menuDetails', type: 'switch', title: 'Подробности', description: 'Даты, просмотры, данные вложения' },
     {
       key: 'menuTranslate',
@@ -607,6 +642,9 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
         ['MessageEntityBlockquote', 'Цитата'],
       ],
     },
+    {
+      key: 'alwaysSilent', type: 'switch', title: 'Всегда без звука', description: 'Уведомление придёт тихо',
+    },
     { key: 'capitalize', type: 'switch', title: 'Начинать с большой буквы' },
     { key: 'noFinalDot', type: 'switch', title: 'Убирать точку в конце' },
     {
@@ -657,6 +695,7 @@ const BODY_CLASS_PREFIX = 'mg-';
 const DEFAULT_VALUES: Record<string, FeatureValue> = {
   iosUi: IS_IOS, motion: IS_IOS, typingMotion: IS_IOS, menuDim: IS_IOS, liveCamera: IS_IOS, chatShade: IS_IOS,
   bannerInList: true, othersLooks: true, othersMedia: true, looksGuard: true, mgBadges: true,
+  saveEdits: true, quoteDeleted: true, messageFilters: true, menuHideSender: true,
 };
 
 let values: Record<string, FeatureValue> = readValues();

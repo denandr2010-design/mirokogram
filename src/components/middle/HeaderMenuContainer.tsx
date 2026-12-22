@@ -51,6 +51,8 @@ import {
 import { isUserId } from '../../util/entities/ids';
 import { disableScrolling } from '../../util/scrollLock';
 import { openStoryMediaPicker } from '../../util/storyPosting';
+import { getIsFeatureOn } from '../../plugins/features';
+import { showDeletedInChat } from '../../plugins/messageTools';
 import { buildAutoDeletePeriodOptions, DEFAULT_AUTO_DELETE_PERIODS } from '../common/helpers/autoDeletePeriods';
 
 import useAppLayout from '../../hooks/useAppLayout';
@@ -963,6 +965,17 @@ const HeaderMenuContainer = ({
               onClick={isBlocked ? handleUnblock : handleBlock}
             >
               {isBlocked ? lang('Unblock') : lang('NewContactBlock')}
+            </MenuItem>
+          )}
+          {getIsFeatureOn('keepDeleted') && (
+            <MenuItem
+              icon="eye-crossed"
+              onClick={() => {
+                void showDeletedInChat(chatId);
+                closeMenu();
+              }}
+            >
+              Удалённые в этом чате
             </MenuItem>
           )}
           <PluginMenuItems types={CHAT_PLUGIN_ITEMS} chatId={chatId} onClick={closeMenu} />

@@ -4,14 +4,18 @@ import { getActions } from '../../../global';
 import type { ApiMessage } from '../../../api/types';
 import type { IconName } from '../../../types/icons';
 
+import { SERVICE_NOTIFICATIONS_USER_ID } from '../../../config';
 import { copyTextToClipboard } from '../../../util/clipboard';
+import { isUserId } from '../../../util/entities/ids';
 import { openAiChat } from '../../../plugins/aiChat';
 import { getIsFeatureOn } from '../../../plugins/features';
+import { getEditVersions } from '../../../plugins/messageEdits';
 import {
   countMessage, repeatMessage, saveMessage, showMessageDetails, speakMessage,
 } from '../../../plugins/messageFeatures';
 import { shareMessagePicture } from '../../../plugins/messagePicture';
 import { transcribeMessage, translateMessage } from '../../../plugins/messageText';
+import { hideSender, showEditHistory } from '../../../plugins/messageTools';
 
 import MenuItem from '../../ui/MenuItem';
 
@@ -25,6 +29,9 @@ const FeatureMessageMenuItems = ({ message, canForward, onClose }: OwnProps) => 
   const hasText = Boolean(message.content.text?.text);
 
   const canTranscribe = Boolean(message.content.voice) && !message.content.ttlSeconds;
+
+  const canHideSender = !message.isOutgoing && Boolean(message.senderId) && isUserId(message.senderId)
+    && message.senderId !== SERVICE_NOTIFICATIONS_USER_ID;
 
   function copyId(id: string) {
     copyTextToClipboard(id);
@@ -42,6 +49,7 @@ const FeatureMessageMenuItems = ({ message, canForward, onClose }: OwnProps) => 
     ['menuPicture', 'media', 'Картинкой', hasText && Boolean(canForward), () => shareMessagePicture(message)],
     ['menuAi', 'ai', 'Спросить ИИ', hasText, () => openAiChat(message.content.text!.text)],
     ['menuTranscribe', 'transcribe', 'Расшифровать', canTranscribe, () => transcribeMessage(message)],
+    ['menuHideSender', 'delete-user', 'Теневой бан', canHideSender, () => hideSender(message)],
     ['menuDetails', 'info', 'Подробности', true, () => showMessageDetails(message)],
   ];
 
@@ -49,6 +57,17 @@ const FeatureMessageMenuItems = ({ message, canForward, onClose }: OwnProps) => 
 
   return (
     <>
+      {getEditVersions(message.chatId, message.id) && (
+        <MenuItem
+          icon="edit"
+          onClick={() => {
+            void showEditHistory(message);
+            onClose();
+          }}
+        >
+          История правок
+        </MenuItem>
+      )}
       {shownItems.map(([key, icon, title, , onClick]) => (
         <MenuItem
           key={key}

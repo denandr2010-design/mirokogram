@@ -17,6 +17,7 @@ import { isCurrentTabMaster } from '../util/establishMultitabRole';
 import { buildCollectionByKey } from '../util/iteratees';
 import { isLocalMessageId } from '../util/keys/messageKey';
 import { getIsFeatureOn } from './features';
+import { noteMissedEdits } from './messageEdits';
 
 // Messages that other people delete stay in the open chat with a mark, and their texts go to a list on this device.
 // Whatever is meant to disappear does disappear: timed messages and media, and chats with an auto-delete timer.
@@ -37,6 +38,7 @@ const FULL_STORE_KEY = 'mirokogram-deleted-full';
 const MAX_FULL = 1000;
 // So many gone at once is a cleared history, and it isn't brought back
 const MAX_MISSED = 30;
+const MAX_QUOTE_LENGTH = 600;
 
 const ownDeletedIds = new Set<number>();
 const removedKeys = new Set<string>();
@@ -68,7 +70,7 @@ export function keepDeletedMessages<T extends GlobalState>(global: T, chatId: st
     if (message.isDeletedByOthers) return;
     global = updateChatMessage(global, message.chatId, id, { isDeletedByOthers: true });
     remember(message);
-    kept.push(describe(global, message));
+    kept.push(describeMessage(global, message));
   });
 
   save(kept);
@@ -115,6 +117,8 @@ export function returnDeletedMessages<T extends GlobalState>(
 ) {
   // The message that the part is counted from belongs to it too, and may itself be gone
   const edgeIds = part.offsetId ? [...part.ids, part.offsetId] : part.ids;
+  const known = { ...messagesBeforeReset[chatId]?.byId, ...globalBeforeLoad.messages.byChatId[chatId]?.byId };
+  noteMissedEdits(global, known, chatId, part.ids);
   // Nothing at all in a chat is a history cleared on another device
   if (!getIsFeatureOn('keepDeleted') || !part.ids.length) return global;
   const serverIds = new Set(part.ids);
@@ -132,7 +136,6 @@ export function returnDeletedMessages<T extends GlobalState>(
   const getIsInPart = (id: number) => id >= minId && id <= maxId && !serverIds.has(id);
 
   if (threadId === MAIN_THREAD_ID) {
-    const known = { ...messagesBeforeReset[chatId]?.byId, ...globalBeforeLoad.messages.byChatId[chatId]?.byId };
     const missed = Object.values(known).filter((message) => {
       const key = getKey(chatId, message.id);
       return getIsInPart(message.id) && !isLocalMessageId(message.id) && !keptByKey.has(key) && !removedKeys.has(key)
@@ -140,7 +143,7 @@ export function returnDeletedMessages<T extends GlobalState>(
     });
     if (missed.length && missed.length <= MAX_MISSED) {
       missed.forEach(remember);
-      save(missed.map((message) => describe(global, message)));
+      save(missed.map((message) => describeMessage(global, message)));
     }
   }
 
@@ -206,7 +209,7 @@ function getCanKeep(global: GlobalState, message: ApiMessage) {
     && !message.isProtected && !chat?.isProtected && message.chatId !== SERVICE_NOTIFICATIONS_USER_ID;
 }
 
-function describe(global: GlobalState, message: ApiMessage): DeletedMessage {
+export function describeMessage(global: GlobalState, message: ApiMessage): DeletedMessage {
   const user = message.senderId ? selectUser(global, message.senderId) : undefined;
   const chat = selectChat(global, message.chatId);
   const { text, photo, voice, video, sticker, document, audio } = message.content;
@@ -241,6 +244,14 @@ export function clearKeptMessages<T extends GlobalState>(global: T, chatId: stri
   const byId = global.messages.byChatId[chatId]?.byId || {};
   const ids = Object.values(byId).filter(({ isDeletedByOthers }) => isDeletedByOthers).map(({ id }) => id);
   return ids.length ? deleteChatMessages(global, chatId, ids) : global;
+}
+
+// Such a message is gone from the server, and an answer can't refer to it
+export function getDeletedQuote(global: GlobalState, chatId: string, replyToId?: number) {
+  const message = replyToId ? selectChatMessage(global, chatId, replyToId) : undefined;
+  if (!message?.isDeletedByOthers || !getIsFeatureOn('quoteDeleted')) return undefined;
+  const { sender, text } = describeMessage(global, message);
+  return `${sender}: ${text}`.slice(0, MAX_QUOTE_LENGTH);
 }
 
 export async function loadDeletedMessages() {

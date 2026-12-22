@@ -32,7 +32,8 @@ const MENU_ITEMS: [key: string, icon: IconName, title: string][] = [
   ['menuTranslate', 'language', 'Перевести'], ['menuPicture', 'media', 'Картинкой'], ['menuAi', 'ai', 'Спросить ИИ'],
   ['menuTranscribe', 'transcribe', 'Расшифровать'], ['menuCopyId', 'hashtag', 'Скопировать ID'],
   ['menuCopySender', 'user', 'ID отправителя'], ['menuSpeak', 'speaker', 'Прочитать вслух'],
-  ['menuStats', 'sort-by-number', 'Слова и символы'], ['menuDetails', 'info', 'Подробности'],
+  ['menuStats', 'sort-by-number', 'Слова и символы'], ['menuHideSender', 'delete-user', 'Теневой бан'],
+  ['menuDetails', 'info', 'Подробности'],
 ];
 const STANDARD_ITEMS: [key: string, icon: IconName, title: string][] = [
   ['hideMenuPin', 'pin', 'Закрепить'], ['hideMenuLink', 'link', 'Копировать ссылку'],
@@ -144,14 +145,39 @@ const FeaturePreview = ({ page, onSelect }: OwnProps) => {
         {page === 'chats' && !getIsFeatureOn('hideReactions') && (
           <div className={styles.reaction} data-feature="hideReactions">👍 2</div>
         )}
-        {page === 'chats' && getIsFeatureOn('keepDeleted') && (
-          <div
-            className={styles.deleted}
-            data-feature="keepDeleted"
-          >
-            {renderBubble('Это сообщение удалили · удалено', '23:27')}
+      </>
+    );
+  }
+
+  function renderDeleted() {
+    const isKept = getIsFeatureOn('keepDeleted');
+    const isOpaque = getIsFeatureOn('deletedOpaque');
+    return (
+      <>
+        {renderBubble('Давай в семь', '20:10', true)}
+        {isKept && (
+          <div className={isOpaque ? undefined : styles.deleted} data-feature="keepDeleted">
+            {renderBubble(
+              <>
+                Не могу, я у Самира
+                {' '}
+                <span
+                  className={buildClassName(styles.mark, getIsFeatureOn('deletedMarkRed') && 'mg-deletedMark')}
+                  data-feature="deletedMark"
+                >
+                  {getFeatureText('deletedMark').trim() || 'удалено'}
+                </span>
+              </>, '20:12',
+            )}
           </div>
         )}
+        {isKept && getIsFeatureOn('quoteDeleted') && renderBubble(
+          <>
+            <span className={styles.quote} data-feature="quoteDeleted">Не могу, я у Самира</span>
+            А я видел 👀
+          </>, '20:13', true,
+        )}
+        {renderBubble(<span data-feature="saveEdits">Ладно, в восемь · изменено</span>, '20:14')}
       </>
     );
   }
@@ -402,6 +428,7 @@ const FeaturePreview = ({ page, onSelect }: OwnProps) => {
     list: renderList,
     folders: renderFoldersPage,
     menu: renderMenu,
+    messages: renderDeleted,
     send: renderInput,
     ai: renderAi,
   };

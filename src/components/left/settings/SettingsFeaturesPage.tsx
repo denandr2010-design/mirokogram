@@ -34,6 +34,7 @@ import ChatThemesPicker from './ChatThemesPicker';
 import DecorEditor from './DecorEditor';
 import FeatureField from './FeatureField';
 import FeaturePreview from './FeaturePreview';
+import HidingEditor from './HidingEditor';
 import { PERFORMANCE_OPTIONS } from './SettingsPerformance';
 
 import styles from './SettingsFeatures.module.scss';
@@ -317,9 +318,15 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
           </>
         ))}
 
-        {pageKey === 'chats' && getIsFeatureOn('keepDeleted') && (
+        {pageKey === 'messages' && <HidingEditor />}
+        {pageKey === 'messages' && getIsFeatureOn('keepDeleted') && (
           <Island>
-            <Row title="Удалённые сообщения" dividerInset={RowDividerInset.Edge} onClick={handleShowDeleted} />
+            <Row
+              before={<RowIcon name="eye-crossed" color="gray" />}
+              title="Все удалённые сообщения"
+              dividerInset={RowDividerInset.IconCompact}
+              onClick={handleShowDeleted}
+            />
           </Island>
         )}
       </div>
