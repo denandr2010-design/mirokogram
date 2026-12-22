@@ -180,6 +180,7 @@ function isVideo(item: DataTransferItem) {
   return item.kind === 'file' && item.type && SUPPORTED_VIDEO_CONTENT_TYPES.has(item.type);
 }
 
+const IOS_KEYBOARD_MIN_HEIGHT = 150;
 const LAYER_ANIMATION_DURATION_MS = 450 + ANIMATION_END_DELAY;
 const KEYBOARD_SETTLE_DURATION = 400;
 const DROP_AREA_HIDE_TIMEOUT_MS = 150;
@@ -397,7 +398,9 @@ function MiddleColumn({
       isViewportAnimatingRef.current = true;
       markViewportSettled();
 
-      const isFixNeeded = visualViewport.height !== document.documentElement.clientHeight;
+      // On iOS the two differ without a keyboard as well: a home screen app is laid out shorter than the screen
+      const hiddenHeight = document.documentElement.clientHeight - visualViewport.height;
+      const isFixNeeded = IS_IOS ? hiddenHeight >= IOS_KEYBOARD_MIN_HEIGHT : hiddenHeight !== 0;
 
       requestMutation(() => {
         document.body.classList.toggle('keyboard-visible', isFixNeeded);
