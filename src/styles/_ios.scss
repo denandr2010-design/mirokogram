@@ -149,7 +149,7 @@ body.mg-iosUi {
 }
 
 // Screens move with the curve of iOS, and quicker than by default
-html body.mg-iosUi.is-ios {
+html body.mg-iosUi:is(.is-ios, .is-android) {
   --layer-transition: 420ms cubic-bezier(0.32, 0.72, 0, 1);
   --layer-transition-behind: 420ms cubic-bezier(0.32, 0.72, 0, 1);
   --slide-transition: 350ms cubic-bezier(0.32, 0.72, 0, 1);

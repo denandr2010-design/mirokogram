@@ -1,5 +1,5 @@
 import { requestMutation } from '../lib/fasterdom/fasterdom';
-import { IS_IOS, IS_PWA } from '../util/browser/windowEnvironment';
+import { IS_ANDROID, IS_IOS, IS_PWA } from '../util/browser/windowEnvironment';
 import { showPluginDialog } from './pluginHost';
 import { initSwipeScroll } from './swipeScroll';
 
@@ -25,16 +25,20 @@ let zoomTimer: number | undefined;
 
 export function initIosViewport() {
   const { visualViewport } = window;
-  if (!IS_IOS || !visualViewport) return;
+  if (!visualViewport || (!IS_IOS && !IS_ANDROID)) return;
 
-  if (IS_PWA) document.documentElement.classList.add('ios-app');
   visualViewport.addEventListener('resize', update);
   visualViewport.addEventListener('scroll', update);
+  window.addEventListener('resize', update);
+  update();
+  // Chrome doesn't resize the page for the keyboard either, and has no other troubles
+  if (!IS_IOS) return;
+
+  if (IS_PWA) document.documentElement.classList.add('ios-app');
   document.addEventListener('focusin', () => {
     window.clearTimeout(focusTimer);
     focusTimer = window.setTimeout(dropIdleFocus, FOCUS_CHECK_DELAY);
   });
-  window.addEventListener('resize', update);
   window.addEventListener('scroll', update);
   document.addEventListener('gesturestart', preventZoom, { passive: false });
   document.addEventListener('touchstart', handleTouchStart, { passive: true });
@@ -73,7 +77,7 @@ function measureTopInset() {
 // With the page under the clock, iOS lays it out as if the clock strip were still taken: it ends that much above the
 // bottom of the screen
 function getScreenGap() {
-  if (!IS_PWA || window.innerWidth > window.innerHeight) return 0;
+  if (!IS_IOS || !IS_PWA || window.innerWidth > window.innerHeight) return 0;
   const gap = Math.round(window.screen.height - document.documentElement.clientHeight);
   return gap > 0 && gap <= MAX_SCREEN_GAP && measureTopInset() ? gap : 0;
 }
@@ -152,6 +156,7 @@ function getKeyboardHeight() {
 
 function update() {
   if (window.visualViewport!.scale > 1.01) {
+    if (!IS_IOS) return;
     window.clearTimeout(zoomTimer);
     zoomTimer = window.setTimeout(resetZoom, ZOOM_CHECK_DELAY);
     return;
@@ -178,7 +183,7 @@ function update() {
 
   // The keyboard leaves a taller document scrolled
   if (!isKeyboardOpen && window.scrollY) window.scrollTo(0, 0);
-  if (wasKeyboardOpen && !isKeyboardOpen) dropIdleFocus();
+  if (IS_IOS && wasKeyboardOpen && !isKeyboardOpen) dropIdleFocus();
   wasKeyboardOpen = isKeyboardOpen;
 }
 

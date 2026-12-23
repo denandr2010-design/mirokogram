@@ -189,7 +189,7 @@ const MusicPage = ({
       setIsLoading(true);
       const count = await addFiles(files).catch(() => 0);
       showNotification({
-        message: count ? `Добавлено треков: ${count}` : 'Файлы не сохранились: на айфоне мало места',
+        message: count ? `Добавлено треков: ${count}` : 'Файлы не сохранились: на телефоне мало места',
       });
       await load();
       setIsLoading(false);
@@ -266,7 +266,7 @@ const MusicPage = ({
         {!isLoading && !error && page && !allTracks.length && (
           <div className={styles.empty}>
             {query ? 'Ничего не нашлось' : source === 'files'
-              ? 'Здесь будут твои песни. Они хранятся только на этом айфоне.' : 'Музыки пока нет'}
+              ? 'Здесь будут твои песни. Они хранятся только на этом телефоне.' : 'Музыки пока нет'}
           </div>
         )}
       </div>

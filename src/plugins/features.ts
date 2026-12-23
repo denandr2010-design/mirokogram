@@ -1,7 +1,7 @@
 import type { IconName } from '../types/icons';
 
 import { requestMeasure, requestMutation } from '../lib/fasterdom/fasterdom';
-import { IS_IOS } from '../util/browser/windowEnvironment';
+import { IS_MOBILE } from '../util/browser/windowEnvironment';
 import { applyWeather, type RainPower, type StormPace, type Weather } from './weather/weather';
 import { buildAccentRule } from './accent';
 import { initCalmScroll } from './calmScroll';
@@ -293,7 +293,7 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
       key: 'rainAlways',
       type: 'switch',
       title: 'Не прятать дождь при прокрутке',
-      description: 'На iPhone он на это время пропадает, чтобы чат листался плавно',
+      description: 'На телефоне он на это время пропадает, чтобы чат листался плавно',
     },
     {
       key: 'stormPace',
@@ -689,7 +689,7 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
       key: 'keepDeleted',
       type: 'switch',
       title: 'Сохранять удалённые сообщения',
-      description: 'Останутся в чате с пометкой, если успели прийти на этот айфон. Кроме исчезающих',
+      description: 'Останутся в чате с пометкой, если успели прийти на этот телефон. Кроме исчезающих',
     },
     {
       key: 'keepChats',
@@ -934,7 +934,7 @@ const BODY_CLASS_PREFIX = 'mg-';
 const EDITOR_KEYS = ['decorList', 'listAvatar', 'chatAvatar', 'profileBlocks'];
 const DEFAULT_VALUES: Record<string, FeatureValue> = {
   rainSplashes: true,
-  iosUi: IS_IOS, motion: IS_IOS, typingMotion: IS_IOS, menuBlur: IS_IOS, chatShade: IS_IOS,
+  iosUi: IS_MOBILE, motion: IS_MOBILE, typingMotion: IS_MOBILE, menuBlur: IS_MOBILE, chatShade: IS_MOBILE,
   bannerInList: true, othersLooks: true, othersMedia: true, looksGuard: true, mgBadges: true,
   keepChats: true, saveEdits: true, quoteDeleted: true, messageFilters: true, menuHideSender: true,
 };

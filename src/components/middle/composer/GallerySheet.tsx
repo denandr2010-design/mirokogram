@@ -6,6 +6,7 @@ import {
 import { getActions } from '../../../global';
 
 import { requestMeasure, requestMutation } from '../../../lib/fasterdom/fasterdom';
+import { IS_IOS } from '../../../util/browser/windowEnvironment';
 import buildClassName from '../../../util/buildClassName';
 import { formatMediaDuration } from '../../../util/dates/duration';
 import { validateFiles } from '../../../util/files';
@@ -39,8 +40,9 @@ type OwnProps = {
 
 type Album = 'recent' | 'own' | 'telegram';
 
+const PHONE_ALBUM = IS_IOS ? 'Из айфона' : 'С телефона';
 const ALBUMS: [album: Album, title: string][] = [
-  ['recent', 'Недавние'], ['own', 'Из айфона'], ['telegram', 'Из Telegram'],
+  ['recent', 'Недавние'], ['own', PHONE_ALBUM], ['telegram', 'Из Telegram'],
 ];
 const EXPAND_DISTANCE = 50;
 const SCROLL_THRESHOLD = 500;
@@ -268,7 +270,7 @@ const GallerySheet = ({
           <div className={buildClassName(styles.grid, 'custom-scroll')} onScroll={handleScroll}>
             <button type="button" className={styles.action} disabled={isAdding} onClick={handleAdd}>
               <Icon name={isAdding ? 'reload' : 'add'} className={isAdding ? styles.spinning : undefined} />
-              {isAdding ? 'Добавляю' : 'Из айфона'}
+              {isAdding ? 'Добавляю' : PHONE_ALBUM}
             </button>
             {shownItems.map((item) => {
               const order = selectedIds.indexOf(item.id) + 1;
@@ -298,8 +300,8 @@ const GallerySheet = ({
           </div>
           {!shownItems.length && (
             <div className={styles.hint}>
-              Сайту айфон не показывает всю медиатеку. Нажми «Из айфона», отметь сразу
-              много фото, и они останутся здесь.
+              {`Сайту телефон не показывает всю медиатеку. Нажми «${PHONE_ALBUM}», отметь сразу много фото, `
+                + 'и они останутся здесь.'}
             </div>
           )}
           {!count ? (

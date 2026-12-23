@@ -19,7 +19,7 @@ import {
   getMessageVideo, getMessageVoice,
 } from '../../../global/helpers';
 import { selectOldWalletBotId } from '../../../global/selectors';
-import { IS_IOS, IS_TOUCH_ENV } from '../../../util/browser/windowEnvironment';
+import { IS_MOBILE, IS_TOUCH_ENV } from '../../../util/browser/windowEnvironment';
 import buildClassName from '../../../util/buildClassName';
 import { getDebugLogs } from '../../../util/debugConsole';
 import { validateFiles } from '../../../util/files';
@@ -133,8 +133,8 @@ const AttachMenu = ({
   const isPhotoOrVideo = editingMessage && editingMessage?.groupedId
     && Boolean(getMessagePhoto(editingMessage)
       || Boolean(getMessageVideo(editingMessage)));
-  // The iPhone gets a gallery sheet with the other kinds of attachments under it
-  const isGalleryUsed = Boolean(IS_IOS && onFilesSend && canAttachMedia && canAttachFiles && canSendVideoOrPhoto
+  // A phone gets a gallery sheet with the other kinds of attachments under it
+  const isGalleryUsed = Boolean(IS_MOBILE && onFilesSend && canAttachMedia && canAttachFiles && canSendVideoOrPhoto
     && !editingMessage && !isRichInputExpanded);
   const isFile = editingMessage && editingMessage?.groupedId && Boolean(getMessageAudio(editingMessage)
     || getMessageVoice(editingMessage) || getMessageDocument(editingMessage));
