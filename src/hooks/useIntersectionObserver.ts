@@ -7,6 +7,7 @@ import { type CallbackManager, createCallbackManager } from '../util/callbacks';
 import {
   debounce, throttle, throttleWith,
 } from '../util/schedulers';
+import { noteLateLoad } from '../plugins/speedStats';
 import useHeavyAnimation from './useHeavyAnimation';
 import useLastCallback from './useLastCallback';
 
@@ -38,6 +39,7 @@ export function useIntersectionObserver({
   margin,
   threshold,
   isDisabled,
+  checkMs,
 }: {
   rootRef: ElementRef<HTMLDivElement>;
   throttleMs?: number;
@@ -47,6 +49,8 @@ export function useIntersectionObserver({
   margin?: number | string;
   threshold?: number | number[];
   isDisabled?: boolean;
+  /** How often to look for shown targets without waiting for the browser: Safari is late with its reports under load */
+  checkMs?: number;
 }, rootCallback?: RootCallback): Response {
   const controllerRef = useRef<IntersectionController>();
   const rootCallbackRef = useRef<RootCallback>();
@@ -91,6 +95,7 @@ export function useIntersectionObserver({
   function initController() {
     const callbacks = new Map<HTMLElement, CallbackManager<TargetCallback>>();
     const entriesAccumulator = new Map<Element, IntersectionObserverEntry>();
+    const reportedStates = new Map<Element, boolean>();
 
     let observerCallback: typeof observerCallbackSync;
     if (typeof throttleScheduler === 'function') {
@@ -139,6 +144,7 @@ export function useIntersectionObserver({
 
       if (!callbackManager.hasCallbacks()) {
         callbacks.delete(element);
+        reportedStates.delete(element);
       }
     }
 
@@ -146,6 +152,7 @@ export function useIntersectionObserver({
       (entries) => {
         entries.forEach((entry) => {
           entriesAccumulator.set(entry.target, entry);
+          reportedStates.set(entry.target, entry.isIntersecting);
         });
 
         if (freezeFlagsRef.current) {
@@ -161,7 +168,32 @@ export function useIntersectionObserver({
       },
     );
 
+    function checkTargets() {
+      const { root } = observer;
+      if (freezeFlagsRef.current || document.hidden || !(root instanceof HTMLElement) || !root.isConnected) return;
+
+      const rootRect = root.getBoundingClientRect();
+      if (!rootRect.height || rootRect.right <= 0 || rootRect.left >= window.innerWidth) return;
+
+      const gap = typeof margin === 'number' ? margin : 0;
+      let hasChanges = false;
+      callbacks.forEach((_, target) => {
+        if (reportedStates.get(target)) return;
+        const rect = target.getBoundingClientRect();
+        if (!rect.height || rect.bottom <= rootRect.top - gap || rect.top >= rootRect.bottom + gap) return;
+
+        hasChanges = true;
+        noteLateLoad();
+        reportedStates.set(target, true);
+        entriesAccumulator.set(target, { target, isIntersecting: true } as unknown as IntersectionObserverEntry);
+      });
+      if (hasChanges) observerCallback();
+    }
+
+    const checkTimer = checkMs ? window.setInterval(checkTargets, checkMs) : undefined;
+
     function destroy() {
+      window.clearInterval(checkTimer);
       callbacks.clear();
       observer.disconnect();
       entriesAccumulator.clear();

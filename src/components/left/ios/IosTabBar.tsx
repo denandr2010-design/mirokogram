@@ -11,6 +11,8 @@ import { getIsFeatureOn, getShownLayout } from '../../../plugins/features';
 import useFeatures from './useFeatures';
 import useGlassLens from './useGlassLens';
 
+import useChatSelection from '../main/hooks/useChatSelection';
+
 import Icon from '../../common/icons/Icon';
 import UnreadCounter from '../../common/UnreadCounter';
 
@@ -38,6 +40,7 @@ const IosTabBar = ({
   const innerRef = useRef<HTMLDivElement>();
 
   useFeatures();
+  const isSelecting = Boolean(useChatSelection());
 
   const isEnabled = getIsFeatureOn('iosUi');
   const isSettings = contentKey === LeftColumnContent.Settings;
@@ -45,7 +48,7 @@ const IosTabBar = ({
   const isRootScreen = isChats || contentKey === LeftColumnContent.Calls || contentKey === LeftColumnContent.News
     || contentKey === LeftColumnContent.Music
     || (isSettings && (settingsScreen === undefined || settingsScreen === SettingsScreens.Main));
-  const isShown = isRootScreen && !isChatOpen && !isPanelOpen;
+  const isShown = isRootScreen && !isChatOpen && !isPanelOpen && !isSelecting;
 
   function handleChatsClick() {
     if (isChats) {

@@ -172,6 +172,68 @@ body.mg-snow {
     background-size: 29rem 34rem;
     animation-duration: 15s;
   }
+
+  &[data-calm]::before,
+  &[data-calm]::after {
+    animation-play-state: paused;
+  }
+}
+
+// Safari keeps moving what is behind an open chat
+@media (max-width: 600px) {
+  #Main:not(.left-column-open, .left-column-animating) #LeftColumn * {
+    animation-play-state: paused !important;
+  }
+}
+
+// Chats marked in the list
+
+.Chat .mg-choice {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+
+  width: 1.375rem;
+  height: 1.375rem;
+  margin-inline: -1.375rem 0;
+  border: 0.125rem solid var(--color-text-secondary);
+  border-radius: 50%;
+
+  font-size: 1rem;
+  color: transparent;
+
+  opacity: 0;
+
+  // A dozen rows move once, when the choice begins
+  // stylelint-disable-next-line plugin/no-low-performance-animation-properties
+  transition: margin 0.25s cubic-bezier(0.33, 1, 0.68, 1), opacity 0.2s;
+
+  body.no-page-transitions & {
+    transition: none;
+  }
+}
+
+.Chat.mg-selecting {
+  .mg-choice {
+    margin-inline: 0.125rem 0.75rem;
+    opacity: 1;
+  }
+
+  .mg-choice-off {
+    opacity: 0;
+  }
+}
+
+.Chat.mg-chosen {
+  .mg-choice {
+    border-color: var(--color-primary);
+    color: #fff;
+    background-color: var(--color-primary);
+  }
+
+  .ListItem-button {
+    background-color: color-mix(in srgb, var(--color-primary) 12%, var(--color-background)) !important;
+  }
 }
 
 // Menu of a message

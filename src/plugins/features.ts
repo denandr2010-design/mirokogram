@@ -3,10 +3,12 @@ import type { IconName } from '../types/icons';
 import { requestMeasure, requestMutation } from '../lib/fasterdom/fasterdom';
 import { IS_IOS } from '../util/browser/windowEnvironment';
 import { buildAccentRule } from './accent';
+import { initCalmScroll } from './calmScroll';
 import { applyIconSet, ICON_SET_OPTIONS } from './iconSets';
 import { initIosViewport } from './iosViewport';
 import { buildLayoutStyles, LAYOUT_ITEMS, type LayoutKey, readLayout, writeLayout } from './layoutItems';
 import { loadOwnFont } from './ownFont';
+import { initSpeedReport } from './speedStats';
 
 // Optional extras in the spirit of exteraGram and other mods. They live in this browser and are off by default,
 // except for the iPhone look on iPhones.
@@ -996,6 +998,8 @@ function applyValues(newValues: Record<string, FeatureValue>) {
 
 export function initFeatures() {
   initIosViewport();
+  initCalmScroll();
+  initSpeedReport();
   void loadOwnFont();
   applyFeatures();
   document.addEventListener('visibilitychange', updateWakeLock);

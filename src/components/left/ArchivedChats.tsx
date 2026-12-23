@@ -22,6 +22,7 @@ import Button from '../ui/Button';
 import DropdownMenu from '../ui/DropdownMenu';
 import MenuItem from '../ui/MenuItem';
 import ChatList from './main/ChatList';
+import ChatSelectionBar from './main/ChatSelectionBar';
 import ForumPanel from './main/forum/ForumPanel';
 
 import './ArchivedChats.scss';
@@ -164,6 +165,7 @@ const ArchivedChats = ({
           onCloseAnimationEnd={handleForumPanelAnimationEnd}
         />
       )}
+      <ChatSelectionBar isActive={isActive} isArchive />
     </div>
   );
 };

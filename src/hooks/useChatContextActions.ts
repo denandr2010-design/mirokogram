@@ -39,6 +39,7 @@ const useChatContextActions = ({
   handleUnmute,
   handleChatFolderChange,
   handleReport,
+  handleSelect,
 }: {
   chat: ApiChat | undefined;
   user: ApiUser | undefined;
@@ -57,6 +58,7 @@ const useChatContextActions = ({
   handleUnmute?: NoneToVoidFunction;
   handleChatFolderChange: NoneToVoidFunction;
   handleReport?: NoneToVoidFunction;
+  handleSelect?: NoneToVoidFunction;
 }, isInSearch = false) => {
   const {
     toggleChatPinned,
@@ -239,13 +241,18 @@ const useChatContextActions = ({
       canManageListPlacement && actionPin,
       !isSelf && actionMute,
       !isSelf && !isServiceNotifications && !isInFolder && canManageListPlacement && actionArchive,
+      handleSelect && !isSelf && !isServiceNotifications && {
+        title: 'Выбрать',
+        icon: 'select',
+        handler: handleSelect,
+      },
       actionReport,
       actionDelete,
     ]);
   }, [
     chat, isPreview, lang, isSavedDialog, isResolvedPinned, deleteTitle, handleDelete, canChangeFolder,
     handleChatFolderChange, isMuted, handleUnmute, handleMute, isInSearch, chatReadState, topicsReadStates,
-    handleReport, user, folderId, isSelf, isServiceNotifications, currentUserId, isInCommunityPanel,
+    handleReport, handleSelect, user, folderId, isSelf, isServiceNotifications, currentUserId, isInCommunityPanel,
     isLinkedCommunityCollapsed,
   ]);
 

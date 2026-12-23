@@ -49,6 +49,7 @@ import { formatCountdown } from '../../../util/dates/duration';
 import { isUserId } from '../../../util/entities/ids';
 import { getChatFolderIds } from '../../../util/folderManager';
 import { createLocationHash } from '../../../util/routing';
+import { getCanChooseChat, startChatSelection, toggleChosenChat } from '../../../plugins/chatSelection';
 
 import { useSelectorSignal, useShallowSelector } from '../../../hooks/data/useSelector';
 import useAppLayout from '../../../hooks/useAppLayout';
@@ -62,6 +63,7 @@ import useLastCallback from '../../../hooks/useLastCallback';
 import { getPeerColorClass } from '../../../hooks/usePeerColor';
 import useShowTransitionDeprecated from '../../../hooks/useShowTransitionDeprecated';
 import useChatListEntry from './hooks/useChatListEntry';
+import { useIsChatChosen } from './hooks/useChatSelection';
 import useCommunityMembers from './hooks/useCommunityMembers';
 import useTopicsReadStates from './hooks/useTopicsReadStates';
 
@@ -203,6 +205,9 @@ const Chat = ({
   });
 
   const { isMobile } = useAppLayout();
+  const withSelection = !isSavedDialog && !isPreview && !isInCommunityPanel;
+  const isChosen = useIsChatChosen(chatId, !withSelection);
+  const isSelecting = isChosen !== undefined;
   const [isDeleteModalOpen, openDeleteModal, closeDeleteModal] = useFlag();
   const [isMuteModalOpen, openMuteModal, closeMuteModal] = useFlag();
   const [isChatFolderModalOpen, openChatFolderModal, closeChatFolderModal] = useFlag();
@@ -323,6 +328,12 @@ const Chat = ({
   });
 
   const handleClick = useLastCallback((e: React.MouseEvent) => {
+    if (isSelecting) {
+      e.preventDefault();
+      toggleChosenChat(chatId);
+      return;
+    }
+
     if (e.altKey && !isSavedDialog && !isForum && !isPreview && !isCommunity) {
       e.preventDefault();
       openQuickPreview({ id: chatId });
@@ -383,6 +394,8 @@ const Chat = ({
     reportMessages({ chatId: chat.id, messageIds: [] });
   });
 
+  const handleSelect = useLastCallback(() => startChatSelection(chatId));
+
   const contextActions = useChatContextActions({
     chat,
     user,
@@ -391,6 +404,7 @@ const Chat = ({
     handleUnmute,
     handleChatFolderChange,
     handleReport,
+    handleSelect: withSelection ? handleSelect : undefined,
     folderId,
     isPinned,
     isMuted,
@@ -462,6 +476,8 @@ const Chat = ({
     isUserId(chatId) && !user?.isSelf && `mg-r${chatId}`,
     isCommunity && 'community',
     areTagsEnabled && withTags && 'chat-item-with-tags',
+    isSelecting && 'mg-selecting',
+    isChosen && 'mg-chosen',
     className,
   );
 
@@ -470,10 +486,19 @@ const Chat = ({
       ref={ref}
       className={chatClassName}
       testId={`chat-item-${chatId}`}
-      href={href}
+      href={isSelecting ? undefined : href}
       style={offsetTop !== undefined ? `top: ${offsetTop}px` : undefined}
       ripple={!isForum && !isMobile}
-      contextActions={contextActions}
+      contextActions={isSelecting ? undefined : contextActions}
+      leftElement={withSelection ? (
+        <span
+          className={buildClassName('mg-choice', isSelecting && !getCanChooseChat(chatId) && 'mg-choice-off')}
+          role={isSelecting ? 'checkbox' : undefined}
+          aria-checked={isChosen}
+        >
+          <Icon name="check" />
+        </span>
+      ) : undefined}
       withPortalForMenu
       onClick={handleClick}
       onFileHoverOpen={openChatEntry}
@@ -486,7 +511,7 @@ const Chat = ({
             isSavedDialog={isSavedDialog}
             size={isPreview ? 'medium' : 'large'}
             asMessageBubble={isMonoforum}
-            withStory={!user?.isSelf && !isMonoforum}
+            withStory={!user?.isSelf && !isMonoforum && !isSelecting}
             withStoryGap={isAvatarOnlineShown || Boolean(chat.subscriptionUntil) || shouldShowAutoDeleteBadge}
             storyGapPercent={shouldShowAutoDeleteBadge ? AUTO_DELETE_STORY_GAP_PERCENT : undefined}
             storyViewerOrigin={StoryViewerOrigin.ChatList}
@@ -520,7 +545,7 @@ const Chat = ({
             isSelected={isSelected}
             isOnAvatar
           />
-          {!noCommunityChevron && !hasAvatarCornerBadge && Boolean(chat.linkedCommunityId) && (
+          {!noCommunityChevron && !isSelecting && !hasAvatarCornerBadge && Boolean(chat.linkedCommunityId) && (
             <div
               className="avatar-community-chevron"
               role="button"

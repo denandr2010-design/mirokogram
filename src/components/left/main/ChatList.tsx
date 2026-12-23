@@ -1,5 +1,5 @@
 import {
-  memo, useLayoutEffect, useMemo, useRef, useState,
+  memo, useEffect, useLayoutEffect, useMemo, useRef, useState,
 } from '@teact';
 import { getActions } from '../../../global';
 
@@ -16,10 +16,12 @@ import {
   SAVED_FOLDER_ID,
 } from '../../../config';
 import buildClassName from '../../../util/buildClassName';
-import { filterHiddenDialogs } from '../../../plugins/pluginRules';
-import usePluginRules from '../../../plugins/usePluginRules';
 import { getOrderKey, getPinnedChatsCount } from '../../../util/folderManager';
 import resetScroll from '../../../util/resetScroll';
+import { setShownChats } from '../../../plugins/chatSelection';
+import { filterHiddenDialogs } from '../../../plugins/pluginRules';
+import usePluginRules from '../../../plugins/usePluginRules';
+import { REM } from '../../common/helpers/mediaDimensions';
 import { ARCHIVE_ANIMATION_ID } from './hooks';
 
 import usePeerStoriesPolling from '../../../hooks/polling/usePeerStoriesPolling';
@@ -33,6 +35,7 @@ import useKeyboardShortcuts from '../../../hooks/useKeyboardShortcuts';
 import useLastCallback from '../../../hooks/useLastCallback';
 import usePreviousDeprecated from '../../../hooks/usePreviousDeprecated';
 import useChatListViewReports from './hooks/useChatListViewReports';
+import useChatSelection from './hooks/useChatSelection';
 import useOrderDiff from './hooks/useOrderDiff';
 
 import InfiniteScroll from '../../ui/InfiniteScroll';
@@ -65,6 +68,7 @@ type OwnProps = {
 };
 
 const INTERSECTION_THROTTLE = 200;
+const SELECTION_BAR_SPACE = 7 * REM;
 
 const ChatList = ({
   className,
@@ -110,9 +114,16 @@ const ChatList = ({
   const folderOrderedIds = useFolderManagerForOrderedIds(resolvedFolderId);
   const unreadOrderedIds = useFolderManagerForUnreadOrderedIds(resolvedFolderId, !isUnreadOnly);
   usePluginRules();
+  const isSelecting = Boolean(useChatSelection());
   const shownIds = filterHiddenDialogs(isUnreadOnly ? unreadOrderedIds : folderOrderedIds);
-  const orderedIds = useMemo(() => shownIds, [shownIds?.join()]);
+  const shownIdsKey = shownIds?.join();
+  // eslint-disable-next-line react-hooks-static-deps/exhaustive-deps
+  const orderedIds = useMemo(() => shownIds, [shownIdsKey]);
   usePeerStoriesPolling(orderedIds);
+
+  useEffect(() => {
+    if (isActive && !isSaved) setShownChats(orderedIds || [], isArchived);
+  }, [isActive, isArchived, isSaved, orderedIds]);
 
   const chatsHeight = (orderedIds?.length || 0) * CHAT_HEIGHT_PX;
   const archiveHeight = shouldDisplayArchive
@@ -232,7 +243,7 @@ const ChatList = ({
     });
   }
 
-  const totalHeight = chatsHeight + archiveHeight + panesHeight;
+  const totalHeight = chatsHeight + archiveHeight + panesHeight + (isSelecting ? SELECTION_BAR_SPACE : 0);
 
   return (
     <InfiniteScroll

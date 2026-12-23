@@ -4,7 +4,7 @@ import { getActions } from '../../../global';
 import type { MessageListType, ThreadId } from '../../../types';
 import type { OnIntersectPinnedMessage } from './usePinnedMessage';
 
-import { IS_ANDROID } from '../../../util/browser/windowEnvironment';
+import { IS_ANDROID, IS_IOS } from '../../../util/browser/windowEnvironment';
 import { unique } from '../../../util/iteratees';
 
 import useAppLayout from '../../../hooks/useAppLayout';
@@ -14,6 +14,7 @@ import useBackgroundMode, { isBackgroundModeActive } from '../../../hooks/window
 
 const INTERSECTION_THROTTLE_FOR_READING = 150;
 const INTERSECTION_THROTTLE_FOR_MEDIA = IS_ANDROID ? 1000 : 350;
+const LOADING_CHECK_INTERVAL = IS_IOS ? 700 : undefined;
 
 export default function useMessageObservers({
   type,
@@ -148,6 +149,7 @@ export default function useMessageObservers({
     rootRef: containerRef,
     throttleMs: INTERSECTION_THROTTLE_FOR_MEDIA,
     margin: INTERSECTION_MARGIN_FOR_LOADING,
+    checkMs: LOADING_CHECK_INTERVAL,
   });
 
   const { observe: observeIntersectionForPlaying } = useIntersectionObserver({

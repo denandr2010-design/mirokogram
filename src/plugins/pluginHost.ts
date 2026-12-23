@@ -20,6 +20,7 @@ import parseHtmlAsFormattedText from '../util/text/parseHtmlAsFormattedText';
 import { callApi } from '../api/gramjs';
 import buildAttachment from '../components/middle/composer/helpers/buildAttachment';
 import { type AndroidTheme, getAndroidTheme } from './androidTheme';
+import { getIsScrolling } from './calmScroll';
 import { clearKeptMessages, getKeptMessages } from './deletedMessages';
 import { getIsFeatureOn, setFeature } from './features';
 import { handleNativeCore, stopNativeCores } from './nativeCores';
@@ -497,7 +498,7 @@ function sendHookNames() {
 }
 
 function syncState() {
-  if (!stateSyncTimer) return;
+  if (!stateSyncTimer || getIsScrolling()) return;
   const global = getGlobal();
   const { active, archived } = global.chats.listIds;
   const dialogs: ReturnType<typeof buildDialogState>[] = [];

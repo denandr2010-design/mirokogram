@@ -13,6 +13,7 @@ import {
   subscribeToFeatures,
 } from '../../../plugins/features';
 import { askInDialog, getPlugins, showPluginDialog } from '../../../plugins/pluginHost';
+import { buildSpeedReport } from '../../../plugins/speedReport';
 
 import useForceUpdate from '../../../hooks/useForceUpdate';
 import useHistoryBack from '../../../hooks/useHistoryBack';
@@ -67,6 +68,16 @@ const SettingsFeatures = ({ isActive, onReset }: OwnProps) => {
     } catch {
       showNotification({ message: 'Это не похоже на настройки функций' });
     }
+  });
+
+  const handleSpeedReport = useLastCallback(async () => {
+    const report = buildSpeedReport();
+    const { button } = await showPluginDialog({
+      title: 'Отчёт о скорости', message: report, positive: 'Скопировать', negative: 'Закрыть',
+    });
+    if (button !== -1) return;
+    copyTextToClipboard(report);
+    showNotification({ message: 'Отчёт скопирован' });
   });
 
   const handleReset = useLastCallback(async () => {
@@ -143,6 +154,13 @@ const SettingsFeatures = ({ isActive, onReset }: OwnProps) => {
               subtitle="Группы и каналы, где ты владелец или админ"
               dividerInset={RowDividerInset.IconCompact}
               onClick={createAdminFolder}
+            />
+            <Row
+              before={<RowIcon name="stats" color="green" />}
+              title="Отчёт о скорости"
+              subtitle="Если что-то тормозит. Чатов и сообщений в нём нет"
+              dividerInset={RowDividerInset.IconCompact}
+              onClick={handleSpeedReport}
             />
           </Island>
 

@@ -20,6 +20,7 @@ import { buildCollectionByKey } from '../util/iteratees';
 import { isLocalMessageId } from '../util/keys/messageKey';
 import { pause } from '../util/schedulers';
 import { callApi } from '../api/gramjs';
+import { getIsScrolling } from './calmScroll';
 import { getIsFeatureOn, subscribeToFeatures } from './features';
 
 // A person can delete a private chat for both sides. By that time it is too late to load it, so what has been seen of
@@ -107,6 +108,7 @@ export function initKeptChats() {
 function copyChats() {
   const global = getGlobal();
   if (!getIsOn() || !global.currentUserId || !isCurrentTabMaster()) return;
+  if (getIsScrolling() && !document.hidden) return;
   Object.entries(global.messages.byChatId).forEach(([chatId, { byId }]) => {
     if (copiedMessages.get(chatId) === byId || !getCanCopyChat(global, chatId)) return;
     copiedMessages.set(chatId, byId);

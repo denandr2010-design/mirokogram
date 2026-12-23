@@ -5,6 +5,9 @@ import { getActions, withGlobal } from '../../../global';
 import { LeftColumnContent } from '../../../types';
 
 import { selectIsCurrentUserPremium } from '../../../global/selectors';
+import { getAreAllChosen, stopChatSelection, toggleAllChats } from '../../../plugins/chatSelection';
+
+import useChatSelection from '../main/hooks/useChatSelection';
 
 import Icon from '../../common/icons/Icon';
 import StoryToggler from '../../story/StoryToggler';
@@ -23,6 +26,25 @@ type StateProps = {
 
 const IosChatsTitle = ({ menu, status, isPremium }: OwnProps & StateProps) => {
   const { openLeftColumnContent } = getActions();
+  const chosenIds = useChatSelection();
+
+  if (chosenIds) {
+    return (
+      <div className={styles.root}>
+        <div className={styles.side}>
+          <button type="button" className="ios-pill-button" onClick={toggleAllChats}>
+            {getAreAllChosen() ? 'Снять' : 'Все'}
+          </button>
+        </div>
+        <div className={styles.center}>
+          <span className={styles.title}>{chosenIds.size ? `Выбрано: ${chosenIds.size}` : 'Выбери чаты'}</span>
+        </div>
+        <div className={styles.side}>
+          <button type="button" className="ios-pill-button" onClick={stopChatSelection}>Готово</button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={styles.root}>

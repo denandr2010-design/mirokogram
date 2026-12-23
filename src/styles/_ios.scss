@@ -1167,7 +1167,7 @@ html.ios-gap {
         mask-image: linear-gradient(var(--chat-shade-direction), #000 45%, rgb(0 0 0 / 70%) 70%, transparent);
       }
 
-      &:not(.no-glass-effect) :is(.messages-layout, .middle-column-footer)::before {
+      &:not(.no-glass-effect) :is(.messages-layout, .middle-column-footer):not([data-calm])::before {
         backdrop-filter: blur(0.625rem);
       }
 

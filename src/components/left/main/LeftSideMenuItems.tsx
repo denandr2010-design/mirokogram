@@ -31,6 +31,7 @@ import { IS_MULTIACCOUNT_SUPPORTED, IS_TAURI } from '../../../util/browser/globa
 import { getPromptInstall } from '../../../util/installPrompt';
 import { switchPermanentWebVersion } from '../../../util/permanentWebVersion';
 import { getSystemTheme } from '../../../util/systemTheme';
+import { startChatSelection } from '../../../plugins/chatSelection';
 
 import useFlag from '../../../hooks/useFlag';
 import { useFolderManagerForUnreadCounters } from '../../../hooks/useFolderManager';
@@ -209,6 +210,7 @@ const LeftSideMenuItems = ({
       >
         {lang('MenuSavedMessages')}
       </MenuItem>
+      <MenuItem icon="select" onClick={() => startChatSelection()}>Выбрать чаты</MenuItem>
       {archiveSettings.isHidden && (
         <MenuItem
           icon="archive"

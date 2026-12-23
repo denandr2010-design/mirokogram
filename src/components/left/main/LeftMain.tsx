@@ -12,19 +12,23 @@ import { selectCommunityPanelId } from '../../../global/selectors';
 import { IS_TAURI } from '../../../util/browser/globalEnvironment';
 import { IS_TOUCH_ENV } from '../../../util/browser/windowEnvironment';
 import buildClassName from '../../../util/buildClassName';
+import { getIsFeatureOn } from '../../../plugins/features';
 
 import useSelector from '../../../hooks/data/useSelector';
 import useInterval from '../../../hooks/schedulers/useInterval';
+import useAppLayout from '../../../hooks/useAppLayout';
 import useForumPanelRender from '../../../hooks/useForumPanelRender';
 import useLang from '../../../hooks/useLang';
 import useLastCallback from '../../../hooks/useLastCallback';
 import useShowTransitionDeprecated from '../../../hooks/useShowTransitionDeprecated';
+import useChatSelection from './hooks/useChatSelection';
 
 import Button from '../../ui/Button';
 import Transition from '../../ui/Transition';
 import NewChatButton from '../NewChatButton';
 import LeftSearch from '../search/LeftSearch.async';
 import ChatFolders from './ChatFolders';
+import ChatSelectionBar from './ChatSelectionBar';
 import CommunityPanel from './community/CommunityPanel';
 import ContactList from './ContactList.async';
 import ForumPanel from './forum/ForumPanel';
@@ -96,6 +100,9 @@ const LeftMain = ({
     shouldRender: shouldRenderUpdateButton,
     transitionClassNames: updateButtonClassNames,
   } = useShowTransitionDeprecated(isAppUpdateAvailable || Boolean(tauriUpdate));
+
+  const { isMobile } = useAppLayout();
+  const isSelecting = Boolean(useChatSelection());
 
   const isMouseInsideRef = useRef(false);
 
@@ -271,11 +278,15 @@ const LeftMain = ({
         />
       )}
       <NewChatButton
-        isShown={isNewChatButtonShown}
+        isShown={isNewChatButtonShown && !isSelecting}
         onNewPrivateChat={handleSelectContacts}
         onNewChannel={handleSelectNewChannel}
         onNewGroup={handleSelectNewGroup}
         isAccountFrozen={isAccountFrozen}
+      />
+      <ChatSelectionBar
+        isActive={content === LeftColumnContent.ChatList}
+        isTitleShown={isMobile && getIsFeatureOn('iosUi')}
       />
     </div>
   );
