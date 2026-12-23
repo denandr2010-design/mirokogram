@@ -308,21 +308,31 @@ $curve: cubic-bezier(0.32, 0.72, 0, 1);
   }
 }
 
-.bar {
+.bar,
+.camera {
   height: 3.75rem;
   border: 0;
   border-radius: 1.875rem;
 
   @include ios-glass.surface;
+
+  // Icons get lost on bright photos under a clear glass
+  :global(body) & {
+    background: rgb(44 46 51 / 90%);
+  }
+
+  :global(html.theme-light) & {
+    background: rgb(255 255 255 / 90%);
+  }
 }
 
+// The open tab has a name, and the others are icons only
 .bar {
   scrollbar-width: none;
 
   overflow: auto hidden;
   display: flex;
   flex: 1;
-  gap: 0.125rem;
   align-items: center;
 
   min-width: 0;
@@ -331,9 +341,6 @@ $curve: cubic-bezier(0.32, 0.72, 0, 1);
   :global(.MenuItem),
   .barItem {
     display: flex;
-    flex: 1 0 4.5rem;
-    flex-direction: column;
-    gap: 0.0625rem;
     align-items: center;
     justify-content: center;
 
@@ -342,10 +349,22 @@ $curve: cubic-bezier(0.32, 0.72, 0, 1);
     margin: 0;
     padding: 0;
     border-radius: 1.5625rem;
+  }
 
-    font-size: 0.6875rem;
+  :global(.MenuItem) {
+    flex: 1 0 2.5rem;
+    // The name stays for a screen reader
+    font-size: 0;
+  }
+
+  .barItem {
+    flex: none;
+    gap: 0.375rem;
+
+    padding: 0 0.75rem 0 0.625rem;
+
+    font-size: 1rem;
     font-weight: var(--font-weight-medium);
-    line-height: 0.875rem;
     white-space: nowrap;
   }
 
@@ -365,50 +384,24 @@ $curve: cubic-bezier(0.32, 0.72, 0, 1);
 
   .active {
     color: var(--color-primary);
-    background-color: color-mix(in srgb, var(--color-text) 10%, transparent);
+    background-color: color-mix(in srgb, var(--color-primary) 18%, transparent);
   }
 }
 
-// As in the native sheet, the camera takes two rows
 .camera {
-  position: relative;
-
-  overflow: hidden;
   display: grid;
-  grid-row: span 2;
+  flex: none;
   place-items: center;
 
-  aspect-ratio: 1 / 2;
+  width: 3.75rem;
   padding: 0;
-  border: 0;
 
-  font-size: 2.25rem;
-  color: #fff;
+  font-size: 1.625rem;
+  color: var(--color-text);
 
-  background-color: #000;
   outline: none;
 
-  > :global(.icon) {
-    position: relative;
-    filter: drop-shadow(0 0 4px rgb(0 0 0 / 60%));
-  }
-}
-
-.live {
-  position: absolute;
-  inset: 0;
-
-  width: 100%;
-  height: 100%;
-
-  opacity: 0;
-  object-fit: cover;
-
-  transition: opacity 0.4s;
-
-  &.shown {
-    opacity: 1;
-  }
+  @include ios-glass.pressable;
 }
 
 .caption {

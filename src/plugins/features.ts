@@ -864,12 +864,6 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
   title: 'Отправка',
   features: [
     {
-      key: 'liveCamera',
-      type: 'switch',
-      title: 'Живая камера в галерее',
-      description: 'Для неё айфон спрашивает доступ к камере',
-    },
-    {
       key: 'smartInput',
       type: 'switch',
       title: 'Умная строка ввода',
@@ -940,7 +934,7 @@ const BODY_CLASS_PREFIX = 'mg-';
 const EDITOR_KEYS = ['decorList', 'listAvatar', 'chatAvatar', 'profileBlocks'];
 const DEFAULT_VALUES: Record<string, FeatureValue> = {
   rainSplashes: true,
-  iosUi: IS_IOS, motion: IS_IOS, typingMotion: IS_IOS, menuBlur: IS_IOS, liveCamera: IS_IOS, chatShade: IS_IOS,
+  iosUi: IS_IOS, motion: IS_IOS, typingMotion: IS_IOS, menuBlur: IS_IOS, chatShade: IS_IOS,
   bannerInList: true, othersLooks: true, othersMedia: true, looksGuard: true, mgBadges: true,
   keepChats: true, saveEdits: true, quoteDeleted: true, messageFilters: true, menuHideSender: true,
 };

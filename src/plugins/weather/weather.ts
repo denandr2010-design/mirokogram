@@ -37,7 +37,8 @@ const GLOW_SIZE = 100;
 const FIXED_SURFACES = [
   '.ios-pill-button', '.LeftMainHeader .SearchInput', '#LeftColumn .TabList', '.ios-tab-bar',
   '.MiddleHeader .back-button', '.MiddleHeader .info', '.middle-column-footer .composer-wrapper',
-  '.middle-column-footer .main-button', '.Modal.open .modal-dialog', '.Menu .bubble.open', '.Notification',
+  '.middle-column-footer .main-button',
+  '.Modal.open .modal-dialog', '[role="dialog"]', '.Menu .bubble.open', '.Notification',
 ].join();
 const MOVING_SURFACES = '.MessageList .message-content.has-solid-background';
 
@@ -250,8 +251,12 @@ function animateSplash(element: HTMLElement, x: number, y: number) {
 function findSurfaces() {
   const surfaces: Surface[] = [];
   const selector = isScrolling ? FIXED_SURFACES : `${FIXED_SURFACES},${MOVING_SURFACES}`;
+  const dialog = [...document.querySelectorAll('[role="dialog"]')].pop();
+  const dialogTop = dialog?.getBoundingClientRect().top;
   document.querySelectorAll<HTMLElement>(selector).forEach((element) => {
     const { left, right, top, width, height } = element.getBoundingClientRect();
+    // Covered with a sheet
+    if (dialogTop && top > dialogTop && !dialog.contains(element)) return;
     if (width < MIN_SURFACE_WIDTH || right <= 0 || left >= window.innerWidth || top <= 0
       || top >= window.innerHeight) return;
     const radius = parseFloat(getComputedStyle(element).borderTopLeftRadius) || 0;

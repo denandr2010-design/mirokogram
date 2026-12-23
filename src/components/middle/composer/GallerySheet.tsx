@@ -23,7 +23,6 @@ import useShowTransitionDeprecated from '../../../hooks/useShowTransitionDepreca
 
 import Icon from '../../common/icons/Icon';
 import Portal from '../../ui/Portal';
-import GalleryCamera from './GalleryCamera';
 import TelegramPhotoThumb from './TelegramPhotoThumb';
 
 import styles from './GallerySheet.module.scss';
@@ -267,7 +266,6 @@ const GallerySheet = ({
             </div>
           )}
           <div className={buildClassName(styles.grid, 'custom-scroll')} onScroll={handleScroll}>
-            <GalleryCamera isActive={isOpen} onClick={handleCamera} />
             <button type="button" className={styles.action} disabled={isAdding} onClick={handleAdd}>
               <Icon name={isAdding ? 'reload' : 'add'} className={isAdding ? styles.spinning : undefined} />
               {isAdding ? 'Добавляю' : 'Из айфона'}
@@ -313,6 +311,9 @@ const GallerySheet = ({
                 </div>
                 {children}
               </div>
+              <button type="button" className={styles.camera} aria-label="Камера" onClick={handleCamera}>
+                <Icon name="camera" />
+              </button>
             </div>
           ) : (
             <div className={styles.footer}>
