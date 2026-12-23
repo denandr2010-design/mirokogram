@@ -179,6 +179,77 @@ body.mg-snow {
   }
 }
 
+// Rain, its pictures and movement come from `weather.ts`
+
+.mg-rain {
+  pointer-events: none;
+
+  position: fixed;
+  z-index: 10000;
+  inset: 0;
+
+  overflow: hidden;
+
+  // Flashes are white, so they need clouds, most of all in the light theme
+  &.mg-storm {
+    background: linear-gradient(rgb(52 62 80 / 46%), rgb(52 62 80 / 12%) 34%, transparent 58%) no-repeat;
+
+    html.theme-dark & {
+      background-image: linear-gradient(rgb(70 84 110 / 22%), transparent 42%);
+    }
+  }
+}
+
+.mg-rain-wind {
+  position: absolute;
+  inset: 0;
+}
+
+.mg-rain-layer {
+  will-change: transform;
+  position: absolute;
+  transform-origin: 0 0;
+}
+
+// Rain can't stand still like snow does, so it gives way to scrolling altogether. The clouds stay
+body[data-calm]:not(.mg-rainAlways) :is(.mg-rain-wind, .mg-splash) {
+  display: none;
+}
+
+.mg-splash {
+  will-change: transform, opacity;
+
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 50% 100%;
+
+  opacity: 0;
+  background-size: 100% 100%;
+}
+
+.mg-flash {
+  will-change: transform, opacity;
+
+  position: absolute;
+  top: 0;
+  left: 0;
+
+  width: 100px;
+  height: 100px;
+
+  opacity: 0;
+  background:
+    radial-gradient(
+      closest-side,
+      rgb(255 255 255 / 100%),
+      rgb(248 250 255 / 72%) 25%,
+      rgb(236 242 255 / 28%) 55%,
+      rgb(228 236 255 / 7%) 80%,
+      transparent
+    );
+}
+
 // Safari keeps moving what is behind an open chat
 @media (max-width: 600px) {
   #Main:not(.left-column-open, .left-column-animating) #LeftColumn * {

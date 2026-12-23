@@ -2,6 +2,7 @@ import type { IconName } from '../types/icons';
 
 import { requestMeasure, requestMutation } from '../lib/fasterdom/fasterdom';
 import { IS_IOS } from '../util/browser/windowEnvironment';
+import { applyWeather, type RainPower, type StormPace, type Weather } from './weather/weather';
 import { buildAccentRule } from './accent';
 import { initCalmScroll } from './calmScroll';
 import { applyIconSet, ICON_SET_OPTIONS } from './iconSets';
@@ -59,6 +60,7 @@ export type FeatureSection = {
   features: Feature[];
 };
 
+const RAIN_SLANT_DEFAULT = 14;
 const NAME_FONT_OPTIONS: Options = [
   ['', 'Как у всех'], ['yeseva', 'Засечки'], ['playfair', 'Журнал'], ['lobster', 'Лобстер'], ['pacifico', 'Пляж'],
   ['marck', 'Перо'], ['caveat', 'От руки'], ['neucha', 'Маркер'], ['comfortaa', 'Круглый'], ['unbounded', 'Широкий'],
@@ -94,7 +96,7 @@ export const FEATURE_PAGES: FeaturePage[] = [
     key: 'look',
     group: 'design',
     title: 'Оформление',
-    subtitle: 'Цвета, иконки, стекло, свой CSS',
+    subtitle: 'Цвета, погода, иконки, стекло, свой CSS',
     icon: 'brush',
     color: 'purple',
   },
@@ -256,9 +258,48 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
       unit: 'px',
     },
     { key: 'accentSwitches', type: 'switch', title: 'Переключатели цвета акцента' },
-    { key: 'snow', type: 'switch', title: 'Снег', description: 'Падает поверх приложения и не мешает нажимать' },
     {
       key: 'customCss', type: 'text', title: 'Свой CSS', placeholder: '.Message { opacity: 0.9 }',
+    },
+  ],
+}, {
+  page: 'look',
+  title: 'Погода',
+  features: [
+    {
+      key: 'weather',
+      type: 'select',
+      title: 'Осадки',
+      description: 'Не мешает нажимать',
+      options: [['', 'Нет'], ['snow', 'Снег'], ['rain', 'Дождь'], ['storm', 'Дождь с грозой']],
+    },
+    {
+      key: 'rainPower',
+      type: 'select',
+      title: 'Сила дождя',
+      options: [['', 'Обычный'], ['light', 'Моросит'], ['heavy', 'Ливень']],
+    },
+    {
+      key: 'rainSlant', type: 'slider', title: 'Наклон дождя',
+      min: -35, max: 35, step: 1, defaultValue: RAIN_SLANT_DEFAULT, unit: '°',
+    },
+    {
+      key: 'rainSplashes',
+      type: 'switch',
+      title: 'Брызги',
+      description: 'Капли разбиваются о сообщения, кнопки и низ экрана',
+    },
+    {
+      key: 'rainAlways',
+      type: 'switch',
+      title: 'Не прятать дождь при прокрутке',
+      description: 'На iPhone он на это время пропадает, чтобы чат листался плавно',
+    },
+    {
+      key: 'stormPace',
+      type: 'select',
+      title: 'Вспышки молнии',
+      options: [['', 'Обычно'], ['rare', 'Редко'], ['often', 'Часто']],
     },
   ],
 }, {
@@ -898,6 +939,7 @@ const BODY_CLASS_PREFIX = 'mg-';
 // Texts that have editors of their own
 const EDITOR_KEYS = ['decorList', 'listAvatar', 'chatAvatar', 'profileBlocks'];
 const DEFAULT_VALUES: Record<string, FeatureValue> = {
+  rainSplashes: true,
   iosUi: IS_IOS, motion: IS_IOS, typingMotion: IS_IOS, menuBlur: IS_IOS, liveCamera: IS_IOS, chatShade: IS_IOS,
   bannerInList: true, othersLooks: true, othersMedia: true, looksGuard: true, mgBadges: true,
   keepChats: true, saveEdits: true, quoteDeleted: true, messageFilters: true, menuHideSender: true,
@@ -912,10 +954,15 @@ let wakeLock: { release: () => Promise<void> } | undefined;
 function readValues(): Record<string, FeatureValue> {
   try {
     const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    return parsed && typeof parsed === 'object' ? moveOldValues(parsed as Record<string, FeatureValue>) : {};
   } catch {
     return {};
   }
+}
+
+// Snow was a switch of its own
+function moveOldValues({ snow, ...rest }: Record<string, FeatureValue>) {
+  return snow === true && rest.weather === undefined ? { ...rest, weather: 'snow' } : rest;
 }
 
 export function getIsFeatureOn(key: string) {
@@ -975,7 +1022,8 @@ export function importFeatures(json: string) {
     const value = parsed[key];
     if (typeof value === 'string') imported[key] = value;
   });
-  applyValues(imported);
+  if (parsed.snow === true) imported.snow = true;
+  applyValues(moveOldValues(imported));
 }
 
 export function subscribeToFeatures(listener: NoneToVoidFunction) {
@@ -1026,6 +1074,16 @@ function applyFeatures() {
   });
   ['small', 'large'].forEach((size) => {
     document.body.classList.toggle(`mg-folderSize-${size}`, getFeatureText('folderSize') === size);
+  });
+
+  const weather = getFeatureText('weather') as Weather;
+  document.body.classList.toggle('mg-snow', weather === 'snow');
+  applyWeather({
+    weather,
+    power: (getFeatureText('rainPower') || 'normal') as RainPower,
+    slant: getFeatureNumber('rainSlant', RAIN_SLANT_DEFAULT),
+    withSplashes: getIsFeatureOn('rainSplashes'),
+    stormPace: (getFeatureText('stormPace') || 'normal') as StormPace,
   });
 
   if (!styleElement) {

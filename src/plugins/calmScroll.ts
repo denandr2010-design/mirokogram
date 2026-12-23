@@ -1,5 +1,6 @@
 import { requestMutation } from '../lib/fasterdom/fasterdom';
 import { IS_IOS } from '../util/browser/windowEnvironment';
+import { setWeatherScrolling } from './weather/weather';
 import { noteScroll } from './speedStats';
 
 // Safari redraws everything that is blurred or moves over a chat on each step of its scrolling, and messages wait for
@@ -29,6 +30,7 @@ function handleScroll() {
 function mark(newIsScrolling: boolean) {
   isScrolling = newIsScrolling;
   noteScroll(isScrolling);
+  setWeatherScrolling(isScrolling);
   if (!IS_IOS) return;
   // Set on the very elements that change, so that nothing else has to be restyled
   requestMutation(() => {
