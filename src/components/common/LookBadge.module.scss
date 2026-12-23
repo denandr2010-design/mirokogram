@@ -8,7 +8,15 @@
   height: 1.25rem;
   margin-inline-start: 0.25rem;
 
-  background: url("../../assets/badges/user.svg") center / contain no-repeat;
+  background: center / contain no-repeat;
+}
+
+.user {
+  background-image: url("../../assets/badges/user.svg");
+}
+
+.tester {
+  background-image: url("../../assets/badges/tester.svg");
 }
 
 // The badge of the owner: a golden nut, and a gleam that runs over it now and then

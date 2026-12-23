@@ -23,7 +23,7 @@ import {
 } from './look';
 import { buildLookRules } from './lookRules';
 
-export type BadgeType = 'user' | 'owner';
+export type BadgeType = 'user' | 'tester' | 'owner';
 
 type SharedMedia = { documentId: string; mimeType: string; size: number; isOverlay?: boolean };
 type SharedLook = { look: Look } & Partial<Record<OwnMediaKind, SharedMedia>>;
@@ -39,6 +39,12 @@ const MEDIA_TEXT = new RegExp(`^${MEDIA_PREFIX}([a-z]+\\d?)( over)?(?: =[\\da-f]
 const MEDIA_TITLES: Partial<Record<OwnMediaKind, string>> = {
   banner: 'Баннер', frame: 'Рамка', page: 'Фон страницы', row: 'Фон в списке чатов',
 };
+// Counts only when the owner of the group has sent it. It begins with a tag of its own, because sharing of a look clears
+// everything that begins with the common one, which is still needed to be found together with looks
+const TESTERS_PREFIX = `#mgtesters ${TAG} `;
+const TESTERS_TEXT = new RegExp(`^${TESTERS_PREFIX}(\\d+(?: \\d+)*)$`);
+const MAX_TESTERS = 200;
+const OWN_LIST_DELAY = 60 * 1000;
 const OVERLAY_MARK = ' over';
 const CACHE_KEY = 'mirokogram-looks';
 const REFRESH_INTERVAL = 10 * 60 * 1000;
@@ -55,6 +61,9 @@ const MEDIA_TYPES = /^(?:image\/(?:jpeg|png|gif|webp|apng)|video\/(?:mp4|webm|qu
 
 let looks = new Map<string, SharedLook>();
 let ownerId: string | undefined;
+let testerIds = new Set<string>();
+let testersChangedAt = 0;
+let testersQueue: Promise<unknown> = Promise.resolve();
 let isOwner = false;
 let downloadedSize = 0;
 let lastMessages: ApiLookMessage[] = [];
@@ -79,12 +88,15 @@ export function initSharedLooks() {
     listeners.forEach((listener) => listener());
     loadShownMedia();
   });
-  void MAIN_IDB_STORE.get<{ looks: [string, SharedLook][]; ownerId?: string }>(CACHE_KEY).then((cached) => {
+  void MAIN_IDB_STORE.get<{
+    looks: [string, SharedLook][]; ownerId?: string; testerIds?: string[];
+  }>(CACHE_KEY).then((cached) => {
     if (!cached || isFetched) return;
     // What an older version has saved is read as a message would be
     looks = new Map(cached.looks.map(([userId, shared]) => (
       [userId, { ...shared, look: parseLook(JSON.stringify(shared.look))! }])));
     ownerId = cached.ownerId;
+    testerIds = new Set(cached.testerIds);
     update();
   }).catch(() => undefined);
 
@@ -103,6 +115,7 @@ export function subscribeToLooks(listener: NoneToVoidFunction) {
 export function getBadge(userId: string): BadgeType | undefined {
   if (!getIsFeatureOn('mgBadges')) return undefined;
   if (userId === ownerId) return 'owner';
+  if (testerIds.has(userId)) return 'tester';
   return looks.has(userId) || userId === getGlobal().currentUserId ? 'user' : undefined;
 }
 
@@ -198,6 +211,44 @@ export async function createStore() {
 
 export function getHasLook(userId: string) {
   return looks.has(userId);
+}
+
+export function getIsTester(userId: string) {
+  return testerIds.has(userId);
+}
+
+export function getTesterIds() {
+  return [...testerIds];
+}
+
+// One after another, or a quick second change would bring back the list from before the first
+export function setTester(userId: string, isTester: boolean) {
+  const result = testersQueue.then(() => changeTesters(userId, isTester));
+  testersQueue = result.catch(() => undefined);
+  return result;
+}
+
+async function changeTesters(userId: string, isTester: boolean) {
+  // Another device of the owner could have changed the list. A search may not know the newest message yet
+  if (Date.now() - testersChangedAt > OWN_LIST_DELAY) await refresh();
+  if (!isOwner) throw new Error('Значок выдаёт только создатель Mirokogram');
+
+  const newIds = new Set(testerIds);
+  if (isTester) newIds.add(userId);
+  else newIds.delete(userId);
+  if (newIds.size > MAX_TESTERS) throw new Error(`Тестеров может быть не больше ${MAX_TESTERS}`);
+
+  const isDone = await callApi('publishLook', {
+    username: STORE_USERNAME,
+    tag: TAG,
+    parts: newIds.size ? [{ text: `${TESTERS_PREFIX}${[...newIds].join(' ')}` }] : [],
+    clearedPrefixes: [TESTERS_PREFIX],
+  });
+  if (!isDone) throw new Error('Не получилось связаться с Telegram. Попробуй ещё раз');
+  testersChangedAt = Date.now();
+  testerIds = newIds;
+  saveCache();
+  update();
 }
 
 export function getOwnerId() {
@@ -311,6 +362,7 @@ async function refresh() {
     looks = result.isComplete ? found : new Map([...looks, ...found]);
     ownerId = result.ownerId || ownerId;
     isOwner = result.isOwner;
+    readTesters(result.messages, result.isComplete);
     saveCache();
     if (isOwner && getIsFeatureOn('looksGuard')) void cleanStore().catch(() => undefined);
     loadShownMedia();
@@ -318,8 +370,16 @@ async function refresh() {
   update();
 }
 
+function readTesters(messages: ApiLookMessage[], isComplete: boolean) {
+  if (!ownerId || Date.now() - testersChangedAt < OWN_LIST_DELAY) return;
+  const newest = messages.filter(({ userId, text }) => userId === ownerId && text.startsWith(TESTERS_PREFIX))
+    .sort((a, b) => b.id - a.id)[0];
+  if (newest) testerIds = new Set(newest.text.match(TESTERS_TEXT)?.[1].split(' ').slice(0, MAX_TESTERS));
+  else if (isComplete) testerIds.clear();
+}
+
 function saveCache() {
-  void MAIN_IDB_STORE.set(CACHE_KEY, { looks: [...looks], ownerId }).catch(() => undefined);
+  void MAIN_IDB_STORE.set(CACHE_KEY, { looks: [...looks], ownerId, testerIds: [...testerIds] }).catch(() => undefined);
 }
 
 // The newest message of each kind counts

@@ -52,6 +52,8 @@ import { isUserId } from '../../util/entities/ids';
 import { disableScrolling } from '../../util/scrollLock';
 import { openStoryMediaPicker } from '../../util/storyPosting';
 import { getIsFeatureOn } from '../../plugins/features';
+import { getIsTester } from '../../plugins/looks/sharedLooks';
+import { getCanMakeTester, toggleTester } from '../../plugins/looks/testers';
 import { showDeletedInChat } from '../../plugins/messageTools';
 import { buildAutoDeletePeriodOptions, DEFAULT_AUTO_DELETE_PERIODS } from '../common/helpers/autoDeletePeriods';
 
@@ -420,6 +422,11 @@ const HeaderMenuContainer = ({
     closeMenu();
   });
 
+  const handleTesterClick = useLastCallback(() => {
+    void toggleTester(chatId);
+    closeMenu();
+  });
+
   const handleAddContactClick = useLastCallback(() => {
     if (isAccountFrozen) {
       openFrozenAccountModal();
@@ -772,6 +779,14 @@ const HeaderMenuContainer = ({
               onClick={handleAddContactClick}
             >
               {lang('AddContact')}
+            </MenuItem>
+          )}
+          {getCanMakeTester(chatId) && (
+            <MenuItem
+              icon="bug"
+              onClick={handleTesterClick}
+            >
+              {getIsTester(chatId) ? 'Забрать значок тестера' : 'Сделать тестером'}
             </MenuItem>
           )}
           {isMobile && canCall && (

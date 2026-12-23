@@ -5,8 +5,10 @@ import buildClassName from '../../util/buildClassName';
 import { subscribeToFeatures } from '../../plugins/features';
 import { getIsLookHidden } from '../../plugins/looks/guard';
 import {
-  banLook, getBadge, getHasLook, getIsStoreOwner, getOwnerId, removeLook, subscribeToLooks, toggleHidden,
+  type BadgeType,
+  banLook, getBadge, getHasLook, getIsStoreOwner, getIsTester, getOwnerId, removeLook, subscribeToLooks, toggleHidden,
 } from '../../plugins/looks/sharedLooks';
+import { getCanMakeTester, toggleTester } from '../../plugins/looks/testers';
 import { askInDialog, showPluginDialog } from '../../plugins/pluginHost';
 
 import useForceUpdate from '../../hooks/useForceUpdate';
@@ -18,6 +20,10 @@ type OwnProps = {
   userId: string;
   name?: string;
   isInteractive?: boolean;
+};
+
+const BADGE_TITLES: Record<BadgeType, string> = {
+  user: 'Пользователь Mirokogram', tester: 'Тестер Mirokogram', owner: 'Создатель Mirokogram',
 };
 
 const LookBadge = ({ userId, name, isInteractive }: OwnProps) => {
@@ -41,17 +47,28 @@ const LookBadge = ({ userId, name, isInteractive }: OwnProps) => {
 
   const handleClick = useLastCallback(async (e: React.MouseEvent) => {
     e.stopPropagation();
-    const message = badge === 'owner' ? `${name} — создатель Mirokogram` : `${name} пользуется Mirokogram`;
-    if (userId === getGlobal().currentUserId || !getHasLook(userId)) {
+    const message = badge === 'owner' ? `${name} — создатель Mirokogram`
+      : badge === 'tester' ? `${name} — тестер Mirokogram` : `${name} пользуется Mirokogram`;
+    const hasLook = getHasLook(userId);
+    const canMakeTester = getCanMakeTester(userId);
+    if (userId === getGlobal().currentUserId || (!hasLook && !canMakeTester)) {
       showNotification({ message });
       return;
     }
 
     const ownerId = getOwnerId();
-    const actions: [title: string, action: NoneToVoidFunction][] = [
-      [getIsLookHidden(userId) ? 'Показывать оформление' : 'Скрыть оформление у меня', () => toggleHidden(userId)],
-    ];
-    if (getIsStoreOwner()) {
+    const actions: [title: string, action: NoneToVoidFunction][] = [];
+    if (canMakeTester) {
+      actions.push([
+        getIsTester(userId) ? 'Забрать значок тестера' : 'Выдать значок тестера', () => void toggleTester(userId),
+      ]);
+    }
+    if (hasLook) {
+      actions.push([
+        getIsLookHidden(userId) ? 'Показывать оформление' : 'Скрыть оформление у меня', () => toggleHidden(userId),
+      ]);
+    }
+    if (hasLook && getIsStoreOwner()) {
       actions.push(['Убрать оформление у всех', () => moderate(
         `Оформление ${name} удалится из общей группы. Человек сможет отправить новое.`,
         'Убрать',
@@ -64,7 +81,7 @@ const LookBadge = ({ userId, name, isInteractive }: OwnProps) => {
         () => banLook(userId),
         'Заблокирован, оформление убрано',
       )]);
-    } else if (ownerId && ownerId !== userId) {
+    } else if (hasLook && ownerId && ownerId !== userId) {
       actions.push(['Пожаловаться', () => {
         toggleChatInfo({ force: false }, { forceSyncOnIOs: true });
         openChatWithDraft({
@@ -78,12 +95,11 @@ const LookBadge = ({ userId, name, isInteractive }: OwnProps) => {
 
   if (!badge) return undefined;
 
-  const isOwner = badge === 'owner';
   return (
     <span
-      className={buildClassName(styles.root, isOwner && styles.owner)}
+      className={buildClassName(styles.root, styles[badge])}
       role={isInteractive ? 'button' : 'img'}
-      aria-label={isOwner ? 'Создатель Mirokogram' : 'Пользователь Mirokogram'}
+      aria-label={BADGE_TITLES[badge]}
       onClick={isInteractive ? handleClick : undefined}
     />
   );

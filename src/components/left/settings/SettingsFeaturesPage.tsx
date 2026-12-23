@@ -14,8 +14,9 @@ import {
   FEATURE_SECTIONS, getIsFeatureOn, type ProfileTab, setFeature, subscribeToFeatures,
 } from '../../../plugins/features';
 import {
-  cleanStore, createStore, getShareState, shareOwnLook, subscribeToLooks, unshareOwnLook,
+  cleanStore, createStore, getShareState, getTesterIds, shareOwnLook, subscribeToLooks, unshareOwnLook,
 } from '../../../plugins/looks/sharedLooks';
+import { askForTester, getTesterName, toggleTester } from '../../../plugins/looks/testers';
 import { askInDialog, showPluginDialog } from '../../../plugins/pluginHost';
 import { addOwnMedia, type FeatureMediaKind, getHasOwnMedia } from '../../../plugins/profileLook';
 
@@ -331,6 +332,28 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
             </IslandDescription>
             {share.isOwner && (
               <>
+                <IslandTitle>Тестеры</IslandTitle>
+                <Island>
+                  {getTesterIds().map((userId) => (
+                    <Row
+                      key={userId}
+                      before={<RowIcon name="user" color="green" />}
+                      title={getTesterName(userId)}
+                      subtitle="Нажми, чтобы забрать значок"
+                      dividerInset={RowDividerInset.IconCompact}
+                      onClick={() => void toggleTester(userId)}
+                    />
+                  ))}
+                  <Row
+                    before={<RowIcon name="add-user" color="blue" />}
+                    title="Добавить тестера"
+                    dividerInset={RowDividerInset.IconCompact}
+                    onClick={askForTester}
+                  />
+                </Island>
+                <IslandDescription>
+                  Ещё значок можно выдать в чате с человеком: меню «⋯» вверху, «Сделать тестером».
+                </IslandDescription>
                 <IslandTitle>Защита общей группы</IslandTitle>
                 <Island>
                   <SwitchField
