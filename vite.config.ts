@@ -18,8 +18,9 @@ const DIR_NAME = dirname(fileURLToPath(import.meta.url));
 const PRODUCTION_URL = 'https://web.telegram.org/a';
 
 const { version: APP_VERSION } = packageJson;
-// Telegram signs web push messages with its own key, and browsers accept them only by this public half of it
-const TELEGRAM_VAPID_KEY = 'BHEbKOXt-GD8MCTTYiAYT3I5R4MB0epIE7Tbbymj1uR0xJRE_7m27eXTVAC_P19TeZnO9413lRz-0oZ87JRPKPM';
+// See `deploy/push-relay/worker.js`: its address and the public half of its key, as given out at `/key`
+const PUSH_RELAY_URL = '';
+const PUSH_RELAY_KEY = '';
 const BUILD_FILE = 'build.txt';
 const BUNDLE_STATS_OUT_DIR = 'bundle-stats';
 const DEFAULT_BUNDLE_STATS_BASELINE_FILE = 'baseline.json';
@@ -199,7 +200,8 @@ export default defineConfig(async ({ mode }): Promise<UserConfig> => {
     TG_SOCIAL_IMAGE_URL: socialImageUrl,
     TG_TELEGRAM_API_ID: telegramApiId,
     TG_TELEGRAM_API_HASH: telegramApiHash,
-    TG_VAPID_KEY: env.VAPID_KEY || TELEGRAM_VAPID_KEY,
+    TG_VAPID_KEY: env.VAPID_KEY || PUSH_RELAY_KEY,
+    TG_PUSH_RELAY_URL: env.PUSH_RELAY_URL || PUSH_RELAY_URL,
     TG_TEST_SESSION: env.TEST_SESSION || '',
   });
 

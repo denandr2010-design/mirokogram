@@ -19,6 +19,7 @@ interface ImportMetaEnv {
   readonly TG_TELEGRAM_API_ID?: string;
   readonly TG_TEST_SESSION?: string;
   readonly TG_VAPID_KEY?: string;
+  readonly TG_PUSH_RELAY_URL?: string;
 }
 
 declare namespace React {

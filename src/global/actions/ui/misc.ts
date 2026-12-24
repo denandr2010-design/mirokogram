@@ -8,7 +8,7 @@ import {
   PAGE_TITLE_TAURI,
 } from '../../../config';
 import { IS_TAURI } from '../../../util/browser/globalEnvironment';
-import { IS_WAVE_TRANSFORM_SUPPORTED } from '../../../util/browser/windowEnvironment';
+import { IS_MOBILE, IS_WAVE_TRANSFORM_SUPPORTED } from '../../../util/browser/windowEnvironment';
 import { getAllMultitabTokens, getCurrentTabId, reestablishMasterToSelf } from '../../../util/establishMultitabRole';
 import { getAllNotificationsCount } from '../../../util/folderManager';
 import getIsAppUpdateNeeded from '../../../util/getIsAppUpdateNeeded';
@@ -1018,6 +1018,16 @@ addCallback((global: GlobalState) => {
   prevIsScreenLocked = global.passcode.isScreenLocked;
   prevBlurredTabsCount = blurredTabsCount;
 });
+
+// A phone freezes a hidden page at once, and Telegram would think for a while that its owner is still reading
+if (IS_MOBILE) {
+  document.addEventListener('visibilitychange', () => {
+    const global = getGlobal();
+    if (!global.isSynced || !selectTabState(global, getCurrentTabId())?.isMasterTab) return;
+    clearTimeout(onlineTimeout);
+    getActions().updateIsOnline({ isOnline: !document.hidden });
+  });
+}
 
 addActionHandler('openLeaveGroupModal', (global, actions, payload): ActionReturnType => {
   const { chatId, nextOwnerId, tabId = getCurrentTabId() } = payload;

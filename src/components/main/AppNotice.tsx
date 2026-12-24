@@ -7,6 +7,7 @@ import {
 import {
   acceptPushOffer, answerPushOffer, getIsPushOffered, subscribeToPushOffer,
 } from '../../plugins/pushOffer';
+import { sendTestPush, TEST_PUSH_DELAY } from '../../plugins/pushRelay';
 
 import useForceUpdate from '../../hooks/useForceUpdate';
 import useLastCallback from '../../hooks/useLastCallback';
@@ -29,9 +30,11 @@ const AppNotice = ({ isSynced }: OwnProps) => {
 
   const handleAcceptPush = useLastCallback(async () => {
     const isRegistered = await acceptPushOffer().catch(() => false);
+    const isTestSent = isRegistered && await sendTestPush().catch(() => false);
     showNotification({
-      message: isRegistered ? 'Готово, сообщения будут приходить, даже когда Mirokogram закрыт'
-        : 'Включить не вышло. Попробуй ещё раз в «Настройки → Уведомления»',
+      message: isTestSent ? `Готово. Сверни приложение: через ${TEST_PUSH_DELAY} секунд придёт пробное`
+        : isRegistered ? 'Готово, сообщения будут приходить, даже когда Mirokogram закрыт'
+          : 'Включить не вышло. Попробуй ещё раз в «Настройки → Уведомления»',
     });
   });
 

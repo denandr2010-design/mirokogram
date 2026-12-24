@@ -8,6 +8,7 @@ import {
   getPushTarget, hashPushValue, parsePushEnvelope, PUSH_CLICK_PREFIX, PUSH_CLICK_TIMEOUT_MS, PUSH_DISPLAY_LOCK,
   PUSH_STATE_KEY, readPushKeyId, readPushMessageId, readPushState,
 } from '../util/push';
+import { noteTelegramPush } from '../plugins/pushRelay';
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -30,6 +31,14 @@ export function handlePush(e: PushEvent) {
 }
 
 async function processPush(e: PushEvent) {
+  if (!e.data) {
+    await self.registration.showNotification(APP_NAME, {
+      body: 'Проверка прошла: уведомления доходят, когда приложение закрыто', icon: NOTIFICATION_ICON, tag: 'mg-test',
+    });
+    return;
+  }
+
+  await noteTelegramPush();
   const envelope = parsePushEnvelope(e.data?.json());
   const state = await readPushState();
   if (!envelope || !state || state.isPaused) return;

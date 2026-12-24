@@ -6,11 +6,12 @@ import type { GlobalState } from '../global/types';
 import type { SharedSessionData } from '../types';
 import type { PushAccount, PushNotification, PushRetry, PushState } from './push';
 
-import { DC_IDS, SESSION_ACCOUNT_PREFIX, VAPID_SERVER_KEY } from '../config';
+import { DC_IDS, PUSH_RELAY_URL, SESSION_ACCOUNT_PREFIX, VAPID_SERVER_KEY } from '../config';
 import { loadCachedGlobalForSlot } from '../global/cache';
 import { selectChat, selectTabState } from '../global/selectors';
 import { selectSharedSettings } from '../global/selectors/sharedState';
 import { callApi } from '../api/gramjs';
+import { buildRelayEndpoint } from '../plugins/pushRelay';
 import { IS_TAURI } from './browser/globalEnvironment';
 import { PUSH_IDB_STORE } from './browser/idb';
 import { IS_TOUCH_ENV, PLATFORM_ENV } from './browser/windowEnvironment';
@@ -655,6 +656,8 @@ export async function unregisterPushAccount(shouldRemoveAll?: boolean) {
 
 function getPushDeviceToken(subscription: PushSubscription) {
   const data = subscription.toJSON();
+
+  if (PUSH_RELAY_URL) return JSON.stringify({ endpoint: buildRelayEndpoint(data.endpoint!), keys: data.keys });
 
   return JSON.stringify({ endpoint: data.endpoint, keys: data.keys, vapid: true });
 }

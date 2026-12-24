@@ -26,7 +26,6 @@ import {
 import { getMessageSenderName } from '../global/helpers/peers';
 import { buildMessagePreview, previewToPlainText } from '../global/helpers/preview/messagePreview';
 import {
-  selectCurrentMessageList,
   selectCustomEmoji,
   selectIsChatWithSelf,
   selectNotifyDefaults,
@@ -213,14 +212,8 @@ function checkIfShouldNotify(chat: ApiChat, message: Partial<ApiMessage>) {
     || chat.isNotJoined || !chat.isListed || selectIsChatWithSelf(global, chat.id)) {
     return false;
   }
-  // On touch devices show notifications when chat is not active
-  if (IS_TOUCH_ENV) {
-    const {
-      chatId,
-      type,
-    } = selectCurrentMessageList(global) || {};
-    return !(chatId === chat.id && type === 'thread');
-  }
+  // On a phone notifications are for a closed app. A frozen page gets the messages it missed when it is opened again
+  if (IS_TOUCH_ENV) return document.hidden;
   // On desktop show notifications when window is not focused
   return !document.hasFocus();
 }

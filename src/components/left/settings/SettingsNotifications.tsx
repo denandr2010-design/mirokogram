@@ -3,7 +3,7 @@ import { getActions, withGlobal } from '../../../global';
 
 import type { ApiNotifyPeerType, ApiPeerNotifySettings } from '../../../api/types';
 
-import { NOTIFICATION_MAX_VOLUME } from '../../../config';
+import { NOTIFICATION_MAX_VOLUME, PUSH_RELAY_URL } from '../../../config';
 import { IS_IOS } from '../../../util/browser/windowEnvironment';
 import {
   checkIfNotificationsSupported,
@@ -18,6 +18,7 @@ import useRunDebounced from '../../../hooks/useRunDebounced';
 import Island, { IslandTitle } from '../../gili/layout/Island';
 import Checkbox from '../../ui/Checkbox';
 import RangeSlider from '../../ui/RangeSlider';
+import PushCheckRow from './PushCheckRow';
 
 type OwnProps = {
   isActive?: boolean;
@@ -171,6 +172,7 @@ const SettingsNotifications = ({
           checked={hasPushNotifications}
           onChange={handlePushNotificationsChange}
         />
+        {Boolean(PUSH_RELAY_URL && hasPushNotifications && areOfflineNotificationsSupported) && <PushCheckRow />}
         {hasPasscode && (
           <Checkbox
             label={lang('PushPreviewsWhenLocked')}

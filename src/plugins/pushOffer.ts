@@ -7,7 +7,7 @@ import { reconcilePushNotifications } from '../util/pushNotifications';
 // A phone freezes a page that isn't on the screen, so messages can only come through the push service of its system.
 // It is turned on once, by a tap: phones don't let a page ask on its own.
 
-const STORAGE_KEY = 'mg-push-offer';
+const STORAGE_KEY = 'mg-push-answer';
 
 const listeners = new Set<NoneToVoidFunction>();
 let isAnswered = readIsAnswered();

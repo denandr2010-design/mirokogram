@@ -16,6 +16,7 @@ export const WEB_VERSION_BASE = 'https://web.telegram.org/'; // Used to redirect
 export const BASE_URL = import.meta.env.TG_PUBLIC_URL;
 export const ACCOUNT_QUERY = 'account';
 export const VAPID_SERVER_KEY = import.meta.env.TG_VAPID_KEY;
+export const PUSH_RELAY_URL = import.meta.env.TG_PUSH_RELAY_URL;
 
 export const IS_TEST = APP_ENV === 'test';
 export const IS_PERF = APP_ENV === 'perf';
