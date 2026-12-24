@@ -9,6 +9,7 @@ import { buildThemePalette } from '../../util/theme';
 import {
   buildThemeSettingsFromWallpaper, getActionMessageBg, getChatThemeEntry, getThemeWallpaper,
 } from '../../util/wallpaper';
+import { getIsAllowedToSpend } from '../../plugins/powerSaving';
 import { selectTabBrowserState } from '../helpers/browser';
 import { getMessageVideo, getWebPageVideo } from '../helpers/messageMedia';
 import { selectPeerFullInfo } from './chats';
@@ -234,7 +235,7 @@ export function selectPerformanceSettingsValue<T extends GlobalState>(
   global: T,
   key: PerformanceTypeKey,
 ) {
-  return selectPerformanceSettings(global)[key];
+  return getIsAllowedToSpend(key) && selectPerformanceSettings(global)[key];
 }
 
 export function selectActiveReactions<T extends GlobalState>(

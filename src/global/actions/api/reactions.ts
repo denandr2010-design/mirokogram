@@ -9,6 +9,7 @@ import {
 } from '../../../api/types';
 
 import { GENERAL_REFETCH_INTERVAL } from '../../../config';
+import { IS_MOBILE } from '../../../util/browser/windowEnvironment';
 import { getCurrentTabId } from '../../../util/establishMultitabRole';
 import {
   buildCollectionByCallback, buildCollectionByKey, omit, omitUndefined, partition,
@@ -27,6 +28,7 @@ import {
   isMessageLocal,
   isSameReaction,
   isUserRightBanned,
+  sortReactions,
 } from '../../helpers';
 import { addActionHandler, getGlobal, getPromiseActions, setGlobal } from '../../index';
 import {
@@ -60,6 +62,7 @@ import {
 import { selectThreadReadState } from '../../selectors/threads';
 
 const INTERACTION_RANDOM_OFFSET = 40;
+const PRELOADED_REACTIONS_ON_MOBILE = 8;
 
 let interactionLocalId = 0;
 
@@ -69,8 +72,11 @@ addActionHandler('loadAvailableReactions', async (global): Promise<void> => {
     return;
   }
 
-  // Preload animations
-  result.forEach((availableReaction) => {
+  // Preload animations. There are hundreds of files, and a phone gets only those of the first picker row
+  global = getGlobal();
+  const preloadedReactions = IS_MOBILE
+    ? sortReactions(result, global.reactions.topReactions).slice(0, PRELOADED_REACTIONS_ON_MOBILE) : result;
+  preloadedReactions.forEach((availableReaction) => {
     if (availableReaction.aroundAnimation) {
       mediaLoader.fetch(getStickerHashById(availableReaction.aroundAnimation.id!), ApiMediaFormat.BlobUrl);
     }

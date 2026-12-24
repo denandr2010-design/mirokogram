@@ -33,6 +33,7 @@ import { EXTENDED_MENU_KEY } from '../../../util/keyboardShortcuts/registry';
 import { disableScrolling } from '../../../util/scrollLock';
 import { getIsFeatureOn } from '../../../plugins/features';
 import { findLiftableMessage, liftMessage } from '../../../plugins/messageLift';
+import { getIsPowerSaving } from '../../../plugins/powerSaving';
 import { REM } from '../../common/helpers/mediaDimensions';
 import renderText from '../../common/helpers/renderText';
 import { getMessageCopyOptions } from './helpers/copyOptions';
@@ -433,7 +434,8 @@ const MessageContextMenu = ({
 
   useLayoutEffect(() => {
     if (!isOpen || !liftedMessage) return undefined;
-    return liftMessage(liftedMessage, menuRef.current!, getIsFeatureOn('menuDim'), getIsFeatureOn('menuBlur'));
+    const withBlur = getIsFeatureOn('menuBlur') && !getIsPowerSaving();
+    return liftMessage(liftedMessage, menuRef.current!, getIsFeatureOn('menuDim'), withBlur);
   }, [isOpen, liftedMessage]);
 
   useEffect(() => {

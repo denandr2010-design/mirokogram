@@ -100,7 +100,7 @@ const IosTabBar = ({
       className={buildClassName('ios-tab-bar', styles.root, isShown && styles.shown)}
       aria-hidden={!isShown}
     >
-      <div className={styles.glass} />
+      <div className={buildClassName('ios-tab-glass', styles.glass)} />
       <div ref={rowRef} className={styles.row}>
         {tabs.map((tab, index) => (
           <button

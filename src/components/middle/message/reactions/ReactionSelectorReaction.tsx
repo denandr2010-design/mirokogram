@@ -1,8 +1,10 @@
-import { memo } from '../../../../lib/teact/teact';
+import { memo, useEffect } from '../../../../lib/teact/teact';
 
 import type { ApiAvailableReaction, ApiReaction } from '../../../../api/types';
 
+import { IS_TOUCH_ENV } from '../../../../util/browser/windowEnvironment';
 import buildClassName from '../../../../util/buildClassName';
+import { getIsPowerSaving } from '../../../../plugins/powerSaving';
 import { REM } from '../../../common/helpers/mediaDimensions';
 
 import useFlag from '../../../../hooks/useFlag';
@@ -14,6 +16,8 @@ import Icon from '../../../common/icons/Icon';
 import styles from './ReactionSelectorReaction.module.scss';
 
 const REACTION_SIZE = 2 * REM;
+// Reactions come alive one after another, not all at once
+const TOUCH_PLAY_DELAY = [200, 3200];
 
 type OwnProps = {
   reaction: ApiAvailableReaction;
@@ -39,6 +43,19 @@ const ReactionSelectorReaction = ({
 
   const [isFirstPlay, , unmarkIsFirstPlay] = useFlag(true);
   const [isActivated, activate, deactivate] = useFlag();
+
+  // There is no pointer to hover over a reaction on a phone
+  const shouldPlayOnTouch = IS_TOUCH_ENV && isReady && !noAppearAnimation && !isFirstPlay && !isActivated
+    && !getIsPowerSaving();
+  useEffect(() => {
+    if (!shouldPlayOnTouch) return undefined;
+
+    const [min, max] = TOUCH_PLAY_DELAY;
+    const timer = window.setTimeout(activate, min + Math.random() * (max - min));
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [activate, shouldPlayOnTouch]);
 
   function handleClick() {
     onToggleReaction(reaction.reaction);

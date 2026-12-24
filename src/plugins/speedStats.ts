@@ -2,7 +2,7 @@
 
 export type ScrollRecord = { frames: number; duration: number; longestGap: number };
 
-const TICK = 500;
+const TICK = 2000;
 const MAX_RECORDS = 20;
 const MAX_STALLS = 20;
 const STALL_MIN = 250;

@@ -173,9 +173,24 @@ body.mg-snow {
     animation-duration: 15s;
   }
 
+  &::before,
+  &::after {
+    transition: opacity 1.5s;
+  }
+
   &[data-calm]::before,
   &[data-calm]::after {
     animation-play-state: paused;
+  }
+
+  &.mg-weather-rest::before,
+  &.mg-weather-rest::after {
+    opacity: 0;
+  }
+
+  &.mg-weather-gone::before,
+  &.mg-weather-gone::after {
+    display: none;
   }
 }
 
@@ -189,6 +204,16 @@ body.mg-snow {
   inset: 0;
 
   overflow: hidden;
+
+  transition: opacity 1.5s;
+
+  .mg-weather-rest & {
+    opacity: 0;
+  }
+
+  .mg-weather-gone & {
+    display: none;
+  }
 
   // Flashes are white, so they need clouds, most of all in the light theme
   &.mg-storm {
@@ -250,10 +275,14 @@ body[data-calm]:not(.mg-rainAlways) :is(.mg-rain-wind, .mg-splash) {
     );
 }
 
-// Safari keeps moving what is behind an open chat
+// Safari keeps moving what is behind an open chat. By name, because `*` would restyle the whole list on every opening
 @media (max-width: 600px) {
-  #Main:not(.left-column-open, .left-column-animating) #LeftColumn * {
-    animation-play-state: paused !important;
+  #Main:not(.left-column-open, .left-column-animating) #LeftColumn {
+    .Avatar::before,
+    .mg-decor-image,
+    .mg-look-badge::after {
+      animation-play-state: paused !important;
+    }
   }
 }
 
@@ -608,6 +637,11 @@ body.mg-typingCursor .messages-layout [contenteditable] {
 
 .mg-page-still > div {
   animation: none;
+}
+
+// Nothing moves on its own while the battery is being saved
+body.mg-saving :is(.mg-decor-image, .mg-page-flowing, .mg-page-effect > div) {
+  animation-play-state: paused;
 }
 
 .mg-sound {

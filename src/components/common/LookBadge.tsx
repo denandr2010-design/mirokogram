@@ -97,7 +97,7 @@ const LookBadge = ({ userId, name, isInteractive }: OwnProps) => {
 
   return (
     <span
-      className={buildClassName(styles.root, styles[badge])}
+      className={buildClassName('mg-look-badge', styles.root, styles[badge])}
       role={isInteractive ? 'button' : 'img'}
       aria-label={BADGE_TITLES[badge]}
       onClick={isInteractive ? handleClick : undefined}

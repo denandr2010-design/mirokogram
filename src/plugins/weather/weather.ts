@@ -16,6 +16,8 @@ export type WeatherOptions = {
   slant: number;
   withSplashes: boolean;
   stormPace: StormPace;
+  /** Fades away while nobody touches the screen */
+  isResting: boolean;
 };
 
 type Images = { streaks: string[]; splashes: string[] };
@@ -34,6 +36,10 @@ const GUST_DEGREES = 2.5;
 const GUST_DURATION = 5200;
 const MIN_SURFACE_WIDTH = 30;
 const GLOW_SIZE = 100;
+const REST_DELAY = 30000;
+const REST_CHECK_DELAY = 2000;
+const FADE_DURATION = 1500;
+const TOUCH_EVENTS = ['touchstart', 'pointerdown', 'pointermove', 'wheel', 'keydown'];
 const FIXED_SURFACES = [
   '.ios-pill-button', '.LeftMainHeader .SearchInput', '#LeftColumn .TabList', '.ios-tab-bar',
   '.MiddleHeader .back-button', '.MiddleHeader .info', '.middle-column-footer .composer-wrapper',
@@ -52,11 +58,15 @@ let batchTimer: number | undefined;
 let flashTimer: number | undefined;
 let isListening = false;
 let isScrolling = false;
+let isIdle = false;
+let touchedAt = 0;
+let restTimer: number | undefined;
 
 const random = (min: number, max: number) => min + Math.random() * (max - min);
 
 export function applyWeather(options: WeatherOptions) {
   current = options;
+  updateRest();
   if (options.weather !== 'rain' && options.weather !== 'storm') {
     buildKey = undefined;
     clear();
@@ -69,6 +79,52 @@ export function applyWeather(options: WeatherOptions) {
     new MutationObserver(rebuild).observe(document.documentElement, { attributeFilter: ['class'] });
   }
   rebuild();
+}
+
+// Weather redraws the whole screen all the time, which is the most expensive thing for a battery here
+function updateRest() {
+  const isNeeded = Boolean(current?.weather && current.isResting);
+  TOUCH_EVENTS.forEach((name) => {
+    window[isNeeded ? 'addEventListener' : 'removeEventListener'](name, handleTouch, { passive: true, capture: true });
+  });
+  handleTouch();
+  if (!isNeeded) {
+    window.clearTimeout(restTimer);
+    restTimer = undefined;
+  }
+}
+
+function handleTouch() {
+  touchedAt = Date.now();
+  if (!isIdle && restTimer) return;
+  if (isIdle) {
+    isIdle = false;
+    requestMutation(() => {
+      document.body.classList.remove('mg-weather-gone');
+      requestAnimationFrame(() => {
+        document.body.classList.toggle('mg-weather-rest', isIdle);
+      });
+    });
+  }
+  scheduleRest(REST_DELAY);
+}
+
+function scheduleRest(delay: number) {
+  window.clearTimeout(restTimer);
+  restTimer = window.setTimeout(() => {
+    const rest = REST_DELAY - (Date.now() - touchedAt);
+    if (rest > 0) {
+      scheduleRest(Math.max(rest, REST_CHECK_DELAY));
+      return;
+    }
+
+    isIdle = true;
+    requestMutation(() => document.body.classList.add('mg-weather-rest'));
+    restTimer = window.setTimeout(() => {
+      restTimer = undefined;
+      if (isIdle) requestMutation(() => document.body.classList.toggle('mg-weather-gone', isIdle));
+    }, FADE_DURATION);
+  }, delay);
 }
 
 /** Messages move while they are scrolled, so drops fly past them */
@@ -211,7 +267,7 @@ function getIsCalm() {
 }
 
 function startSplashes() {
-  if (document.hidden) return;
+  if (document.hidden || isIdle) return;
   requestMeasure(() => {
     if (!root || !current) return;
     const surfaces = findSurfaces();
@@ -274,7 +330,7 @@ function getSurfaceY({ left, right, top, radius }: Surface, x: number) {
 function scheduleFlash(delay: number) {
   flashTimer = window.setTimeout(() => {
     if (!root || !current) return;
-    if (!document.hidden) flash();
+    if (!document.hidden && !isIdle) flash();
     scheduleFlash(random(...FLASH_PAUSE[current.stormPace]));
   }, delay);
 }

@@ -237,11 +237,23 @@ html.ios-gap {
       }
     }
 
-    // Blur has to be redone on every frame of a slide, and there is no time to notice it
+    // Blur has to be redone on every frame of a slide, and there is no time to notice it. Everything that has it is
+    // listed: `*` makes the browser restyle the whole page at both ends of a slide, which takes longer than the blur
     #Main.left-column-animating {
-      *,
-      *::before,
-      *::after {
+      .Button,
+      .SearchInput,
+      .TabList,
+      .MiddleHeaderPanesIsland,
+      .IslandPlayer,
+      .MessageSelectToolbar-inner,
+      .back-button,
+      .info,
+      .ios-pill-button,
+      .ios-tab-glass,
+      .messages-layout::before,
+      .MiddleHeader::before,
+      .middle-column-footer::before,
+      .Composer::after {
         backdrop-filter: none !important;
       }
     }

@@ -15,6 +15,8 @@ import switchTheme, { hasActiveThemeTransition } from '../../../util/switchTheme
 import { buildThemePalette, isThemePaletteTransitionSafe, updatePeerColors } from '../../../util/theme';
 import { removeWallpaperBlobIfUnused, updateSelectedWallpaperBlobs } from '../../../util/wallpaper/storage';
 import { callApi, setShouldEnableDebugLog } from '../../../api/gramjs';
+import { getFeatureText } from '../../../plugins/features';
+import { getIsPowerSaving, subscribeToPowerSaving } from '../../../plugins/powerSaving';
 import { addTabStateResetterAction } from '../../helpers/meta';
 import {
   addActionHandler, getActions, getGlobal, setGlobal,
@@ -23,13 +25,31 @@ import { replaceSettings, updateSharedSettings, updateThemeSettings } from '../.
 import { updateTabState } from '../../reducers/tabs';
 import {
   selectCanAnimateInterface, selectChatFolder, selectGlobalWallpaperBackgrounds,
-  selectReferencedWallpaperBackgrounds, selectTabState,
+  selectPerformanceSettings, selectReferencedWallpaperBackgrounds, selectTabState,
 } from '../../selectors';
 import { selectSharedSettings } from '../../selectors/sharedState';
 
 const MAX_RECENTLY_FOUND_SETTINGS = 5;
+const POWER_SAVING_NOTICE_KEY = 'mg-power-saving-notice';
 
 let prevGlobal: GlobalState | undefined;
+
+subscribeToPowerSaving(() => {
+  let global = getGlobal();
+  const performance = selectPerformanceSettings(global);
+  requestMutation(() => {
+    applyPerformanceSettings(performance);
+  });
+  // What is allowed to play is not a part of the state, so everything has to look again
+  global = { ...global };
+  setGlobal(global);
+
+  if (!getIsPowerSaving() || getFeatureText('powerSaving') || localStorage.getItem(POWER_SAVING_NOTICE_KEY)) return;
+  localStorage.setItem(POWER_SAVING_NOTICE_KEY, '1');
+  getActions().showNotification({
+    message: 'Телефон экономит заряд, поэтому включился лёгкий режим. Настроить его можно в «Анимации и скорость»',
+  });
+});
 
 addCallback((global: GlobalState) => {
   const { updatePageTitle, updateShouldDebugExportedSenders, updateShouldEnableDebugLog } = getActions();

@@ -1,6 +1,7 @@
 import type { PerformanceType } from '../types';
 
 import { setGpuCanvasAnimated } from '../lib/gpuCanvas/gpuCanvas';
+import { getAffordablePerformance } from '../plugins/powerSaving';
 
 export function applyPerformanceSettings(performanceType: PerformanceType) {
   const {
@@ -12,7 +13,7 @@ export function applyPerformanceSettings(performanceType: PerformanceType) {
     contextMenuBlur,
     glassEffect,
     rightColumnAnimations,
-  } = performanceType;
+  } = getAffordablePerformance(performanceType);
 
   const root = document.body;
 

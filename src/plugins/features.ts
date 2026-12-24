@@ -9,6 +9,9 @@ import { applyIconSet, ICON_SET_OPTIONS } from './iconSets';
 import { initIosViewport } from './iosViewport';
 import { buildLayoutStyles, LAYOUT_ITEMS, type LayoutKey, readLayout, writeLayout } from './layoutItems';
 import { loadOwnFont } from './ownFont';
+import {
+  getIsPowerSaving, initPowerSaving, type PowerSavingMode, setPowerSavingMode, subscribeToPowerSaving,
+} from './powerSaving';
 import { initSpeedReport } from './speedStats';
 
 // Optional extras in the spirit of exteraGram and other mods. They live in this browser and are off by default,
@@ -294,6 +297,12 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
       type: 'switch',
       title: 'Не прятать дождь при прокрутке',
       description: 'На телефоне он на это время пропадает, чтобы чат листался плавно',
+    },
+    {
+      key: 'weatherRest',
+      type: 'switch',
+      title: 'Прятать без касаний',
+      description: 'Через полминуты погода тает и не тратит батарею, а от касания возвращается',
     },
     {
       key: 'stormPace',
@@ -582,6 +591,18 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
     { key: 'noFolderSwipe', type: 'switch', title: 'Не листать папки свайпом' },
     {
       key: 'hideFolders', type: 'switch', title: 'Скрыть вкладки папок', description: 'Сами папки никуда не денутся',
+    },
+  ],
+}, {
+  page: 'motion',
+  title: 'Батарея',
+  features: [
+    {
+      key: 'powerSaving',
+      type: 'select',
+      title: 'Лёгкий режим',
+      description: 'Без стекла, погоды, автовоспроизведения и бесконечных стикеров',
+      options: [['', 'Когда телефон экономит заряд'], ['always', 'Всегда'], ['never', 'Никогда']],
     },
   ],
 }, {
@@ -933,7 +954,7 @@ const BODY_CLASS_PREFIX = 'mg-';
 // Texts that have editors of their own
 const EDITOR_KEYS = ['decorList', 'listAvatar', 'chatAvatar', 'profileBlocks'];
 const DEFAULT_VALUES: Record<string, FeatureValue> = {
-  rainSplashes: true,
+  rainSplashes: true, weatherRest: true,
   iosUi: IS_MOBILE, motion: IS_MOBILE, typingMotion: IS_MOBILE, menuBlur: IS_MOBILE, chatShade: IS_MOBILE,
   bannerInList: true, othersLooks: true, othersMedia: true, looksGuard: true, mgBadges: true,
   keepChats: true, saveEdits: true, quoteDeleted: true, messageFilters: true, menuHideSender: true,
@@ -1042,6 +1063,8 @@ export function initFeatures() {
   initIosViewport();
   initCalmScroll();
   initSpeedReport();
+  initPowerSaving();
+  subscribeToPowerSaving(applyFeatures);
   void loadOwnFont();
   applyFeatures();
   document.addEventListener('visibilitychange', updateWakeLock);
@@ -1070,7 +1093,11 @@ function applyFeatures() {
     document.body.classList.toggle(`mg-folderSize-${size}`, getFeatureText('folderSize') === size);
   });
 
-  const weather = getFeatureText('weather') as Weather;
+  setPowerSavingMode(getFeatureText('powerSaving') as PowerSavingMode);
+  const isSaving = getIsPowerSaving();
+  document.body.classList.toggle('mg-saving', isSaving);
+
+  const weather = isSaving ? '' : getFeatureText('weather') as Weather;
   document.body.classList.toggle('mg-snow', weather === 'snow');
   applyWeather({
     weather,
@@ -1078,6 +1105,7 @@ function applyFeatures() {
     slant: getFeatureNumber('rainSlant', RAIN_SLANT_DEFAULT),
     withSplashes: getIsFeatureOn('rainSplashes'),
     stormPace: (getFeatureText('stormPace') || 'normal') as StormPace,
+    isResting: getIsFeatureOn('weatherRest'),
   });
 
   if (!styleElement) {
