@@ -622,7 +622,13 @@ const ProfileInfo = ({
             />
           )}
           gifts={Boolean(pinnedGifts?.length) && (
-            <ProfilePinnedGifts peerId={peerId} gifts={pinnedGifts} withGlow={!isPlain} />
+            <ProfilePinnedGifts
+              peerId={peerId}
+              gifts={pinnedGifts}
+              isExpanded={isExpanded}
+              isInHero
+              withGlow={!isPlain}
+            />
           )}
           avatar={(
             <Avatar

@@ -42,8 +42,7 @@
 }
 
 .backgroundFade,
-.edge,
-.gifts {
+.edge {
   position: absolute;
   top: 0;
   right: 0;
@@ -76,17 +75,21 @@
   background: linear-gradient(var(--color-background-secondary) calc(100% - 1.5rem), transparent);
 }
 
+// Its middle is the middle of the avatar
 .gifts {
-  top: calc(var(--top) - 0.25rem);
-  right: calc(50% - 8rem);
-  left: calc(50% - 8rem);
-  height: 12.25rem;
+  position: absolute;
+  top: calc(var(--top) - 1.9375rem);
+  right: 0;
+  left: 0;
+
+  height: 15.625rem;
+}
+
+.giftsPull {
+  height: 100%;
 
   > :global(*) {
-    pointer-events: auto;
-    overflow: visible;
-    width: 100%;
-    height: 100%;
+    position: absolute;
   }
 }
 
@@ -177,7 +180,8 @@
   }
 
   .avatarPull,
-  .gifts {
+  .giftsPull {
+    visibility: hidden;
     opacity: 0;
   }
 }
@@ -323,9 +327,16 @@
     animation-name: hero-edge;
   }
 
-  .gifts,
-  .sound {
+  .gifts {
     animation-name: hero-gifts;
+
+    :global(html.ios-island) & {
+      animation-name: hero-gifts-island;
+    }
+  }
+
+  .sound {
+    animation-name: hero-sound;
   }
 
   .neck {
@@ -397,7 +408,37 @@
   }
 }
 
+// The bubbles go along with the avatar, so that their light stays on its edge
+@keyframes hero-gifts-island {
+  25.5% {
+    transform: translateY(-46px) scale(0.878);
+    opacity: 1;
+  }
+
+  35.3% {
+    transform: translateY(-61px) scale(0.755);
+  }
+
+  42%,
+  100% {
+    transform: translateY(-71px) scale(0.67);
+    opacity: 0;
+  }
+}
+
 @keyframes hero-gifts {
+  25% {
+    opacity: 1;
+  }
+
+  45%,
+  100% {
+    transform: translateY(-69px) scale(0.585);
+    opacity: 0;
+  }
+}
+
+@keyframes hero-sound {
   35%,
   100% {
     transform: translateY(-3.5rem) scale(0.45);

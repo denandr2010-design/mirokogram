@@ -440,6 +440,18 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
   ],
 }, {
   page: 'profile',
+  tab: 'avatar',
+  title: 'Подарки',
+  features: [
+    {
+      key: 'giftBubbles',
+      type: 'switch',
+      title: 'Подарки в пузырях',
+      description: 'Закреплённые подарки летают вокруг аватарки',
+    },
+  ],
+}, {
+  page: 'profile',
   tab: 'name',
   title: 'Имя',
   features: [
@@ -955,7 +967,7 @@ const BODY_CLASS_PREFIX = 'mg-';
 // Texts that have editors of their own
 const EDITOR_KEYS = ['decorList', 'listAvatar', 'chatAvatar', 'profileBlocks'];
 const DEFAULT_VALUES: Record<string, FeatureValue> = {
-  rainSplashes: true, weatherRest: true,
+  rainSplashes: true, weatherRest: true, giftBubbles: true,
   iosUi: IS_MOBILE, motion: IS_MOBILE, typingMotion: IS_MOBILE, menuBlur: IS_MOBILE, chatShade: IS_MOBILE,
   bannerInList: true, othersLooks: true, othersMedia: true, looksGuard: true, mgBadges: true,
   keepChats: true, saveEdits: true, quoteDeleted: true, messageFilters: true, menuHideSender: true,

@@ -5,7 +5,27 @@
   overflow: hidden;
 }
 
+.inHero {
+  pointer-events: none;
+
+  top: 1.6875rem;
+  left: calc(50% - 8rem);
+
+  overflow: visible;
+
+  width: 16rem;
+  height: 12.25rem;
+}
+
+// The nearest bubbles fly over the avatar and the name
+.bubbles {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+}
+
 .gift {
+  pointer-events: auto;
   cursor: var(--custom-cursor, pointer);
 
   position: absolute !important;

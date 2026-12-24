@@ -65,6 +65,7 @@ const IosProfileHero = ({
   const rootRef = useRef<HTMLDivElement>();
   const spacerRef = useRef<HTMLDivElement>();
   const backgroundRef = useRef<HTMLDivElement>();
+  const giftsRef = useRef<HTMLDivElement>();
   const avatarRef = useRef<HTMLDivElement>();
   const photoRef = useRef<HTMLDivElement>();
   const shapeRef = useRef<HTMLDivElement>();
@@ -110,8 +111,11 @@ const IosProfileHero = ({
           photoRef.current.style.scale = pull ? String(1 + pull / height) : '';
         }
       } else {
-        avatarRef.current!.style.translate = pull ? `0 ${pull / 2}px` : '';
-        avatarRef.current!.style.scale = pull ? String(1 + pull / 160) : '';
+        [avatarRef.current, giftsRef.current].forEach((element) => {
+          if (!element) return;
+          element.style.translate = pull ? `0 ${pull / 2}px` : '';
+          element.style.scale = pull ? String(1 + pull / 160) : '';
+        });
       }
     });
   });
@@ -121,6 +125,7 @@ const IosProfileHero = ({
     if (!pull) return;
     const moved = [
       ...getContent(), textRef.current!, backgroundRef.current!, avatarRef.current!, photoRef.current,
+      giftsRef.current,
     ].filter(Boolean);
     const from = moved.map(({ style: { translate, scale } }) => ({
       translate: translate || '0 0', scale: scale || '1',
@@ -172,7 +177,8 @@ const IosProfileHero = ({
       });
 
       return () => {
-        [textRef.current!, avatarRef.current!].forEach((element) => {
+        [textRef.current, avatarRef.current, giftsRef.current].forEach((element) => {
+          if (!element) return;
           element.style.translate = '';
           element.style.scale = '';
         });
@@ -349,7 +355,6 @@ const IosProfileHero = ({
         </div>
         <div className={buildClassName('mg-hero-edge', styles.edge)} />
         {hasSound && <LookSound userId={lookUserId} videoRef={videoRef} className={styles.sound} />}
-        {Boolean(gifts) && <div className={styles.gifts}>{gifts}</div>}
         <svg className={styles.neck} viewBox="0 0 96 18" aria-hidden>
           <path d="M0 0C22 0 26 18 48 18S74 0 96 0Z" />
         </svg>
@@ -374,6 +379,9 @@ const IosProfileHero = ({
           </div>
           {Boolean(extra) && <div className={styles.extra}>{extra}</div>}
         </div>
+        {Boolean(gifts) && (
+          <div className={styles.gifts}><div ref={giftsRef} className={styles.giftsPull}>{gifts}</div></div>
+        )}
       </div>
       <div
         ref={spacerRef}
