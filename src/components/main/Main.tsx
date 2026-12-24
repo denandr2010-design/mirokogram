@@ -52,6 +52,7 @@ import { initMessageTools } from '../../plugins/messageTools';
 import { initTypingEffects } from '../../plugins/nativeCores';
 import { initPluginHost } from '../../plugins/pluginHost';
 import { initProfileLook } from '../../plugins/profileLook';
+import { initRestartLog } from '../../plugins/restartLog';
 import { followSystemLanguage } from '../../plugins/systemLanguage';
 import { REM } from '../common/helpers/mediaDimensions';
 import { updateTopReserveWithScrollCompensation } from '../middle/helpers/messageListReserves';
@@ -321,6 +322,7 @@ const Main = ({
 
   useEffect(() => {
     initPluginHost();
+    initRestartLog();
     initFeatures();
     initMessageTools();
     initKeptChats();

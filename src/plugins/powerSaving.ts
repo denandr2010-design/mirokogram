@@ -31,6 +31,8 @@ let checkTimer: number | undefined;
 let isMeasuring = false;
 let recoveredAt: number | undefined;
 let isStuck = false;
+// Waits until nobody looks: the whole screen is drawn anew, which looks like a reload
+let measuredState: boolean | undefined;
 
 export function getIsPowerSaving() {
   return mode === 'always' || (mode === '' && isSlowPhone);
@@ -67,6 +69,8 @@ export function initPowerSaving() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       window.clearTimeout(checkTimer);
+      if (measuredState !== undefined && !mode) setIsSlowPhone(measuredState);
+      measuredState = undefined;
     } else {
       scheduleCheck(RETURN_CHECK_DELAY);
     }
@@ -86,6 +90,7 @@ async function check() {
   isMeasuring = false;
 
   if (isSlow === undefined || isSlow === isSlowPhone) {
+    if (isSlow !== undefined) measuredState = undefined;
     scheduleCheck(CHECK_INTERVAL);
     return;
   }
@@ -97,7 +102,7 @@ async function check() {
   isMeasuring = true;
   const isSlowAgain = await measure();
   isMeasuring = false;
-  if (isSlowAgain === isSlow && !mode) setIsSlowPhone(isSlow);
+  if (isSlowAgain === isSlow) measuredState = isSlow;
   scheduleCheck(CHECK_INTERVAL);
 }
 

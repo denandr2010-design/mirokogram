@@ -14,6 +14,7 @@ type OwnProps = {
 
 const REST_DELAY = 40000;
 const REST_CHECK_INTERVAL = 5000;
+const UNLOAD_DELAY = 10000;
 const GESTURES = ['touchend', 'click', 'keydown'];
 const TOUCHES = ['pointerdown', 'pointermove', 'touchstart', 'touchmove', 'wheel', 'keydown'];
 
@@ -30,18 +31,30 @@ const LiveWallpaper = ({ isActive }: OwnProps) => {
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !url) return undefined;
+    // An iPhone closes pages that hold much memory, and a loaded video holds a lot of it
+    function unload() {
+      if (!video!.hasAttribute('src')) return;
+      video!.pause();
+      video!.removeAttribute('src');
+      video!.load();
+    }
+
     if (!isActive) {
       video.pause();
-      return undefined;
+      const timer = window.setTimeout(unload, UNLOAD_DELAY);
+      return () => window.clearTimeout(timer);
     }
 
     let touchedAt = Date.now();
 
     function update() {
       const isResting = getIsPowerSaving() && Date.now() - touchedAt > REST_DELAY;
-      if (document.hidden || isResting) {
+      if (document.hidden) {
+        unload();
+      } else if (isResting) {
         video!.pause();
       } else if (video!.paused) {
+        if (!video!.hasAttribute('src')) video!.src = url!;
         // iOS refuses it without a gesture while it saves battery, so each gesture tries again
         void video!.play().catch(() => undefined);
       }
@@ -78,7 +91,6 @@ const LiveWallpaper = ({ isActive }: OwnProps) => {
         key={url}
         ref={videoRef}
         className={styles.media}
-        src={url}
         poster={wallpaper.posterUrl}
         muted
         loop

@@ -1,3 +1,5 @@
+import { expectRestart } from './restartLog';
+
 // The app stays open on a phone for weeks, and a new version comes only with a reload
 
 const BUILD_URL = 'build.txt';
@@ -42,6 +44,7 @@ export function skipAppUpdate() {
 }
 
 export function installAppUpdate() {
+  expectRestart();
   window.location.reload();
 }
 

@@ -4,6 +4,7 @@ import { getActions } from '../../../global';
 import {
   type AppUpdateState, checkAppUpdate, getIsAppUpdateReady, installAppUpdate, subscribeToAppUpdate,
 } from '../../../plugins/appUpdate';
+import { getRestarts } from '../../../plugins/restartLog';
 
 import useFlag from '../../../hooks/useFlag';
 import useForceUpdate from '../../../hooks/useForceUpdate';
@@ -14,11 +15,20 @@ import Row, { RowDividerInset, RowIcon } from '../../gili/layout/Row';
 const DATE_FORMAT: Intl.DateTimeFormatOptions = {
   day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
 };
+const TIME_FORMAT: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' };
+const MAX_RESTARTS = 4;
 const MESSAGES: Record<Exclude<AppUpdateState, 'ready'>, string> = {
   latest: 'У тебя последняя версия',
   late: 'Новая версия вот-вот появится. Попробуй через пару минут',
   failed: 'Проверить не вышло. Посмотри, есть ли интернет',
 };
+
+function describeRestarts() {
+  const restarts = getRestarts().slice(-MAX_RESTARTS).map(({ at, isByPhone }) => (
+    `${new Date(at).toLocaleTimeString('ru', TIME_FORMAT)} (${isByPhone ? 'телефон' : 'страница'})`
+  ));
+  return restarts.length ? `. Перезапуски за сутки: ${restarts.join(', ')}` : '';
+}
 
 const AppUpdateRow = () => {
   const { showNotification } = getActions();
@@ -33,7 +43,7 @@ const AppUpdateRow = () => {
     const state = await checkAppUpdate();
     unmarkChecking();
     if (state === 'ready') installAppUpdate();
-    else showNotification({ message: MESSAGES[state] });
+    else showNotification({ message: `${MESSAGES[state]}${describeRestarts()}` });
   });
 
   const version = new Date(BUILD_TIME).toLocaleString('ru', DATE_FORMAT);
