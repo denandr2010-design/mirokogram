@@ -27,7 +27,7 @@ import { getServerTime } from '../../../util/serverTime';
 import { callApi } from '../../../api/gramjs';
 import { keepDeletedMessages } from '../../../plugins/deletedMessages';
 import { noteEdit } from '../../../plugins/messageEdits';
-import { dispatchIncomingMessage, dispatchMessageEdit } from '../../../plugins/pluginHost';
+import { dispatchIncomingMessage, dispatchMessageEdit, takeOwnlessSend } from '../../../plugins/pluginHost';
 import {
   addPaidReaction,
   checkIfHasUnreadReactions,
@@ -293,6 +293,7 @@ addActionHandler('apiUpdate', (global, actions, update): ActionReturnType => {
       const chat = selectChat(global, chatId);
       const isLocal = isMessageLocal(message);
       if (!isLocal) dispatchIncomingMessage(message);
+      const isOwnless = isLocal && message.isOutgoing && takeOwnlessSend(chatId);
       const threadId = selectThreadIdFromMessage(global, message) || MAIN_THREAD_ID;
       const typingDraftEntries = getTypingDraftEntries(global, chatId, threadId);
       const hasTypingDraftsInThread = Boolean(typingDraftEntries.length);
@@ -361,7 +362,7 @@ addActionHandler('apiUpdate', (global, actions, update): ActionReturnType => {
 
         if (selectIsMessageInCurrentMessageList(global, chatId, message, tabId)) {
           if (isLocal && message.isOutgoing && !(message.content?.action) && !storyReplyInfo?.storyId
-            && !message.content?.storyData) {
+            && !message.content?.storyData && !isOwnless) {
             const currentMessageList = selectCurrentMessageList(global, tabId);
             if (currentMessageList) {
               // We do not use `actions.focusLastMessage` as it may be set with a delay (see below)

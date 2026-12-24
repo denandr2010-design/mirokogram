@@ -1,7 +1,7 @@
 import { IS_IOS } from './browser/windowEnvironment';
 import forceReflow from './forceReflow';
 
-const resetScroll = (container: HTMLDivElement, scrollTop?: number) => {
+const resetScroll = (container: HTMLElement, scrollTop?: number) => {
   if (IS_IOS) {
     container.style.overflow = 'hidden';
   }

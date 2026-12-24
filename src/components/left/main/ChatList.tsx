@@ -258,6 +258,7 @@ const ChatList = ({
       noScrollRestore={noScrollRestore}
       noFastList={noFastList}
       onLoadMore={getMore}
+      onJump={getMore}
       onScroll={onScroll}
     >
       {!isSaved && (

@@ -358,6 +358,9 @@ const MessageList = ({
   const memoFirstUnreadIdRef = useRef<number>();
   const memoUnreadDividerBeforeIdRef = useRef<number | undefined>();
   const memoFocusingIdRef = useRef<number>();
+  const isScrollOffsetStaleRef = useRef(false);
+  // Messages may come faster than the list is scrolled to them
+  const isFollowingNewestRef = useRef(false);
   const isScrollTopJustUpdatedRef = useRef(false);
   const forceMessagesScrollTimerRef = useRef<number>();
   // Suppresses spurious load-more triggers caused by Safari delivering stale
@@ -546,6 +549,7 @@ const MessageList = ({
 
   useSyncEffect(() => {
     memoFocusingIdRef.current = focusingId;
+    if (focusingId) isFollowingNewestRef.current = false;
   }, [focusingId]);
 
   // Enable auto translation for the chat if it's available
@@ -813,7 +817,9 @@ const MessageList = ({
       updateBottomSnapClass();
     }
 
+    isScrollOffsetStaleRef.current = true;
     runDebouncedForScroll(() => {
+      isScrollOffsetStaleRef.current = false;
       const global = getGlobal();
 
       const isFocusing = Boolean(selectTabState(global).focusedMessage?.chatId);
@@ -826,6 +832,9 @@ const MessageList = ({
       }
 
       scrollOffsetRef.current = container.scrollHeight - container.scrollTop;
+      if (scrollOffsetRef.current > container.offsetHeight * 2 && !isAnimatingScroll(container)) {
+        isFollowingNewestRef.current = false;
+      }
 
       if (type === 'thread' && !isQuickPreview) {
         setScrollOffset({ chatId, threadId, scrollOffset: scrollOffsetRef.current });
@@ -901,7 +910,21 @@ const MessageList = ({
 
   useUnmountCleanup(trimViewportOnLeave);
 
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return undefined;
+
+    const stopFollowing = () => {
+      isFollowingNewestRef.current = false;
+    };
+    container.addEventListener('touchmove', stopFollowing, { passive: true });
+    return () => {
+      container.removeEventListener('touchmove', stopFollowing);
+    };
+  }, []);
+
   const handleWheel = useLastCallback((e: React.WheelEvent<HTMLDivElement>) => {
+    isFollowingNewestRef.current = false;
     if (e.deltaY > 0) {
       isLiveTailAutoScrollingRef.current = false;
       allowLiveTailBottomSnap();
@@ -970,6 +993,10 @@ const MessageList = ({
         wasAtBottomBeforeUpdateRef.current = container
           ? container.scrollHeight - container.scrollTop - container.offsetHeight <= AT_BOTTOM_THRESHOLD
           : false;
+        // The offset is saved when scrolling stops, and a new message should not take a reader of old ones to the bottom
+        if (container && isScrollOffsetStaleRef.current && !isAnimatingScroll(container)) {
+          scrollOffsetRef.current = container.scrollHeight - container.scrollTop;
+        }
         rememberScrollPositionRef.current();
       });
     },
@@ -1156,7 +1183,9 @@ const MessageList = ({
       if (wasMessageAdded) {
         bottomOffset -= addedTailHeight;
       }
-      const isAtBottom = isViewportNewest && prevIsViewportNewest && bottomOffset <= BOTTOM_THRESHOLD;
+      const isAtBottom = isViewportNewest && prevIsViewportNewest
+        && (bottomOffset <= BOTTOM_THRESHOLD || isFollowingNewestRef.current);
+      if (wasMessageAdded) isFollowingNewestRef.current = Boolean(isAtBottom);
       const wasAtBottomBeforeTypingDraft = Boolean(
         shouldRevealLiveTailTypingDraft
         && isViewportNewest

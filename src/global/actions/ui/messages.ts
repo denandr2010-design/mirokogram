@@ -1,6 +1,6 @@
 import type { ClipboardTextFormat, MessageCopyRequest } from '../../../types/messageCopy';
 import type {
-  ActionReturnType,
+  ActionReturnType, GlobalState,
 } from '../../types';
 import { MAIN_THREAD_ID } from '../../../api/types';
 import { type ActiveDownloads, FocusDirection } from '../../../types';
@@ -10,6 +10,7 @@ import {
   SCROLL_MAX_DURATION,
   SERVICE_NOTIFICATIONS_USER_ID,
 } from '../../../config';
+import { requestMeasure } from '../../../lib/fasterdom/fasterdom';
 import { cancelScrollBlockingAnimation, isAnimatingScroll } from '../../../util/animateScroll';
 import { areDeepEqual } from '../../../util/areDeepEqual';
 import { getState as getPlaybackState, stop as stopPlayback } from '../../../util/audioPlayback/playbackController';
@@ -76,6 +77,7 @@ import { getIsMobile } from '../../../hooks/useAppLayout';
 
 const FOCUS_DURATION = 1500;
 const FOCUS_NO_HIGHLIGHT_DURATION = SCROLL_MAX_DURATION + ANIMATION_END_DELAY;
+const BOTTOM_LOAD_TIMEOUT = 15000;
 const POLL_RESULT_OPEN_DELAY_MS = 450;
 const SERVICE_NOTIFICATIONS_MAX_AMOUNT = 1e3;
 
@@ -600,6 +602,17 @@ addActionHandler('scrollMessageListToBottom', (global, actions, payload): Action
   }
 
   const { chatId, threadId } = currentMessageList;
+  const isViewportNewest = selectIsViewportNewest(global, chatId, threadId, tabId);
+
+  // The list only reacts to a new focus, so a repeated press has to drop the previous one
+  if (isViewportNewest && getIsBottomFocused(global, chatId, tabId)) {
+    global = updateFocusedMessage(global, undefined, tabId);
+    setGlobal(global, { forceOnHeavyAnimation: true });
+    requestMeasure(() => {
+      actions.scrollMessageListToBottom({ tabId });
+    });
+    return;
+  }
 
   global = updateFocusedMessage(global, {
     chatId,
@@ -613,34 +626,46 @@ addActionHandler('scrollMessageListToBottom', (global, actions, payload): Action
   setGlobal(global, { forceOnHeavyAnimation: true });
 
   // Reuse part of `focusMessage`
-  if (blurTimeout) {
+  const blurAfter = (delay: number) => {
     clearTimeout(blurTimeout);
-    blurTimeout = undefined;
-  }
-  blurTimeout = window.setTimeout(() => {
-    global = getGlobal();
-    global = updateFocusedMessage(global, undefined, tabId);
-    global = updateThreadReadState(global, chatId, threadId, { unreadCount: 0 });
-    setGlobal(global);
-  }, FOCUS_NO_HIGHLIGHT_DURATION);
+    blurTimeout = window.setTimeout(() => {
+      global = getGlobal();
+      if (!getIsBottomFocused(global, chatId, tabId)) return;
+      global = updateFocusedMessage(global, undefined, tabId);
+      global = updateThreadReadState(global, chatId, threadId, { unreadCount: 0 });
+      setGlobal(global);
+    }, delay);
+  };
 
   if (isAnimatingScroll()) {
     cancelScrollBlockingAnimation();
   }
 
-  const isViewportNewest = selectIsViewportNewest(global, chatId, threadId, tabId);
   if (isViewportNewest) {
+    blurAfter(FOCUS_NO_HIGHLIGHT_DURATION);
     return;
   }
 
+  // The newest messages may take longer to load than the scroll itself, and the list goes to them only while focused
+  blurAfter(BOTTOM_LOAD_TIMEOUT);
   actions.loadViewportMessages({
     chatId,
     threadId,
     tabId,
     shouldForceRender: true,
     forceLastSlice: true,
+    onLoaded: () => {
+      global = getGlobal();
+      if (getIsBottomFocused(global, chatId, tabId)) blurAfter(FOCUS_NO_HIGHLIGHT_DURATION);
+    },
   });
 });
+
+function getIsBottomFocused<T extends GlobalState>(global: T, chatId: string, tabId: number) {
+  const { focusedMessage } = selectTabState(global, tabId);
+  return focusedMessage?.chatId === chatId && !focusedMessage.messageId
+    && focusedMessage.scrollTargetPosition === 'end';
+}
 
 addActionHandler('setShouldPreventComposerAnimation', (global, actions, payload): ActionReturnType => {
   const { shouldPreventComposerAnimation, tabId = getCurrentTabId() } = payload;

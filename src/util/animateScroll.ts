@@ -13,9 +13,10 @@ import {
 } from '../config';
 import { requestMeasure, requestMutation } from '../lib/fasterdom/fasterdom';
 import { selectCanAnimateInterface } from '../global/selectors';
-import { IS_ANDROID } from './browser/windowEnvironment';
+import { IS_ANDROID, IS_IOS } from './browser/windowEnvironment';
 import getOffsetToContainer from './visibility/getOffsetToContainer';
 import { animateSingle, cancelSingleAnimation } from './animation';
+import resetScroll from './resetScroll';
 
 export type AnimateScrollArgs = {
   container: HTMLElement;
@@ -196,6 +197,11 @@ function createMutateFunction(args: AnimateScrollArgs) {
       setExtraStyles(activeContainer, {
         scrollSnapType: '',
       });
+    }
+
+    // iOS keeps gliding after a flick and overrides every step of the animation
+    if (IS_IOS && !isAnimating) {
+      resetScroll(container, container.scrollTop);
     }
 
     isAnimating = true;

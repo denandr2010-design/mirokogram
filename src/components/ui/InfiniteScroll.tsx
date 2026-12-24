@@ -31,6 +31,8 @@ export type OwnProps = {
   scrollContainerClosest?: string;
   children: React.ReactNode;
   onLoadMore?: ({ direction }: { direction: LoadMoreDirection; noScroll?: boolean }) => void;
+  /** For rows of the same height. Tells whether other rows are going to be shown */
+  onJump?: (args: { direction: LoadMoreDirection; shift: number }) => boolean | void;
   onScroll?: (e: React.UIEvent<HTMLDivElement>) => void;
   onWheel?: (e: React.WheelEvent<HTMLDivElement>) => void;
   onClick?: (e: React.MouseEvent<HTMLDivElement>) => void;
@@ -61,6 +63,7 @@ const InfiniteScroll = ({
   children,
   scrollContainerClosest,
   onLoadMore,
+  onJump,
   onScroll,
   onWheel,
   onClick,
@@ -76,6 +79,7 @@ const InfiniteScroll = ({
     isScrollTopJustUpdated?: boolean;
     currentAnchor?: HTMLDivElement | undefined;
     currentAnchorTop?: number;
+    isJumping?: boolean;
   }>({});
 
   const [loadMoreBackwards, loadMoreForwards] = useMemo(() => {
@@ -126,6 +130,7 @@ const InfiniteScroll = ({
       const state = stateRef.current;
 
       state.listItemElements = container.querySelectorAll<HTMLDivElement>(itemSelector);
+      state.isJumping = undefined;
 
       if (scrollContainerClosest && !container.getBoundingClientRect().width) {
         state.currentAnchor = undefined;
@@ -166,7 +171,26 @@ const InfiniteScroll = ({
     scrollContainerClosest,
   ]);
 
+  // Loading goes on from row to row, so after a jump or a fast fling the rows may stay far from the place on the screen
+  const fillGap = useLastCallback(() => {
+    const listItemElements = stateRef.current.listItemElements;
+    if (!onJump || !listItemElements?.length || stateRef.current.isJumping) return;
+    const { scrollTop, offsetHeight } = containerRef.current!;
+    const lastItem = listItemElements[listItemElements.length - 1];
+    const top = listItemElements[0].offsetTop;
+    const bottom = lastItem.offsetTop + lastItem.offsetHeight;
+    if (!offsetHeight || bottom <= top || (top <= scrollTop && bottom >= scrollTop + offsetHeight)) return;
+
+    const rowHeight = (bottom - top) / listItemElements.length;
+    const shift = Math.round((scrollTop + offsetHeight / 2 - (top + bottom) / 2) / rowHeight);
+    if (!shift) return;
+    const direction = shift > 0 ? LoadMoreDirection.Backwards : LoadMoreDirection.Forwards;
+    stateRef.current.isJumping = Boolean(onJump({ direction, shift }));
+  });
+
   const handleScroll = useLastCallback((e: React.UIEvent<HTMLDivElement>) => {
+    fillGap();
+
     if (loadMoreForwards && loadMoreBackwards) {
       const {
         isScrollTopJustUpdated, currentAnchor, currentAnchorTop,

@@ -223,6 +223,8 @@ const WINDOW_CLOSE_TIME = 300;
 const MAX_HISTORY = 100;
 const CHANNEL_ID_BASE = 10n ** 12n;
 const STATE_SYNC_INTERVAL = 1000;
+const COMMAND_ANSWER_TIME = 30000;
+const OWNLESS_SEND_TTL = 5000;
 const MAX_SYNCED_DIALOGS = 1000;
 const MAX_DRAFT_LENGTH = 4096;
 const HINTS_TTL = 10000;
@@ -256,6 +258,8 @@ let pluginFiles: PluginFiles | undefined;
 let hintsCache: { promise: Promise<CommandHintsResult>; time: number } | undefined;
 let hintStyle: PluginHintStyle | undefined;
 let openedPluginId: string | undefined;
+let lastOwnSend: { chatId: string; sentAt: number } | undefined;
+const ownlessSends = new Map<string, number>();
 
 function readPlugins(): PluginInfo[] {
   try {
@@ -870,6 +874,7 @@ async function waitForPlugins() {
 }
 
 export async function processOutgoingMessage(message: PluginOutgoingMessage): Promise<OutgoingResult> {
+  lastOwnSend = { chatId: message.chatId, sentAt: Date.now() };
   if (/^\.\p{L}/u.test(message.text)) await waitForPlugins();
 
   const hasHandlers = plugins.some((plugin) => {
@@ -1063,6 +1068,18 @@ async function downloadPluginFile(url: string) {
   });
 }
 
+/** What a plugin sends by itself, not as an answer to a command, should not take the reader to the bottom of a chat */
+function noteOwnlessSend(chatId: string) {
+  if (lastOwnSend?.chatId === chatId && Date.now() - lastOwnSend.sentAt < COMMAND_ANSWER_TIME) return;
+  ownlessSends.set(chatId, Date.now());
+}
+
+export function takeOwnlessSend(chatId: string) {
+  const sentAt = ownlessSends.get(chatId);
+  ownlessSends.delete(chatId);
+  return Boolean(sentAt) && Date.now() - sentAt < OWNLESS_SEND_TTL;
+}
+
 async function sendPluginFile(
   chatId: string, filename: string, mimeType: string, base64: string, caption: string,
   options?: { replyTo?: number; asFile?: boolean; html?: string },
@@ -1075,6 +1092,7 @@ async function sendPluginFile(
     shouldSendAsFile: options?.asFile || undefined,
   });
   const { text, entities } = buildFormattedText(caption, options);
+  noteOwnlessSend(chat.id);
   getActions().sendMessages({
     sendParams: [{
       chat,
@@ -1137,6 +1155,7 @@ function callHostMethod(method: string, args: unknown[]): unknown {
       if (!text.trim()) throw new Error('Пустой текст');
 
       const formatted = buildFormattedText(text, options);
+      noteOwnlessSend(chat.id);
       getActions().sendMessages({
         sendParams: [{
           chat,
@@ -1285,6 +1304,7 @@ function callHostMethod(method: string, args: unknown[]): unknown {
     }
     case 'clearDeleted': {
       const [chatId] = args as [string];
+      // eslint-disable-next-line tt-multitab/set-global-only-variable
       setGlobal(clearKeptMessages(global, chatId));
       return true;
     }

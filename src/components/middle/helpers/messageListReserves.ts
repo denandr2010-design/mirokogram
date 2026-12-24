@@ -18,6 +18,7 @@ export const AT_BOTTOM_THRESHOLD = 4;
 export const AT_TOP_THRESHOLD = 4;
 export const SCROLL_BOTTOM_SENTINEL = 1e7;
 const SCROLL_POSITION_TOLERANCE = 1;
+const INSET_SELECTOR = ':scope > *, :scope > .Transition_slide > *, .messages-container > .live-tail';
 
 const SEND_COLLAPSE_MAX_DURATION = 600;
 const RESERVE_EPSILON = 0.5;
@@ -124,12 +125,19 @@ export function getMessageListTopReserve(scroller: HTMLElement) {
   return Math.max(0, bottom);
 }
 
+// They set the inset by themselves: see its registration in `MessageList.scss`
+function getInsetElements(scroller: HTMLElement) {
+  return [scroller, ...scroller.querySelectorAll<HTMLElement>(INSET_SELECTOR)];
+}
+
 export function applyMessageListBottomInset(scroller: HTMLElement, bottomReserve: number) {
   const inset = bottomReserve > 0 ? `${bottomReserve}px` : '';
   const fade = bottomReserve > 0 ? `${Math.max(bottomReserve - MESSAGE_LIST_COMPOSER_GAP, 0)}px` : '';
   const avatarBottom = bottomReserve > 0 ? `${bottomReserve + AVATAR_OFFSET}px` : '';
 
-  scroller.style.setProperty('--message-list-bottom-inset', inset);
+  getInsetElements(scroller).forEach((element) => {
+    element.style.setProperty('--message-list-bottom-inset', inset);
+  });
   scroller.style.setProperty('--message-list-bottom-fade', fade);
 
   scroller.querySelectorAll<HTMLElement>(`.${senderGroupStyles.senderAvatar}`).forEach((avatar) => {
@@ -164,8 +172,8 @@ export function syncMessageListBottomReserve(
     && shiftCurrentScrollAnimationEnd(scroller, reserveDelta);
 
   const insetTargets: HTMLElement[] = [
-    // `applyMessageListBottomInset` writes the reserve/fade vars on the scroller itself, so it must be allowed too.
-    scroller,
+    // `applyMessageListBottomInset` writes the reserve/fade vars on them, so they must be allowed too.
+    ...getInsetElements(scroller),
     ...scroller.querySelectorAll<HTMLElement>(`.${senderGroupStyles.senderAvatar}`),
   ];
 

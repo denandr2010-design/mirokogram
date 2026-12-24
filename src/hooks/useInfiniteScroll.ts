@@ -7,7 +7,13 @@ import useForceUpdate from './useForceUpdate';
 import useLastCallback from './useLastCallback';
 import usePreviousDeprecated from './usePreviousDeprecated';
 
-type GetMore = (args: { direction: LoadMoreDirection; noScroll?: boolean; isGrowing?: boolean }) => void;
+type GetMore = (args: {
+  direction: LoadMoreDirection;
+  noScroll?: boolean;
+  isGrowing?: boolean;
+  /** Moves the window by this many rows at once. Only rows that are already listed are taken */
+  shift?: number;
+}) => boolean | void;
 // Returning `false` tells that no load started, so the window is not moved for it later
 type LoadMoreBackwards = (args: { offsetId?: string | number }) => boolean | void;
 
@@ -83,8 +89,22 @@ const useInfiniteScroll = <ListId extends string | number>(
     direction,
     noScroll,
     isGrowing,
-  }: { direction: LoadMoreDirection; noScroll?: boolean; isGrowing?: boolean }) => {
+    shift,
+  }) => {
     const { viewportIds } = currentStateRef.current || {};
+    if (shift !== undefined) {
+      if (!listIds || !viewportIds?.length) return false;
+      const length = Math.max(viewportIds.length, listSlice);
+      const lastFrom = Math.max(0, listIds.length - length);
+      const from = Math.min(lastFrom, Math.max(0, listIds.indexOf(viewportIds[0]) + shift));
+      const shiftedIds = listIds.slice(from, from + length);
+      if (areSortedArraysEqual(viewportIds, shiftedIds)) return false;
+      requestParamsRef.current = {};
+      currentStateRef.current = { viewportIds: shiftedIds, isOnTop: from === 0, offset: from };
+      forceUpdate();
+      return true;
+    }
+
     if (!noScroll) {
       // A newer move of the window supersedes the one a pending load was asked for
       requestParamsRef.current = {};
@@ -99,7 +119,7 @@ const useInfiniteScroll = <ListId extends string | number>(
         loadMoreBackwards({ offsetId });
       }
 
-      return;
+      return undefined;
     }
 
     // A window that fits its viewport has no scroll to move it, so it grows from its first row
@@ -109,7 +129,7 @@ const useInfiniteScroll = <ListId extends string | number>(
       if (growFrom >= 0 && grownIds.length > viewportIds.length) {
         currentStateRef.current = { viewportIds: grownIds, isOnTop: growFrom === 0, offset: growFrom };
         forceUpdate();
-        return;
+        return undefined;
       }
     }
 
@@ -134,6 +154,8 @@ const useInfiniteScroll = <ListId extends string | number>(
         requestParamsRef.current = {};
       }
     }
+
+    return undefined;
   });
 
   return isDisabled ? [listIds] : [currentStateRef.current?.viewportIds, getMore, currentStateRef.current?.offset];

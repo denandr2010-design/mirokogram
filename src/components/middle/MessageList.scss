@@ -10,15 +10,16 @@
   syntax: "<length>";
 }
 
-// Registered as lengths, so a px write equal to the stylesheet reserve computes equal and does not restyle the list
+// Registered as lengths, so a px write equal to the stylesheet reserve computes equal and does not restyle the list.
+// Not inherited, because then every message would be restyled each time the input grows by a line
 @property --message-list-bottom-inset {
-  inherits: true;
+  inherits: false;
   initial-value: 0px;
   syntax: "<length>";
 }
 
 @property --message-list-bottom-fade {
-  inherits: true;
+  inherits: false;
   initial-value: 0px;
   syntax: "<length>";
 }
@@ -29,6 +30,7 @@
   --message-list-composer-gap: var(--composer-top-gap);
   --message-list-base-reserve: calc(var(--message-list-min-reserve) + var(--message-list-composer-gap));
   --message-list-bottom-inset: var(--message-list-base-reserve);
+  --message-list-default-inset: var(--message-list-base-reserve);
   --message-list-fade-floor: rgba(0, 0, 0, 0.24);
   --message-list-top-fade-ramp: 1.5rem;
   --message-list-bottom-fade: var(--message-list-min-reserve);
@@ -113,6 +115,13 @@
     @media (max-width: 600px) {
       bottom: calc(0px - env(safe-area-inset-bottom));
     }
+  }
+
+  // Later values come from `applyMessageListBottomInset`. Safari doesn't pass changes on through `inherit`
+  > *,
+  > .Transition_slide > *,
+  .messages-container > .live-tail {
+    --message-list-bottom-inset: var(--message-list-default-inset);
   }
 
   &.no-avatars .Message > .Avatar {
@@ -229,6 +238,7 @@
 
   &.no-footer {
     --message-list-bottom-inset: 0px;
+    --message-list-default-inset: 0px;
     --message-list-bottom-fade: 0px;
 
     .last-in-list {

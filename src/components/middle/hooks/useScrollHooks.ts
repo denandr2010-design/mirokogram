@@ -7,6 +7,7 @@ import type { Signal } from '../../../util/signals';
 import { LoadMoreDirection } from '../../../types';
 
 import { requestMeasure } from '../../../lib/fasterdom/fasterdom';
+import { isAnimatingScroll } from '../../../util/animateScroll';
 import { MESSAGE_LIST_SENSITIVE_AREA } from '../../../util/browser/windowEnvironment';
 import { debounce } from '../../../util/schedulers';
 
@@ -18,6 +19,7 @@ import { useSignalEffect } from '../../../hooks/useSignalEffect';
 import useSyncEffect from '../../../hooks/useSyncEffect';
 
 const FAB_THRESHOLD = 50;
+const FAR_FROM_BOTTOM_PART = 0.5;
 const NOTCH_THRESHOLD = 1; // Notch has zero height so we at least need a 1px margin to intersect
 const CONTAINER_HEIGHT_DEBOUNCE = 200;
 const SCROLL_TOOLS_DEBOUNCE = 100;
@@ -76,13 +78,15 @@ export default function useScrollHooks({
       return;
     }
 
+    const container = containerRef.current;
+    const isScrolledByUser = container && !isAnimatingScroll(container);
     if (!isViewportNewest) {
+      if (isScrolledByUser) toggleScrollTools(true);
       toggleScrollToolsDebounced(true);
 
       return;
     }
 
-    const container = containerRef.current;
     const fabTrigger = fabTriggerRef.current;
     if (!container || !fabTrigger) return;
 
@@ -94,6 +98,8 @@ export default function useScrollHooks({
 
     if (scrollHeight === 0) return;
 
+    // On a phone the list glides for a few seconds, and the button should not wait for that
+    if (isScrolledByUser && scrollBottom > offsetHeight * FAR_FROM_BOTTOM_PART) toggleScrollTools(true);
     toggleScrollToolsDebounced(isUnread ? !isAtBottom : !isNearBottom);
   });
 
