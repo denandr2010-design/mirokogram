@@ -720,9 +720,7 @@ html.ios-gap {
         }
 
         .TabList {
-          border-color: transparent;
           border-radius: 1.25rem 1.25rem 0 0;
-
           background-color: transparent;
           backdrop-filter: none;
           box-shadow: none;
@@ -788,6 +786,8 @@ html.ios-gap {
       --tab-radius: 1.0625rem;
 
       padding-block: 0.1875rem;
+      // The rim is drawn inside the border, which leaves a second outline around it
+      border: 0;
       border-radius: 1.25rem;
 
       @include ios-glass.surface;
@@ -844,21 +844,15 @@ html.ios-gap {
       }
     }
 
-    &.mg-folderStyle-line .mg-folder-tabs .TabList {
+    &.mg-folderStyle-line .mg-folder-tabs .TabList > :last-child {
       background: none;
-      backdrop-filter: none;
-      box-shadow: none;
 
-      > :last-child {
-        --tab-radius: 0.125rem;
-
+      // Under the label only, as the corners of the capsule would cut a longer line
+      > * {
+        color: var(--color-primary);
         background:
- linear-gradient(var(--color-primary), var(--color-primary)) 0 calc(100% - 0.25rem) / 100% 0.1875rem
-          no-repeat;
-
-        > * {
-          color: var(--color-primary);
-        }
+          linear-gradient(var(--color-primary), var(--color-primary)) 0 calc(100% + 0.1875rem) / 100% 0.1875rem
+          no-repeat content-box border-box;
       }
     }
 
