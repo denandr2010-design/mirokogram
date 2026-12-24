@@ -5,6 +5,10 @@ import {
   getIsAppUpdateReady, initAppUpdate, installAppUpdate, skipAppUpdate, subscribeToAppUpdate,
 } from '../../plugins/appUpdate';
 import {
+  closeNewAddress, getIsNewAddressOffered, NEW_ADDRESS, subscribeToNewAddress,
+} from '../../plugins/newAddress';
+import { explainNewAddress } from '../../plugins/newAddressDialog';
+import {
   acceptPushOffer, answerPushOffer, getIsPushOffered, subscribeToPushOffer,
 } from '../../plugins/pushOffer';
 import { sendTestPush, TEST_PUSH_DELAY } from '../../plugins/pushRelay';
@@ -12,9 +16,7 @@ import { sendTestPush, TEST_PUSH_DELAY } from '../../plugins/pushRelay';
 import useForceUpdate from '../../hooks/useForceUpdate';
 import useLastCallback from '../../hooks/useLastCallback';
 
-import Icon from '../common/icons/Icon';
-
-import styles from './AppNotice.module.scss';
+import NoticeStrip from '../common/NoticeStrip';
 
 type OwnProps = {
   isSynced?: boolean;
@@ -27,6 +29,7 @@ const AppNotice = ({ isSynced }: OwnProps) => {
   useEffect(initAppUpdate, []);
   useEffect(() => subscribeToAppUpdate(forceUpdate), [forceUpdate]);
   useEffect(() => subscribeToPushOffer(forceUpdate), [forceUpdate]);
+  useEffect(() => subscribeToNewAddress(forceUpdate), [forceUpdate]);
 
   const handleAcceptPush = useLastCallback(async () => {
     const isRegistered = await acceptPushOffer().catch(() => false);
@@ -42,6 +45,10 @@ const AppNotice = ({ isSynced }: OwnProps) => {
     return renderNotice('Вышла новая версия', 'Обновить', installAppUpdate, skipAppUpdate);
   }
 
+  if (getIsNewAddressOffered()) {
+    return renderNotice(`Новая ссылка: ${NEW_ADDRESS}`, 'Подробнее', explainNewAddress, closeNewAddress);
+  }
+
   if (isSynced && getIsPushOffered()) {
     return renderNotice('Присылать сообщения, когда приложение закрыто?', 'Да', handleAcceptPush, answerPushOffer);
   }
@@ -50,15 +57,7 @@ const AppNotice = ({ isSynced }: OwnProps) => {
 };
 
 function renderNotice(text: string, action: string, onAction: NoneToVoidFunction, onClose: NoneToVoidFunction) {
-  return (
-    <div className={styles.root} role="status" key={text}>
-      <div className={styles.text}>{text}</div>
-      <button type="button" className={styles.action} onClick={onAction}>{action}</button>
-      <button type="button" className={styles.close} aria-label="Закрыть" onClick={onClose}>
-        <Icon name="close" />
-      </button>
-    </div>
-  );
+  return <NoticeStrip key={text} text={text} action={action} onAction={onAction} onClose={onClose} />;
 }
 
 export default memo(AppNotice);

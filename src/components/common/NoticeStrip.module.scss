@@ -23,6 +23,11 @@
   animation: notice-in 0.35s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
+// For screens without a header
+.atTop {
+  top: calc(env(safe-area-inset-top) + 0.75rem);
+}
+
 .text {
   flex: 1;
   font-size: 0.875rem;

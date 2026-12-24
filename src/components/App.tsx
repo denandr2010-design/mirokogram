@@ -35,6 +35,7 @@ import { useSignalEffect } from '../hooks/useSignalEffect';
 import { getIsInBackground } from '../hooks/window/useBackgroundMode';
 
 import Auth from './auth/Auth';
+import AuthNotice from './auth/AuthNotice';
 import Notifications from './common/Notifications';
 import UiLoader from './common/UiLoader';
 import AppInactive from './main/AppInactive';
@@ -286,6 +287,7 @@ const App = ({
       >
         {renderContent}
       </Transition>
+      {activeKey === AppScreens.auth && <AuthNotice />}
       {activeKey === AppScreens.auth && isTestServer && <div className="test-server-badge">{lang('TestServer')}</div>}
       <Notifications />
     </UiLoader>
