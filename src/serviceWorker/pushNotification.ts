@@ -9,6 +9,7 @@ import {
   PUSH_STATE_KEY, readPushKeyId, readPushMessageId, readPushState,
 } from '../util/push';
 import { noteTelegramPush } from '../plugins/pushRelay';
+import { buildNotificationIcon } from './notificationIcon';
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -123,7 +124,7 @@ async function showNotification(notification: PushNotification, revision?: strin
     const isSilent = Boolean(data.isSilent) || (isLocal && !notification.shouldUseSystemSound);
     const options: NotificationOptions & { renotify?: boolean; vibrate?: number[] } = {
       body: data.body,
-      icon: data.icon || NOTIFICATION_ICON,
+      icon: data.icon || await buildNotificationIcon(data.chatId, account.slot) || NOTIFICATION_ICON,
       badge: NOTIFICATION_ICON,
       tag,
       silent: isSilent,
