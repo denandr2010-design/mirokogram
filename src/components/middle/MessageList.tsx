@@ -70,7 +70,7 @@ import {
   selectThreadReadState,
 } from '../../global/selectors/threads';
 import animateScroll, { isAnimatingScroll, restartCurrentScrollAnimation } from '../../util/animateScroll';
-import { IS_FIREFOX } from '../../util/browser/windowEnvironment';
+import { IS_FIREFOX, IS_MOBILE } from '../../util/browser/windowEnvironment';
 import buildClassName from '../../util/buildClassName';
 import { isUserId } from '../../util/entities/ids';
 import { areSortedArraysEqual, buildCollectionByKey } from '../../util/iteratees';
@@ -79,6 +79,7 @@ import resetScroll from '../../util/resetScroll';
 import { debounce, onTickEnd } from '../../util/schedulers';
 import { getServerTime } from '../../util/serverTime';
 import getOffsetToContainer from '../../util/visibility/getOffsetToContainer';
+import windowSize from '../../util/windowSize';
 import { REM } from '../common/helpers/mediaDimensions';
 import { groupMessages } from './helpers/groupMessages';
 import { requestMessageListReflow } from './helpers/messageListReflow';
@@ -218,6 +219,9 @@ const MESSAGE_COMMENTS_POLLING_INTERVAL = 20 * 1000;
 const MESSAGE_FACT_CHECK_UPDATE_INTERVAL = 5 * 1000;
 const MESSAGE_STORY_POLLING_INTERVAL = 5 * 60 * 1000;
 
+// Fill any phone's screen
+const STARTING_MESSAGES = 16;
+const STARTING_DELAY = 60;
 const BOTTOM_THRESHOLD = 50;
 const BOTTOM_SNAP_THRESHOLD = 7;
 
@@ -383,6 +387,23 @@ const MessageList = ({
 
   const areMessagesLoaded = Boolean(messageIds);
 
+  // On a phone the slide of an opening chat doesn't wait for messages that are out of sight anyway: they join on the way
+  const [isStarting, setIsStarting] = useState(() => (
+    IS_MOBILE && !isReady && type === 'thread' && Boolean(isViewportNewest) && !focusingId
+    && scrollOffsetRef.current <= windowSize.get().height
+    && (messageIds?.length || 0) > STARTING_MESSAGES * 1.5
+    && (!firstUnreadId || messageIds!.indexOf(firstUnreadId) > messageIds!.length - STARTING_MESSAGES / 2)
+  ));
+  const hasJustGrownUpRef = useRef(false);
+  useEffect(() => {
+    if (!isStarting) return undefined;
+    const timer = window.setTimeout(() => {
+      hasJustGrownUpRef.current = true;
+      setIsStarting(false);
+    }, STARTING_DELAY);
+    return () => window.clearTimeout(timer);
+  }, [isStarting]);
+
   const latestRenderData = useMemo(() => {
     if (type !== 'thread' || !messageIds || !messagesById) {
       return {
@@ -391,7 +412,8 @@ const MessageList = ({
       };
     }
 
-    const normalMessages = messageIds.map((id) => anchoredById?.[id] || messagesById[id]).filter(Boolean);
+    const shownIds = isStarting ? messageIds.slice(-STARTING_MESSAGES) : messageIds;
+    const normalMessages = shownIds.map((id) => anchoredById?.[id] || messagesById[id]).filter(Boolean);
     const normalDates = normalMessages.map(({ date }) => date);
     const oldestDate = normalDates.length ? Math.min(...normalDates) : undefined;
     const newestDate = normalDates.length ? Math.max(...normalDates) : undefined;
@@ -412,7 +434,7 @@ const MessageList = ({
       renderMessageIds: renderMessages.map(({ id }) => id),
       renderMessagesById: buildCollectionByKey(renderMessages, 'id'),
     };
-  }, [anchoredById, ephemeralById, isViewportNewest, messageIds, messagesById, threadId, type]);
+  }, [anchoredById, ephemeralById, isStarting, isViewportNewest, messageIds, messagesById, threadId, type]);
   const renderDataRef = useRef<RenderData>();
   const renderData = useMemo((): RenderData => {
     const { renderMessageIds, renderMessagesById } = latestRenderData;
@@ -849,6 +871,12 @@ const MessageList = ({
 
     const container = containerRef.current;
     if (!container || growth <= 0) return;
+
+    // Older messages have joined above, so there is nothing to follow
+    if (hasJustGrownUpRef.current) {
+      hasJustGrownUpRef.current = false;
+      return;
+    }
 
     const effectiveGrowth = growth - consumePendingTopGrowth(container);
     if (effectiveGrowth <= 0) return;
@@ -1535,6 +1563,7 @@ const MessageList = ({
         isSavedDialog={isSavedDialog}
         messageIds={renderMessageIds || [lastMessage!.id]}
         historyMessageIds={messageIds || [lastMessage!.id]}
+        isStarting={isStarting}
         messageGroups={messageGroups || groupMessages([lastMessage!])}
         getContainerHeight={getContainerHeight}
         isViewportNewest={Boolean(isViewportNewest)}

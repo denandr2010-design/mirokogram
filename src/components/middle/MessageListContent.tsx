@@ -60,6 +60,7 @@ interface OwnProps {
   threadId: ThreadId;
   messageIds: number[];
   historyMessageIds: number[];
+  isStarting?: boolean;
   messageGroups: MessageDateGroup[];
   getContainerHeight: Signal<number | undefined>;
   isViewportNewest: boolean;
@@ -144,6 +145,7 @@ const MessageListContent = ({
   threadId,
   messageIds,
   historyMessageIds,
+  isStarting,
   messageGroups,
   getContainerHeight,
   isViewportNewest,
@@ -251,6 +253,7 @@ const MessageListContent = ({
     type,
     containerRef,
     messageIds: historyMessageIds,
+    isStarting,
     getContainerHeight,
     isViewportNewest,
     isUnread,

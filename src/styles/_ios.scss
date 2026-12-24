@@ -150,9 +150,9 @@ body.mg-iosUi {
 
 // Screens move with the curve of iOS, and quicker than by default
 html body.mg-iosUi:is(.is-ios, .is-android) {
-  --layer-transition: 420ms cubic-bezier(0.32, 0.72, 0, 1);
-  --layer-transition-behind: 420ms cubic-bezier(0.32, 0.72, 0, 1);
-  --slide-transition: 350ms cubic-bezier(0.32, 0.72, 0, 1);
+  --layer-transition: 330ms cubic-bezier(0.32, 0.72, 0, 1);
+  --layer-transition-behind: 330ms cubic-bezier(0.32, 0.72, 0, 1);
+  --slide-transition: 270ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 html body.mg-iosUi.no-glass-effect {
@@ -665,7 +665,7 @@ html.ios-gap {
           }
 
           // Nearer to the common capsule than to the folders alone
-          .with-tabs:has(.ios-list-player > div) .chat-list {
+          .mg-folder-tabs:has(> .ios-list-player > div) ~ .Transition .chat-list {
             padding-top: calc(var(--ios-header-height) + 3rem);
           }
 

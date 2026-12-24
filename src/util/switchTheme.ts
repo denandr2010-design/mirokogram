@@ -3,6 +3,7 @@ import type { ThemeKey } from '../types';
 import { getPhase, requestMeasure, requestMutation } from '../lib/fasterdom/fasterdom';
 import { updateBarColor } from '../plugins/features';
 import themeColors from '../styles/themes.json';
+import { IS_IOS } from './browser/windowEnvironment';
 
 export const THEME_SWITCH_DURATION_MS = 200;
 const MESSAGE_DURATION_PROPERTY = '--message-color-transition-duration';
@@ -52,21 +53,27 @@ export function updateBrowserThemeColors(colors?: BrowserThemeColors) {
 }
 
 function applyBrowserThemeColors() {
-  const root = document.documentElement;
-  root.classList.toggle('has-browser-colors', Boolean(browserThemeColors));
-  if (browserThemeColors) {
-    root.style.setProperty('--browser-top-color', browserThemeColors.top);
-    root.style.setProperty('--browser-bottom-color', browserThemeColors.bottom);
-  } else {
-    root.style.removeProperty('--browser-top-color');
-    root.style.removeProperty('--browser-bottom-color');
-  }
+  const { top, bottom } = browserThemeColors || {};
+  if (IS_IOS) document.body.style.backgroundColor = bottom || '';
+  document.querySelectorAll<HTMLElement>('[data-browser-edge]').forEach((element) => {
+    element.style.backgroundColor = (element.dataset.browserEdge === 'top' ? top : bottom) || '';
+  });
   if (document.body.classList.contains('mg-iosUi')) {
-    updateBarColor();
+    if (top) setRootColor(top);
+    updateBarColor((color) => {
+      if (!browserThemeColors) setRootColor(color);
+    });
     return;
   }
+  setRootColor(top || baseBrowserColor);
   const themeColorTag = document.querySelector('meta[name="theme-color"]');
-  themeColorTag?.setAttribute('content', browserThemeColors?.top || baseBrowserColor);
+  themeColorTag?.setAttribute('content', top || baseBrowserColor);
+}
+
+// Always a plain color: when a background or a variable of the root comes or goes, browsers restyle the whole page, and
+// this happens whenever a chat opens or closes
+function setRootColor(color: string) {
+  document.documentElement.style.backgroundColor = color;
 }
 
 export function applyThemeStyle(

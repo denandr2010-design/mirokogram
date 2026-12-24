@@ -29,6 +29,7 @@ export default function useScrollHooks({
   type,
   containerRef,
   messageIds,
+  isStarting,
   getContainerHeight,
   isViewportNewest,
   isUnread,
@@ -39,6 +40,7 @@ export default function useScrollHooks({
   type: MessageListType;
   containerRef: ElementRef<HTMLDivElement>;
   messageIds: number[];
+  isStarting?: boolean;
   getContainerHeight: Signal<number | undefined>;
   isViewportNewest: boolean;
   isUnread: boolean;
@@ -130,7 +132,7 @@ export default function useScrollHooks({
     });
   });
 
-  const withHistoryTriggers = messageIds && messageIds.length > 1;
+  const withHistoryTriggers = messageIds && messageIds.length > 1 && !isStarting;
 
   useOnIntersect(backwardsTriggerRef, withHistoryTriggers ? observeIntersectionForHistory : undefined);
   useOnIntersect(forwardsTriggerRef, withHistoryTriggers ? observeIntersectionForHistory : undefined);

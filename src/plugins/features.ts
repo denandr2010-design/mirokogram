@@ -1195,7 +1195,7 @@ export function initFeatures() {
   void loadOwnFont();
   applyFeatures();
   document.addEventListener('visibilitychange', updateWakeLock);
-  new MutationObserver(updateBarColor).observe(document.documentElement, { attributeFilter: ['class'] });
+  new MutationObserver(() => updateBarColor()).observe(document.documentElement, { attributeFilter: ['class'] });
 }
 
 function applyFeatures() {
@@ -1246,11 +1246,12 @@ function applyFeatures() {
 }
 
 // An old home screen icon paints the strip under the clock with this color
-export function updateBarColor() {
+export function updateBarColor(onUpdate?: (color: string) => void) {
   requestMeasure(() => {
     const color = getComputedStyle(document.body).getPropertyValue('--color-background').trim();
     requestMutation(() => {
       document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color);
+      onUpdate?.(color);
     });
   });
 }
@@ -1280,9 +1281,9 @@ function buildStyles() {
   if (speed !== SPEED_DEFAULT) {
     const getDuration = (duration: number) => Math.round(duration * SPEED_DEFAULT / speed);
     rules.push(`html body.is-ios, html body:not(.is-ios) {
-      --layer-transition: ${getDuration(420)}ms cubic-bezier(0.32, 0.72, 0, 1) !important;
-      --layer-transition-behind: ${getDuration(420)}ms cubic-bezier(0.32, 0.72, 0, 1) !important;
-      --slide-transition: ${getDuration(350)}ms cubic-bezier(0.32, 0.72, 0, 1) !important;
+      --layer-transition: ${getDuration(330)}ms cubic-bezier(0.32, 0.72, 0, 1) !important;
+      --layer-transition-behind: ${getDuration(330)}ms cubic-bezier(0.32, 0.72, 0, 1) !important;
+      --slide-transition: ${getDuration(270)}ms cubic-bezier(0.32, 0.72, 0, 1) !important;
       --select-transition: ${getDuration(200)}ms ease-out !important;
     }`);
   }

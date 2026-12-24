@@ -270,8 +270,8 @@ const App = ({
     <UiLoader page={page} isMobile={isMobile}>
       {IS_IOS && !IS_PWA && isMobile && (
         <>
-          <div className={styles.browserColorTop} aria-hidden />
-          <div className={styles.browserColorBottom} aria-hidden />
+          <div className={styles.browserColorTop} data-browser-edge="top" aria-hidden />
+          <div className={styles.browserColorBottom} data-browser-edge="bottom" aria-hidden />
         </>
       )}
       <Transition

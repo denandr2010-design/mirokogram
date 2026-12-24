@@ -385,6 +385,17 @@
     }
   }
 
+  @media (max-width: 600px) {
+    .ListItem-button {
+      transition: background-color 0.2s;
+
+      &[data-pressed] {
+        background-color: color-mix(in srgb, var(--color-text) 10%, var(--background-color, transparent));
+        transition: none;
+      }
+    }
+  }
+
   @media (min-width: 600px) {
     &:not(.has-ripple):not(.is-static),
     body.no-page-transitions & {

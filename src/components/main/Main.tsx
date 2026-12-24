@@ -52,6 +52,7 @@ import { initMessageTools } from '../../plugins/messageTools';
 import { initTypingEffects } from '../../plugins/nativeCores';
 import { initPluginHost } from '../../plugins/pluginHost';
 import { initProfileLook } from '../../plugins/profileLook';
+import { initQuickOpen } from '../../plugins/quickOpen';
 import { initRestartLog } from '../../plugins/restartLog';
 import { followSystemLanguage } from '../../plugins/systemLanguage';
 import { REM } from '../common/helpers/mediaDimensions';
@@ -329,6 +330,7 @@ const Main = ({
     initProfileLook();
     initSharedLooks();
     initTypingEffects();
+    initQuickOpen();
     followSystemLanguage();
   }, []);
 
