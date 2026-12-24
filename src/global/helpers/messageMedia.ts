@@ -42,6 +42,7 @@ export type MediaWithThumbs = ApiPhoto | ApiVideo | ApiDocument | ApiSticker | A
 export type DownloadableMedia = ApiPhoto | ApiVideo | ApiDocument | ApiSticker | ApiAudio | ApiVoice | ApiWebDocument;
 export type SharedMediaKey = number | string;
 
+const MAX_WHOLE_GIF_SIZE = 8 * 1024 * 1024;
 const MIN_STATIC_MAP_ZOOM = 13;
 const MAX_STATIC_MAP_ZOOM = 20;
 const FALLBACK_MEDIA_DIMENSIONS: ApiDimensions = { width: 100, height: 100 };
@@ -440,6 +441,11 @@ export function getMediaFormat(
     if (IS_PROGRESSIVE_SUPPORTED && size > MAX_BUFFER_SIZE && !IS_OPFS_SUPPORTED) {
       return ApiMediaFormat.DownloadUrl;
     }
+    return ApiMediaFormat.BlobUrl;
+  }
+
+  // A looped stream is asked for again and again, and Safari may refuse it, so small GIFs are taken whole
+  if (IS_SAFARI && media.mediaType === 'video' && media.isGif && size <= MAX_WHOLE_GIF_SIZE) {
     return ApiMediaFormat.BlobUrl;
   }
 

@@ -1,9 +1,11 @@
 import { useEffect } from '@teact';
 
+import { IS_MOBILE } from '../../util/browser/windowEnvironment';
 import { createSignal } from '../../util/signals';
 import useLastCallback from '../useLastCallback';
 
-const [getIsInBackgroundLocal, setIsInBackground] = createSignal(!document.hasFocus());
+// A window on a phone may have no focus while it is on the screen, and GIFs would stand still in it
+const [getIsInBackgroundLocal, setIsInBackground] = createSignal(IS_MOBILE ? document.hidden : !document.hasFocus());
 export const getIsInBackground = getIsInBackgroundLocal;
 
 function handleBlur() {
@@ -14,8 +16,12 @@ function handleFocus() {
   setIsInBackground(false);
 }
 
-window.addEventListener('blur', handleBlur);
-window.addEventListener('focus', handleFocus);
+if (IS_MOBILE) {
+  document.addEventListener('visibilitychange', () => setIsInBackground(document.hidden));
+} else {
+  window.addEventListener('blur', handleBlur);
+  window.addEventListener('focus', handleFocus);
+}
 
 export default function useBackgroundMode(
   onBlur?: AnyToVoidFunction,

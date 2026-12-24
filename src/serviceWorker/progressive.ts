@@ -27,6 +27,7 @@ const MB = 1024 * 1024;
 const DEFAULT_PART_SIZE = 0.5 * MB;
 const MAX_END_TO_CACHE = 2 * MB - 1; // We only cache the first 2 MB of each file
 const PART_TIMEOUT = 60000;
+const MAX_WHOLE_SIZE = 30 * MB;
 const CLIENT_CHECK_INTERVAL = 3000;
 
 const requestStates = new Map<string, RequestStates>();
@@ -35,7 +36,8 @@ export async function respondForProgressive(e: FetchEvent) {
   const { url } = e.request;
   const accountSlot = getAccountSlot(url);
   const range = e.request.headers.get('range');
-  const bytes = /^bytes=(\d+)-(\d+)?$/g.exec(range || '')!;
+  const bytes = /^bytes=(\d+)-(\d+)?/.exec(range || '');
+  if (!bytes) return respondWithWhole(e);
   const start = Number(bytes[1]);
   const originalEnd = Number(bytes[2]);
 
@@ -137,6 +139,29 @@ export async function respondForProgressive(e: FetchEvent) {
   });
 }
 
+// Without a range the answer has to be the whole file
+async function respondWithWhole(e: FetchEvent) {
+  const { url } = e.request;
+  const parts: ArrayBuffer[] = [];
+  let mimeType = 'application/octet-stream';
+  let fullSize = Infinity;
+  for (let start = 0; start < fullSize; start += DEFAULT_PART_SIZE) {
+    const part = await requestPart(e, { url, start, end: start + DEFAULT_PART_SIZE - 1 }).catch(() => undefined);
+    if (!part || part.fullSize > MAX_WHOLE_SIZE) {
+      return new Response('', { status: 500, statusText: 'Failed to fetch the whole file' });
+    }
+    parts.push(part.arrayBuffer);
+    mimeType = part.mimeType;
+    fullSize = part.fullSize;
+  }
+  return new Response(new Blob(parts), {
+    headers: [
+      ['Accept-Ranges', 'bytes'], ['Content-Length', String(fullSize)], ['Content-Type', mimeType],
+      ...MEDIA_SECURITY_HEADERS,
+    ],
+  });
+}
+
 // We can not cache 206 responses: https://github.com/GoogleChrome/workbox/issues/1644#issuecomment-638741359
 async function fetchFromCache(accountSlot: number | undefined, cacheKey: string) {
   const cacheName = !accountSlot ? MEDIA_PROGRESSIVE_CACHE_NAME : `${MEDIA_PROGRESSIVE_CACHE_NAME}_${accountSlot}`;
@@ -171,7 +196,7 @@ export async function requestPart(
   params: { url: string; start: number; end: number },
 ): Promise<PartInfo | undefined> {
   const isDownload = params.url.includes('/download/');
-  const client = await (isDownload ? getClientForRequest(params.url) : self.clients.get(e.clientId));
+  const client = await (isDownload ? undefined : self.clients.get(e.clientId)) || await getClientForRequest(params.url);
   if (!client) {
     return undefined;
   }

@@ -12,6 +12,7 @@ import { loadOwnFont } from './ownFont';
 import {
   getIsPowerSaving, initPowerSaving, type PowerSavingMode, setPowerSavingMode, subscribeToPowerSaving,
 } from './powerSaving';
+import { initShakeUndo } from './shakeUndo';
 import { initSpeedReport } from './speedStats';
 
 // Optional extras in the spirit of exteraGram and other mods. They live in this browser and are off by default,
@@ -1064,6 +1065,7 @@ export function initFeatures() {
   initCalmScroll();
   initSpeedReport();
   initPowerSaving();
+  initShakeUndo();
   subscribeToPowerSaving(applyFeatures);
   void loadOwnFont();
   applyFeatures();

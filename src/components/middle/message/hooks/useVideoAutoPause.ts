@@ -64,6 +64,9 @@ function usePlayPause(mediaRef: ElementRef<HTMLMediaElement>) {
           shouldPauseRef.current = false;
         }
       }).catch((e) => {
+        // Without this the video would never be started again
+        isLoadingPlayRef.current = false;
+        shouldPauseRef.current = false;
         // eslint-disable-next-line no-console
         console.warn(e);
       });
