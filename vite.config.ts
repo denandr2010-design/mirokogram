@@ -212,6 +212,7 @@ export default defineConfig(async ({ mode }): Promise<UserConfig> => {
     define: {
       APP_VERSION: JSON.stringify(APP_VERSION),
       BUILD_ID: JSON.stringify(buildId),
+      BUILD_TIME: Date.now(),
     },
     resolve: {
       tsconfigPaths: true,

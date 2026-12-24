@@ -31,6 +31,7 @@ import ChatExtra from '../../common/profile/ChatExtra';
 import ProfileInfo from '../../common/profile/ProfileInfo';
 import Island from '../../gili/layout/Island';
 import Row, { RowDividerInset, RowIcon } from '../../gili/layout/Row';
+import AppUpdateRow from './AppUpdateRow';
 
 import styles from './SettingsMain.module.scss';
 
@@ -214,6 +215,7 @@ const SettingsMain = ({
             onClick={() => openSettingsScreen({ screen: SettingsScreens.Features })}
             testId="settings-features"
           />
+          <AppUpdateRow />
         </Island>
 
         {pluginItems.length > 0 && (

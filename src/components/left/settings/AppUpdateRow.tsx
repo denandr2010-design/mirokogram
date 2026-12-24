@@ -1,0 +1,55 @@
+import { memo, useEffect } from '../../../lib/teact/teact';
+import { getActions } from '../../../global';
+
+import {
+  type AppUpdateState, checkAppUpdate, getIsAppUpdateReady, installAppUpdate, subscribeToAppUpdate,
+} from '../../../plugins/appUpdate';
+
+import useFlag from '../../../hooks/useFlag';
+import useForceUpdate from '../../../hooks/useForceUpdate';
+import useLastCallback from '../../../hooks/useLastCallback';
+
+import Row, { RowDividerInset, RowIcon } from '../../gili/layout/Row';
+
+const DATE_FORMAT: Intl.DateTimeFormatOptions = {
+  day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+};
+const MESSAGES: Record<Exclude<AppUpdateState, 'ready'>, string> = {
+  latest: 'У тебя последняя версия',
+  late: 'Новая версия вот-вот появится. Попробуй через пару минут',
+  failed: 'Проверить не вышло. Посмотри, есть ли интернет',
+};
+
+const AppUpdateRow = () => {
+  const { showNotification } = getActions();
+  const [isChecking, markChecking, unmarkChecking] = useFlag();
+  const forceUpdate = useForceUpdate();
+
+  useEffect(() => subscribeToAppUpdate(forceUpdate), [forceUpdate]);
+
+  const handleClick = useLastCallback(async () => {
+    if (isChecking) return;
+    markChecking();
+    const state = await checkAppUpdate();
+    unmarkChecking();
+    if (state === 'ready') installAppUpdate();
+    else showNotification({ message: MESSAGES[state] });
+  });
+
+  const version = new Date(BUILD_TIME).toLocaleString('ru', DATE_FORMAT);
+
+  return (
+    <Row
+      before={<RowIcon name="reload" color="green" />}
+      title="Обновление"
+      subtitle="Проверить, нет ли новой версии"
+      after={isChecking ? 'Проверяю…' : getIsAppUpdateReady() ? 'Вышла новая' : version}
+      afterClassName="settings-item__current-value"
+      dividerInset={RowDividerInset.IconCompact}
+      onClick={handleClick}
+      testId="settings-update"
+    />
+  );
+};
+
+export default memo(AppUpdateRow);
