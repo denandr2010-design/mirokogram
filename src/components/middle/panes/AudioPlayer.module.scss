@@ -335,6 +335,91 @@
   text-align: center;
 }
 
+// As in the iPhone app: the song in the middle, and the rest behind three dots
+.phonePlayer {
+  --seek-line-inset: 0.875rem;
+  --seek-line-fill: var(--color-text);
+
+  display: grid;
+  grid-template-columns: minmax(2.75rem, 1fr) minmax(0, auto) minmax(5.25rem, 1fr);
+
+  > :global(.Button),
+  .phoneTools {
+    z-index: 1;
+  }
+
+  > :global(.Button) {
+    justify-self: start;
+  }
+
+  .content {
+    position: static;
+
+    overflow: visible;
+    align-self: center;
+
+    margin: 0;
+    padding: 0;
+
+    text-align: center;
+
+    background: none;
+
+    // The whole player takes a press
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+    }
+  }
+
+  .subtitle {
+    font-size: 0.8125rem !important;
+    line-height: 1rem;
+  }
+}
+
+.phoneTools {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-self: end;
+}
+
+.rates {
+  display: flex;
+  gap: 0.125rem;
+  justify-content: space-between;
+  padding: 0.25rem 0.5rem;
+}
+
+.rate {
+  cursor: var(--custom-cursor, pointer);
+
+  flex: 1;
+
+  min-width: 2.5rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 1rem;
+
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+
+  background: none;
+
+  &:hover {
+    background-color: var(--color-interactive-element-hover);
+  }
+
+  &.rateSelected {
+    color: var(--color-white);
+    background-color: var(--color-primary);
+  }
+}
+
 .islandPlayer {
   --player-transform-transition: transform var(--layer-transition);
   --player-shift-x: 0px;

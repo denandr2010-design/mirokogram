@@ -1,3 +1,4 @@
+import type { TeactNode } from '../../../lib/teact/teact';
 import { memo } from '../../../lib/teact/teact';
 
 import type { TabWithProperties } from '../../ui/TabList';
@@ -14,6 +15,7 @@ type OwnProps = {
   tabs: readonly TabWithProperties[];
   activeTab: number;
   className?: string;
+  children?: TeactNode;
   onSwitchTab: (index: number) => void;
   onFileHoverOpen: (index: number) => void;
 };
@@ -22,6 +24,7 @@ const ChatFolderTabList = ({
   tabs,
   activeTab,
   className,
+  children,
   onSwitchTab,
   onFileHoverOpen,
 }: OwnProps) => {
@@ -50,6 +53,7 @@ const ChatFolderTabList = ({
         onSwitchTab={onSwitchTab}
         onFileHoverOpen={onFileHoverOpen}
       />
+      {children}
     </div>
   );
 };

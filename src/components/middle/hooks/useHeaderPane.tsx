@@ -44,6 +44,7 @@ export default function useHeaderPane<RefType extends HTMLElement = HTMLDivEleme
   isDisabled,
   withResizeObserver,
   measureKey,
+  hiddenHeight = 0,
   onStateChange,
 }: {
   ref?: ElementRef<RefType>;
@@ -52,6 +53,8 @@ export default function useHeaderPane<RefType extends HTMLElement = HTMLDivEleme
   isDisabled?: boolean;
   withResizeObserver?: boolean;
   measureKey?: string;
+  // A pane that opens on a hidden screen can't be measured
+  hiddenHeight?: number;
   onStateChange?: (state: PaneState) => void;
 }) {
   const [shouldRenderTail, setShouldRenderTail] = useState(isOpen);
@@ -114,7 +117,7 @@ export default function useHeaderPane<RefType extends HTMLElement = HTMLDivEleme
     if (!element || !shouldRender) return;
 
     requestForcedReflow(() => {
-      const currentHeight = element.offsetHeight;
+      const currentHeight = element.offsetHeight || hiddenHeight;
       lastHeightRef.current = currentHeight;
       return () => {
         onStateChange?.({
@@ -125,7 +128,7 @@ export default function useHeaderPane<RefType extends HTMLElement = HTMLDivEleme
         });
       };
     });
-  }, [isOpen, isPending, shouldRender, isDisabled, ref, onStateChange, measureKey]);
+  }, [isOpen, isPending, shouldRender, isDisabled, ref, onStateChange, measureKey, hiddenHeight]);
 
   const handleResize = useThrottledCallback(() => {
     const element = ref.current;

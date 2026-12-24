@@ -239,6 +239,15 @@ const ChatFolders = ({
     );
   }
 
+  // Shares one capsule with the folders
+  function renderPhonePlayer() {
+    return isMobile && getIsFeatureOn('iosUi') && (
+      <div className="ios-list-player">
+        <AudioPlayer isCompact />
+      </div>
+    );
+  }
+
   const hasFolders = folderTabs && folderTabs.length > 1;
   const shouldRenderFolders = hasFolders && !isFoldersSidebarShown;
 
@@ -264,15 +273,13 @@ const ChatFolders = ({
             activeTab={activeChatFolder}
             onSwitchTab={handleSwitchTab}
             onFileHoverOpen={openFolder}
-          />
+          >
+            {renderPhonePlayer()}
+          </ChatFolderTabList>
         ) : shouldRenderPlaceholder ? (
           <div ref={placeholderRef} className="tabs-placeholder" />
         ) : undefined}
-        {isMobile && getIsFeatureOn('iosUi') && (
-          <div className="ios-list-player">
-            <AudioPlayer isCompact />
-          </div>
-        )}
+        {!shouldRenderFolders && renderPhonePlayer()}
         <Transition
           ref={transitionRef}
           name={resolveTransitionName('slideOptimized', animationLevel, shouldSkipHistoryAnimations, lang.isRtl)}

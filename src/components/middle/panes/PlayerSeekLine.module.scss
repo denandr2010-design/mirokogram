@@ -84,7 +84,7 @@
   transform-origin: left center;
   transform: scaleX(0);
 
-  background-color: var(--color-primary);
+  background-color: var(--seek-line-fill, var(--color-primary));
 }
 
 .thumb {

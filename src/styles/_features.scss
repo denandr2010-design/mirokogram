@@ -56,7 +56,8 @@ body.mg-plainWallpaper .mg-wallpaper > :first-child {
   display: none;
 }
 
-body.mg-hideFolders .mg-folder-tabs,
+body.mg-hideFolders .mg-folder-tabs:not(:has(> .ios-list-player > div)),
+body.mg-hideFolders .mg-folder-tabs .TabList,
 body.mg-hideFab #LeftColumn .FloatingActionButton,
 body.mg-hidePreview .Chat .last-message,
 body.mg-hideMutedBadges .Chat .mg-muted-badge,

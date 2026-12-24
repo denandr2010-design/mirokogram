@@ -45,7 +45,7 @@ const ScrollDownButton = ({
   } = useContextMenuHandlers(ref, !onReadAll);
 
   return (
-    <div className={buildClassName(styles.root, className)} ref={ref} data-testid={testId}>
+    <div className={buildClassName(styles.root, 'ScrollDownButton', className)} ref={ref} data-testid={testId}>
       <Button
         color="secondary"
         round

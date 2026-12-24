@@ -664,8 +664,9 @@ html.ios-gap {
             top: calc(var(--ios-header-height) + 0.25rem);
           }
 
-          .with-tabs .ios-list-player {
-            top: calc(var(--ios-header-height) + 3.375rem);
+          // Nearer to the common capsule than to the folders alone
+          .with-tabs:has(.ios-list-player > div) .chat-list {
+            padding-top: calc(var(--ios-header-height) + 3rem);
           }
 
           .tabs-placeholder {
@@ -682,16 +683,76 @@ html.ios-gap {
 
         > div {
           transform: none;
+
           opacity: 1;
           background-color: transparent;
+          box-shadow: none;
+
           animation: ios-player-in 0.3s cubic-bezier(0.32, 0.72, 0, 1);
 
-          @include ios-glass.surface;
+          // Apart from the player: its menu blurs the page too
+          &::before {
+            content: "";
+
+            position: absolute;
+            z-index: -1;
+            inset: 0;
+
+            border-radius: inherit;
+
+            @include ios-glass.surface;
+          }
         }
       }
 
-      .with-tabs .ios-list-player {
-        top: 3.375rem;
+      // One capsule for the folders and the player under them
+      .mg-folder-tabs:has(> .ios-list-player > div) {
+        &::before {
+          content: "";
+
+          position: absolute;
+          z-index: -1;
+          inset: 0;
+
+          border-radius: 1.25rem;
+
+          @include ios-glass.surface;
+        }
+
+        .TabList {
+          border-color: transparent;
+          border-radius: 1.25rem 1.25rem 0 0;
+
+          background-color: transparent;
+          backdrop-filter: none;
+          box-shadow: none;
+        }
+
+        > .ios-list-player {
+          position: relative;
+          inset: auto !important;
+          animation: none !important;
+
+          &::before {
+            content: "";
+
+            position: absolute;
+            inset: 0 0 auto;
+
+            height: 1px;
+
+            background: color-mix(in srgb, var(--color-text) 10%, transparent);
+          }
+
+          > div {
+            position: relative;
+            border-radius: 1.25rem;
+
+            &::before {
+              display: none;
+            }
+          }
+        }
       }
 
       .ChatFolders .PanePlayer,
@@ -717,6 +778,10 @@ html.ios-gap {
           animation-range: 0 3.25rem;
         }
       }
+    }
+
+    &.mg-hideFolders .ios-over-list ~ .Transition .ChatFolders:not(.with-story-ribbon) .with-tabs .chat-list {
+      padding-top: calc(var(--ios-header-height) + 0.25rem);
     }
 
     .mg-folder-tabs .TabList {
@@ -1158,6 +1223,16 @@ html.ios-gap {
     // wherever a reply above the input puts it.
     &.mg-chatShade {
       --chat-shade: 0 0 0;
+      --chat-shade-near: 66%;
+      --chat-shade-middle: 48%;
+      --chat-shade-far: 22%;
+
+      // Text under clear glass isn't blurred here, so it has to go dark instead
+      &.no-glass-effect {
+        --chat-shade-near: 96%;
+        --chat-shade-middle: 90%;
+        --chat-shade-far: 84%;
+      }
 
       .messages-layout::before,
       .middle-column-footer::before {
@@ -1170,9 +1245,9 @@ html.ios-gap {
         background-image:
           linear-gradient(
             var(--chat-shade-direction),
-            rgb(var(--chat-shade) / 66%),
-            rgb(var(--chat-shade) / 48%) 40%,
-            rgb(var(--chat-shade) / 22%)
+            rgb(var(--chat-shade) / var(--chat-shade-near)),
+            rgb(var(--chat-shade) / var(--chat-shade-middle)) 40%,
+            rgb(var(--chat-shade) / var(--chat-shade-far))
           );
 
         // The mask lets the blur and the shade out together, so there is no edge where they end
@@ -1185,10 +1260,19 @@ html.ios-gap {
 
       .messages-layout::before {
         --chat-shade-direction: to bottom;
+        --chat-shade-tail: 2rem;
+        // The player and the pinned message under the header are clear too
+        --header-stack: calc(var(--middle-header-height) + var(--middle-header-player-height, 0px));
 
         z-index: calc(var(--z-middle-header) - 1);
         top: 0;
-        height: calc(var(--middle-header-height) + 2rem);
+        height: calc(var(--header-stack) + var(--middle-header-panes-height, 0px) + var(--chat-shade-tail));
+      }
+
+      &.no-glass-effect .messages-layout::before {
+        --chat-shade-tail: 2.75rem;
+
+        mask-image: linear-gradient(to bottom, #000 calc(100% - var(--chat-shade-tail)), transparent);
       }
 
       .middle-column-footer::before {
@@ -1207,7 +1291,20 @@ html.ios-gap {
     // The player comes under the header, as in the native app, and moves only what is below
     .IslandPlayer {
       top: calc(var(--middle-header-height) + var(--middle-header-gap));
+      box-shadow: none;
       animation: ios-player-in 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+
+      &::before {
+        @include ios-glass.surface;
+      }
+    }
+
+    .MiddleHeaderPanesIsland {
+      @include ios-glass.surface;
+
+      > * {
+        background-color: transparent;
+      }
     }
 
     .MiddleHeader {
@@ -1317,6 +1414,7 @@ html.ios-gap {
       .header-tools {
         position: absolute;
         right: 3.25rem;
+        background: none;
 
         .Button {
           width: 2.75rem;
@@ -1355,6 +1453,16 @@ html.ios-gap {
     .MiddleHeader:has(.mg-header-search):has(.mg-header-call) .ChatInfo .info {
       left: calc(50% - 2.125rem);
       max-width: calc(100vw - 17.25rem);
+    }
+
+    .MessageSelectToolbar-inner {
+      @include ios-glass.surface;
+    }
+
+    .ScrollDownButton .Button {
+      color: var(--color-text);
+
+      @include ios-glass.surface;
     }
 
     .animated-close-icon.state-back {

@@ -48,6 +48,7 @@ import * as mediaLoader from '../../../util/mediaLoader';
 import { clearMediaSession } from '../../../util/mediaSession';
 import { getIsFeatureOn } from '../../../plugins/features';
 import { isExternalAudio } from '../../../plugins/music/externalMedia';
+import { REM } from '../../common/helpers/mediaDimensions';
 import { getOrderButtonIcon, ORDER_BUTTON_ICONS } from '../../common/helpers/playbackOrder';
 import renderText from '../../common/helpers/renderText';
 
@@ -132,6 +133,7 @@ const PLAYBACK_RATES: Record<number, number> = {
 const PLAYBACK_RATE_VALUES = Object.keys(PLAYBACK_RATES).sort().map(Number);
 
 const PLAY_PAUSE_ICON_SIZE = 32;
+const PLAYER_HEIGHT = 3 * REM;
 const REGULAR_PLAYBACK_RATE = 1;
 const DEFAULT_FAST_PLAYBACK_RATE = 2;
 
@@ -276,7 +278,11 @@ const AudioPlayer = ({
     ? media : undefined;
   useMusicListenReporting(listenedAudio, audioElement);
 
+  const canSaveToProfile = Boolean(audio && renderingItem?.type !== 'instantView'
+    && !isLocalMessage && !isRenderingMessageProtected && savedMusicById);
+
   const isPane = !noUi;
+  const isPhonePlayer = isMobile && getIsFeatureOn('iosUi');
 
   const transitionRef = useRef<HTMLDivElement>();
 
@@ -284,6 +290,7 @@ const AudioPlayer = ({
     isOpen,
     isDisabled: !isPane,
     ref: transitionRef,
+    hiddenHeight: PLAYER_HEIGHT,
     onStateChange: onPaneStateChange,
   });
 
@@ -346,7 +353,7 @@ const AudioPlayer = ({
   }, [isPlaying, message?.isDeleting, playPause]);
 
   const handleClick = useLastCallback(() => {
-    if (isMobile && audio && hasPlaybackModes && getIsFeatureOn('iosUi')) {
+    if (isPhonePlayer && audio && hasPlaybackModes) {
       openAudioPlaylistModal();
       return;
     }
@@ -363,7 +370,11 @@ const AudioPlayer = ({
       return;
     }
 
-    const { chatId, id } = renderingMessage;
+    handleShowInChat();
+  });
+
+  const handleShowInChat = useLastCallback(() => {
+    const { chatId, id } = renderingMessage!;
     focusMessage({
       chatId, threadId, messageId: id,
       messageListType: renderingItem?.type === 'message' && renderingItem.isScheduled ? 'scheduled' : undefined,
@@ -389,6 +400,10 @@ const AudioPlayer = ({
 
   const handleVolumeClick = useLastCallback(() => {
     if (IS_TOUCH_ENV && !IS_IOS) return;
+    handleToggleSound();
+  });
+
+  const handleToggleSound = useLastCallback(() => {
     toggleMuted();
     setAudioPlayerMuted({ isMuted: !isMuted });
   });
@@ -523,6 +538,144 @@ const AudioPlayer = ({
     return undefined;
   }
 
+  function renderOrderItems() {
+    return (
+      <>
+        <MenuItem
+          icon="shuffle"
+          className={orderMode === 'shuffle' ? styles.menuItemSelected : undefined}
+          onClick={handleShuffleClick}
+        >
+          {lang('AudioShuffleList')}
+        </MenuItem>
+        <MenuItem
+          icon="order"
+          className={orderMode === 'reverse' ? styles.menuItemSelected : undefined}
+          onClick={handleReverseClick}
+        >
+          {lang('AudioReverseOrder')}
+        </MenuItem>
+        <MenuSeparator />
+        <MenuItem
+          icon="repeat"
+          className={repeatMode === 'all' ? styles.menuItemSelected : undefined}
+          onClick={handleRepeatListClick}
+        >
+          {lang('AudioRepeatList')}
+        </MenuItem>
+        <MenuItem
+          icon="repeat-one"
+          className={repeatMode === 'one' ? styles.menuItemSelected : undefined}
+          onClick={handleRepeatSongClick}
+        >
+          {lang('AudioRepeatSong')}
+        </MenuItem>
+      </>
+    );
+  }
+
+  if (isPhonePlayer) {
+    return (
+      <div
+        className={buildClassName(
+          styles.root,
+          styles.fullWidthPlayer,
+          isIsland && styles.islandPlayer,
+          isIsland && 'IslandPlayer',
+          styles.phonePlayer,
+          !isOpen && styles.islandPlayerClosing,
+          className,
+        )}
+        dir={lang.isRtl ? 'rtl' : undefined}
+        ref={ref}
+      >
+        <Button
+          round
+          ripple={!isMobile}
+          color="translucent"
+          size="smaller"
+          className={buildClassName('toggle-play', styles.playerButton)}
+          onClick={playPause}
+          ariaLabel={lang(isPlaying ? 'AudioPause' : 'AudioPlay')}
+        >
+          <PlayPauseIcon
+            size={PLAY_PAUSE_ICON_SIZE}
+            isPlaying={isPlaying}
+            shouldSkipInitialTransition
+            isTransitionDisabled={!isOpen}
+          />
+        </Button>
+        <div className={styles.content} {...contentClickableProps}>
+          {audio ? renderAudio(audio) : renderVoice(voiceTitle, senderName)}
+        </div>
+        <div className={styles.phoneTools}>
+          <DropdownMenu withPortal positionX="right" positionY="top">
+            {shouldRenderPlaybackButton && (
+              <div className={styles.rates} role="group" aria-label={lang('AudioPlaybackRate')}>
+                {PLAYBACK_RATE_VALUES.map((rate) => (
+                  <button
+                    key={rate}
+                    type="button"
+                    className={buildClassName(
+                      styles.rate, getIsRateSelected(rate, playbackRate, isPlaybackRateActive) && styles.rateSelected,
+                    )}
+                    onClick={() => updatePlaybackRate(rate)}
+                  >
+                    {`${rate}×`}
+                  </button>
+                ))}
+              </div>
+            )}
+            {withPlaylistNav && (
+              <MenuItem icon="skip-next" disabled={!canGoNext} onClick={handlePlayNext}>
+                {lang('AudioPlayerNext')}
+              </MenuItem>
+            )}
+            {withPlaylistNav && (
+              <MenuItem icon="skip-previous" disabled={!canGoPrev} onClick={handlePlayPrevious}>
+                {lang('AudioPlayerPrevious')}
+              </MenuItem>
+            )}
+            {hasPlaybackModes && (
+              <MenuItem icon="list" onClick={handleOpenPlaylist}>{lang('AudioOpenPlaylist')}</MenuItem>
+            )}
+            {canSaveToProfile && (
+              <MenuItem
+                icon={isMusicSaved ? 'remove-music' : 'add-music'}
+                disabled={isSavedMusicLoading}
+                onClick={handleToggleMusicInProfile}
+              >
+                {lang(isMusicSaved ? 'AudioRemoveFromProfile' : 'AudioAddToProfile')}
+              </MenuItem>
+            )}
+            {audio && renderingMessage && (
+              <MenuItem icon="show-message" onClick={handleShowInChat}>{lang('AudioShowInChat')}</MenuItem>
+            )}
+            <MenuItem icon={isMuted ? 'speaker' : 'muted'} onClick={handleToggleSound}>
+              {isMuted ? 'Включить звук' : 'Выключить звук'}
+            </MenuItem>
+            {hasPlaybackModes && <MenuSeparator />}
+            {hasPlaybackModes && renderOrderItems()}
+          </DropdownMenu>
+          <Button
+            round
+            className={styles.playerClose}
+            color="translucent"
+            size="smaller"
+            onClick={handleClose}
+            ariaLabel={lang('AudioPlayerClose')}
+            iconName="close"
+          />
+        </div>
+        <PlayerSeekLine
+          duration={duration}
+          getProgress={getProgressSignal()}
+          onSeek={seekPlayback}
+        />
+      </div>
+    );
+  }
+
   if (isCompact) {
     return (
       <div
@@ -632,8 +785,7 @@ const AudioPlayer = ({
       </div>
 
       <ShowTransition
-        isOpen={Boolean(audio && renderingItem?.type !== 'instantView'
-          && !isLocalMessage && !isRenderingMessageProtected && savedMusicById)}
+        isOpen={canSaveToProfile}
         className={styles.profileMusicButtonWrapper}
         noCloseTransition
         shouldAnimateFirstRender
@@ -721,35 +873,7 @@ const AudioPlayer = ({
           onClose={closeOrderMenu}
           onMouseEnterBackdrop={closeOrderMenu}
         >
-          <MenuItem
-            icon="shuffle"
-            className={orderMode === 'shuffle' ? styles.menuItemSelected : undefined}
-            onClick={handleShuffleClick}
-          >
-            {lang('AudioShuffleList')}
-          </MenuItem>
-          <MenuItem
-            icon="order"
-            className={orderMode === 'reverse' ? styles.menuItemSelected : undefined}
-            onClick={handleReverseClick}
-          >
-            {lang('AudioReverseOrder')}
-          </MenuItem>
-          <MenuSeparator />
-          <MenuItem
-            icon="repeat"
-            className={repeatMode === 'all' ? styles.menuItemSelected : undefined}
-            onClick={handleRepeatListClick}
-          >
-            {lang('AudioRepeatList')}
-          </MenuItem>
-          <MenuItem
-            icon="repeat-one"
-            className={repeatMode === 'one' ? styles.menuItemSelected : undefined}
-            onClick={handleRepeatSongClick}
-          >
-            {lang('AudioRepeatSong')}
-          </MenuItem>
+          {renderOrderItems()}
         </DropdownMenu>
       )}
 
@@ -772,7 +896,7 @@ const AudioPlayer = ({
   );
 };
 
-function renderAudio(audio: ApiAudio, timeNode: TeactNode) {
+function renderAudio(audio: ApiAudio, timeNode?: TeactNode) {
   const { title, performer, fileName } = audio;
 
   return (
@@ -780,7 +904,7 @@ function renderAudio(audio: ApiAudio, timeNode: TeactNode) {
       <div className={styles.title} dir="auto">{renderText(title || fileName)}</div>
       <div className={styles.subtitle} dir="auto">
         {timeNode}
-        {performer && ' \u2022 '}
+        {Boolean(timeNode && performer) && ' \u2022 '}
         {performer && renderText(performer)}
       </div>
     </>
@@ -796,12 +920,16 @@ function renderVoice(subtitle: string, senderName?: string) {
   );
 }
 
+function getIsRateSelected(rate: number, currentRate: number, isPlaybackRateActive?: boolean) {
+  return (currentRate === PLAYBACK_RATES[rate] && isPlaybackRateActive)
+    || (rate === REGULAR_PLAYBACK_RATE && !isPlaybackRateActive);
+}
+
 function renderPlaybackRateMenuItem(
   rate: number, currentRate: number, onClick: (rate: number) => void,
   isPlaybackRateActive?: boolean,
 ) {
-  const isSelected = (currentRate === PLAYBACK_RATES[rate] && isPlaybackRateActive)
-    || (rate === REGULAR_PLAYBACK_RATE && !isPlaybackRateActive);
+  const isSelected = getIsRateSelected(rate, currentRate, isPlaybackRateActive);
   return (
     <MenuItem
       key={rate}
