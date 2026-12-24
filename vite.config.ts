@@ -18,6 +18,9 @@ const DIR_NAME = dirname(fileURLToPath(import.meta.url));
 const PRODUCTION_URL = 'https://web.telegram.org/a';
 
 const { version: APP_VERSION } = packageJson;
+// Telegram signs web push messages with its own key, and browsers accept them only by this public half of it
+const TELEGRAM_VAPID_KEY = 'BHEbKOXt-GD8MCTTYiAYT3I5R4MB0epIE7Tbbymj1uR0xJRE_7m27eXTVAC_P19TeZnO9413lRz-0oZ87JRPKPM';
+const BUILD_FILE = 'build.txt';
 const BUNDLE_STATS_OUT_DIR = 'bundle-stats';
 const DEFAULT_BUNDLE_STATS_BASELINE_FILE = 'baseline.json';
 const BUNDLE_STATS_VISUALIZER_FILE = 'visualizer.html';
@@ -94,6 +97,7 @@ export default defineConfig(async ({ mode }): Promise<UserConfig> => {
     'Service-Worker-Allowed': '/',
   };
   const isDevelopmentMode = mode === 'development';
+  const buildId = isDevelopmentMode ? 'dev' : (process.env.GITHUB_SHA || Date.now().toString(36)).slice(0, 12);
   const telegramApiId = env.TELEGRAM_API_ID || '';
   const telegramApiHash = env.TELEGRAM_API_HASH || '';
   const workerReportBundles: OutputBundle[] = [];
@@ -110,6 +114,7 @@ export default defineConfig(async ({ mode }): Promise<UserConfig> => {
       id: isProductionApp ? publicUrl.pathname : undefined,
       isProductionApp,
     }),
+    createBuildIdPlugin(buildId),
     viteStaticCopy({ targets: WATCHED_STATIC_COPY_TARGETS }),
     viteStaticCopy({
       targets: UNWATCHED_STATIC_COPY_TARGETS,
@@ -194,7 +199,7 @@ export default defineConfig(async ({ mode }): Promise<UserConfig> => {
     TG_SOCIAL_IMAGE_URL: socialImageUrl,
     TG_TELEGRAM_API_ID: telegramApiId,
     TG_TELEGRAM_API_HASH: telegramApiHash,
-    TG_VAPID_KEY: env.VAPID_KEY || '',
+    TG_VAPID_KEY: env.VAPID_KEY || TELEGRAM_VAPID_KEY,
     TG_TEST_SESSION: env.TEST_SESSION || '',
   });
 
@@ -204,6 +209,7 @@ export default defineConfig(async ({ mode }): Promise<UserConfig> => {
     assetsInclude: ['**/*.tgs'],
     define: {
       APP_VERSION: JSON.stringify(APP_VERSION),
+      BUILD_ID: JSON.stringify(buildId),
     },
     resolve: {
       tsconfigPaths: true,
@@ -251,6 +257,17 @@ export default defineConfig(async ({ mode }): Promise<UserConfig> => {
     plugins,
   };
 });
+
+// An open app compares its own build with these, see `src/plugins/appUpdate.ts`
+function createBuildIdPlugin(buildId: string): Plugin {
+  return {
+    name: 'mirokogram:build-id',
+    transformIndexHtml: () => [{ tag: 'meta', attrs: { name: 'build-id', content: buildId }, injectTo: 'head' }],
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: BUILD_FILE, source: buildId });
+    },
+  };
+}
 
 function createBundleReportPlugin(plugin: BundleReportPlugin, workerReportBundles: OutputBundle[]): Plugin {
   return {

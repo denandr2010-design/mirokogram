@@ -4,6 +4,7 @@ declare module '*.css';
 declare module '*.scss';
 
 declare const APP_VERSION: string;
+declare const BUILD_ID: string;
 
 declare module 'virtual:git-info' {
   export const APP_REVISION: string;
