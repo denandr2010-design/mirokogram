@@ -1,7 +1,7 @@
 import type { IconName } from '../types/icons';
 
 import { requestMeasure, requestMutation } from '../lib/fasterdom/fasterdom';
-import { IS_MOBILE } from '../util/browser/windowEnvironment';
+import { IS_ANDROID, IS_MOBILE } from '../util/browser/windowEnvironment';
 import { applyWeather, type RainPower, type StormPace, type Weather } from './weather/weather';
 import { buildAccentRule } from './accent';
 import { initCalmScroll } from './calmScroll';
@@ -23,6 +23,7 @@ const GLASS_BLUR_DEFAULT = 3;
 const SPEED_DEFAULT = 100;
 export const BANNER_TIME_DEFAULT = 4;
 export const BANNER_LINES_DEFAULT = 2;
+export const BANNER_FILL_DEFAULT = 25;
 export const WALLPAPER_DIM_DEFAULT = 20;
 export const OWN_FONT = 'MirokogramFont';
 
@@ -238,6 +239,16 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
       key: 'bannersPlace', type: 'select', title: 'Где показывать', options: [['', 'Сверху'], ['bottom', 'Снизу']],
     },
     {
+      key: 'bannersSize',
+      type: 'select',
+      title: 'Размер',
+      options: [['', 'Обычный'], ['small', 'Мелкий'], ['large', 'Крупный']],
+    },
+    {
+      key: 'bannersFill', type: 'slider', title: 'Плотность стекла',
+      min: 0, max: 100, step: 5, defaultValue: BANNER_FILL_DEFAULT, unit: '%',
+    },
+    {
       key: 'bannersTime', type: 'slider', title: 'Сколько висит',
       min: 1, max: 10, step: 0.5, defaultValue: BANNER_TIME_DEFAULT, unit: ' с',
     },
@@ -253,7 +264,33 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
     },
     { key: 'bannersTopic', type: 'switch', title: 'Название темы в группах с темами' },
     { key: 'bannersBlur', type: 'switch', title: 'Появляться из размытия' },
-    { key: 'bannersVibration', type: 'switch', title: 'Вибрация', description: 'Только на Android' },
+  ],
+}, {
+  page: 'banners',
+  title: 'Поведение',
+  features: [
+    {
+      key: 'silentWhileOpen',
+      type: 'switch',
+      title: 'Без системных уведомлений',
+      description: 'Пока приложение на экране, хватает баннера',
+    },
+    {
+      key: 'bannersOneAccount',
+      type: 'switch',
+      title: 'Только текущий аккаунт',
+      description: 'О сообщениях других твоих аккаунтов не напоминать',
+    },
+    // Safari has no vibration
+    ...(IS_ANDROID ? [
+      { key: 'bannersVibration', type: 'switch', title: 'Вибрация' },
+      {
+        key: 'bannersVibrationPower',
+        type: 'select',
+        title: 'Сила вибрации',
+        options: [['', 'Слабая'], ['medium', 'Средняя'], ['strong', 'Сильная']],
+      },
+    ] satisfies Feature[] : []),
   ],
 }, {
   page: 'look',
@@ -1044,7 +1081,7 @@ const DEFAULT_VALUES: Record<string, FeatureValue> = {
   iosUi: IS_MOBILE, motion: IS_MOBILE, typingMotion: IS_MOBILE, menuBlur: IS_MOBILE, chatShade: IS_MOBILE,
   inAppBanners: IS_MOBILE, bannersUnmuted: true, bannersMentions: true, bannersAllPrivate: true, bannersTopic: true,
   bannersUsers: true, bannersGroups: true, bannersChannels: true, bannersBots: true, bannersBlur: true,
-  bannersVibration: true, liveWallpaper: true,
+  bannersVibration: true, silentWhileOpen: true, liveWallpaper: true,
   bannerInList: true, othersLooks: true, othersMedia: true, looksGuard: true, mgBadges: true,
   keepChats: true, saveEdits: true, quoteDeleted: true, messageFilters: true, menuHideSender: true,
 };

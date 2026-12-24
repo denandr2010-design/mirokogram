@@ -9,7 +9,7 @@ import {
   PUSH_STATE_KEY, readPushKeyId, readPushMessageId, readPushState,
 } from '../util/push';
 import { noteTelegramPush } from '../plugins/pushRelay';
-import { countSilentPush, findVisibleApp } from '../plugins/pushSilence';
+import { countSilentPush, findVisibleApp, silencePush } from '../plugins/pushSilence';
 import { buildNotificationIcon } from './notificationIcon';
 
 declare const self: ServiceWorkerGlobalScope;
@@ -29,58 +29,53 @@ const shownNotifications = new Map<string, number>();
 
 export function handlePush(e: PushEvent) {
   // A read/delete event follows any earlier push that is still waiting for a client acknowledgement
-  e.waitUntil(navigator.locks.request(PUSH_EVENT_LOCK, () => processPush(e)).catch(() => undefined));
+  e.waitUntil(navigator.locks.request(PUSH_EVENT_LOCK, async () => {
+    if (!await processPush(e).catch(() => undefined)) await countSilentPush();
+  }).catch(() => undefined));
 }
 
+/** Returns `true` when a notification is shown */
 async function processPush(e: PushEvent) {
   if (!e.data) {
     await self.registration.showNotification(APP_NAME, {
       body: 'Проверка прошла: уведомления доходят, когда приложение закрыто', icon: NOTIFICATION_ICON, tag: 'mg-test',
     });
-    return;
+    return true;
   }
 
   await noteTelegramPush();
   const envelope = parsePushEnvelope(e.data?.json());
   const state = await readPushState();
-  if (!envelope || !state || state.isPaused) return;
+  if (!envelope || !state || state.isPaused) return false;
   const keyId = 'p' in envelope ? readPushKeyId(envelope.p) : undefined;
   const userHash = 'user_id' in envelope ? await hashPushValue(envelope.user_id) : undefined;
   const account = Object.values(state.accounts).find((candidate) => (
     keyId ? candidate.keyId === keyId : candidate.userHash === userHash
   ));
-  if (!account?.isEnabled) return;
+  if (!account?.isEnabled) return false;
 
   if (!('p' in envelope)) {
     if (CLEANUP_PUSH_KEYS.has(envelope.loc_key)) {
       await navigator.locks.request(PUSH_DISPLAY_LOCK, () => closePushNotifications(account, envelope));
-      return;
+      return false;
     }
-    if (envelope.mute || SERVICE_PUSH_KEYS.has(envelope.loc_key)) return;
+    if (envelope.mute || SERVICE_PUSH_KEYS.has(envelope.loc_key)) return false;
   }
 
   const visibleApp = await findVisibleApp();
-  if (visibleApp) {
-    await countSilentPush();
-    const isOtherAccount = (getAccountSlot(visibleApp.url) || 1) !== account.slot;
-    visibleApp.postMessage({
-      type: 'pushSilenced',
-      payload: isOtherAccount && !('p' in envelope) && !state.hasPasscode ? {
-        slot: account.slot, title: envelope.title || APP_NAME, body: envelope.description || envelope.message,
-      } : undefined,
-    });
-    return;
-  }
+  if (visibleApp && await silencePush(visibleApp, 'p' in envelope || state.hasPasscode ? undefined : {
+    slot: account.slot, title: envelope.title || APP_NAME, body: envelope.description || envelope.message,
+  })) return false;
 
   const target = 'p' in envelope ? undefined : getPushTarget(envelope);
-  const clients = await getAccountClients(account);
+  const clients = visibleApp ? [] : await getAccountClients(account);
   const claims = await Promise.all(clients.map((client) => requestPushClaim(client, {
     slot: account.slot,
     userHash: account.userHash,
     kind: target?.kind,
     p: 'p' in envelope ? envelope.p : undefined,
   })));
-  if (claims.some(Boolean)) return;
+  if (claims.some(Boolean)) return false;
 
   const notification: PushNotification = 'p' in envelope ? {
     slot: account.slot,
@@ -97,7 +92,7 @@ async function processPush(e: PushEvent) {
     body: envelope.description || envelope.message || state.hiddenMessage,
     isSilent: envelope.custom.silent === '1',
   };
-  await showNotification(notification, state.revision);
+  return Boolean(await showNotification(notification, state.revision));
 }
 
 async function showNotification(notification: PushNotification, revision?: string, isLocal?: boolean) {

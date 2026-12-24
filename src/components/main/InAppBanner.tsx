@@ -8,7 +8,7 @@ import { selectDefaultReaction, selectPeer } from '../../global/selectors';
 import buildClassName from '../../util/buildClassName';
 import buildStyle from '../../util/buildStyle';
 import {
-  BANNER_LINES_DEFAULT, BANNER_TIME_DEFAULT, getFeatureNumber, getFeatureText, getIsFeatureOn,
+  BANNER_FILL_DEFAULT, BANNER_LINES_DEFAULT, BANNER_TIME_DEFAULT, getFeatureNumber, getFeatureText, getIsFeatureOn,
 } from '../../plugins/features';
 import {
   getBannerAction, getInAppBanner, hideInAppBanner, type InAppBanner as Banner, subscribeToInAppBanner,
@@ -60,6 +60,7 @@ const InAppBanner = () => {
   }, [key, isHeld, close]);
 
   const isAtBottom = getFeatureText('bannersPlace') === 'bottom';
+  const size = getFeatureText('bannersSize');
   const action = getBannerAction();
 
   const open = useLastCallback(({
@@ -146,10 +147,15 @@ const InAppBanner = () => {
       className={buildClassName(
         styles.root,
         isAtBottom && styles.bottom,
+        size === 'small' && styles.small,
+        size === 'large' && styles.large,
         getIsFeatureOn('bannersBlur') && styles.blurred,
         closingKey === banner.key && styles.closing,
       )}
-      style={buildStyle(`--banner-lines: ${getFeatureNumber('bannersLines', BANNER_LINES_DEFAULT)}`)}
+      style={buildStyle(
+        `--banner-lines: ${getFeatureNumber('bannersLines', BANNER_LINES_DEFAULT)}`,
+        `--banner-fill: ${getFeatureNumber('bannersFill', BANNER_FILL_DEFAULT)}%`,
+      )}
     >
       <div
         ref={ref}

@@ -29,7 +29,9 @@ export type BannerAction = '' | 'reaction' | 'open' | 'none';
 
 // A page that was asleep gets at once everything it missed
 const MAX_AGE = 30;
-const VIBRATION = 15;
+// The hardware of a phone tells a stronger vibration by its length only
+const VIBRATIONS: Record<string, number> = { medium: 35, strong: 70 };
+const VIBRATION_DEFAULT = 15;
 
 const listeners = new Set<NoneToVoidFunction>();
 let current: InAppBanner | undefined;
@@ -47,7 +49,9 @@ export function subscribeToInAppBanner(listener: NoneToVoidFunction) {
 
 export function showInAppBanner(banner: InAppBanner) {
   setBanner(banner);
-  if (IS_ANDROID && getIsFeatureOn('bannersVibration')) navigator.vibrate?.(VIBRATION);
+  if (IS_ANDROID && getIsFeatureOn('bannersVibration')) {
+    navigator.vibrate?.(VIBRATIONS[getFeatureText('bannersVibrationPower')] || VIBRATION_DEFAULT);
+  }
 }
 
 export function hideInAppBanner(key?: string) {
