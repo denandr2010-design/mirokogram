@@ -19,8 +19,8 @@ const PRODUCTION_URL = 'https://web.telegram.org/a';
 
 const { version: APP_VERSION } = packageJson;
 // See `deploy/push-relay/worker.js`: its address and the public half of its key, as given out at `/key`
-const PUSH_RELAY_URL = '';
-const PUSH_RELAY_KEY = '';
+const PUSH_RELAY_URL = 'https://mirokogram-push.ks0neksi.workers.dev';
+const PUSH_RELAY_KEY = 'BEUcL7vMhnuxNh2YdhjC4ZdX97iLwZGoDfi87q4t7zT_Qu2ElRgBm27qJfSLVZ6xtwdRVah5DBAO9t_OoMLOmdk';
 const BUILD_FILE = 'build.txt';
 const BUNDLE_STATS_OUT_DIR = 'bundle-stats';
 const DEFAULT_BUNDLE_STATS_BASELINE_FILE = 'baseline.json';
