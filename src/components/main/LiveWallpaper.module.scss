@@ -1,0 +1,25 @@
+.root,
+.media,
+.dim {
+  position: absolute;
+  inset: 0;
+}
+
+.root {
+  z-index: -1;
+  overflow: hidden;
+}
+
+.media {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+
+  &::-webkit-media-controls-start-playback-button {
+    display: none;
+  }
+}
+
+.dim {
+  background: #000;
+}

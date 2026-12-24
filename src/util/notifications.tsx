@@ -36,6 +36,7 @@ import {
   selectTopicFromMessage,
 } from '../global/selectors';
 import { callApi } from '../api/gramjs';
+import { getIsBannerNeeded, showInAppBanner } from '../plugins/inAppBanners';
 import { getIsDialogHidden, getIsHiddenByPlugins } from '../plugins/pluginRules';
 import { IS_TAURI } from './browser/globalEnvironment';
 import { IS_SERVICE_WORKER_SUPPORTED, IS_TOUCH_ENV } from './browser/windowEnvironment';
@@ -194,31 +195,53 @@ export async function subscribe() {
   await reconcilePushNotifications();
 }
 
-function checkIfShouldNotify(chat: ApiChat, message: Partial<ApiMessage>) {
+function checkIfMuted(chat: ApiChat, message: Partial<ApiMessage>) {
   const global = getGlobal();
-  const notifyDefaults = selectNotifyDefaults(global);
-  const notifyException = getChatNotifyException(global, chat);
-  const isChatMuted = getIsChatMuted(chat, notifyDefaults, notifyException);
-  const topic = selectTopicFromMessage(global, message as ApiMessage);
-  const topicMutedUntil = topic?.notifySettings.mutedUntil;
+  const isChatMuted = getIsChatMuted(chat, selectNotifyDefaults(global), getChatNotifyException(global, chat));
+  const topicMutedUntil = selectTopicFromMessage(global, message as ApiMessage)?.notifySettings.mutedUntil;
   const isMuted = topicMutedUntil === undefined ? isChatMuted : topicMutedUntil > getServerTime();
-  const shouldNotifyAboutPinnedMessages = global.settings.byKey.shouldNotifyAboutPinnedMessages;
-  const shouldIgnoreMute = getShouldIgnoreNotificationMute(message, shouldNotifyAboutPinnedMessages);
-
-  const isPinMessage = message.content?.action?.type === 'pinMessage';
-  const shouldSkipPinnedMessageNotification = isPinMessage && !shouldNotifyAboutPinnedMessages;
-  const shouldNotifyAboutMessage = message.content?.action?.type !== 'phoneCall';
-  if (shouldSkipPinnedMessageNotification || (isMuted && !shouldIgnoreMute) || !shouldNotifyAboutMessage
-    || chat.isNotJoined || !chat.isListed || selectIsChatWithSelf(global, chat.id)) {
-    return false;
-  }
-  // On a phone notifications are for a closed app. A frozen page gets the messages it missed when it is opened again
-  if (IS_TOUCH_ENV) return document.hidden;
-  // On desktop show notifications when window is not focused
-  return !document.hasFocus();
+  return isMuted && !getShouldIgnoreNotificationMute(message, global.settings.byKey.shouldNotifyAboutPinnedMessages);
 }
 
-function getNotificationContent(chat: ApiChat, message: ApiMessage, reaction?: ApiPeerReaction) {
+function checkIfNotifiable(chat: ApiChat, message: Partial<ApiMessage>) {
+  const global = getGlobal();
+  const { shouldNotifyAboutPinnedMessages } = global.settings.byKey;
+  const actionType = message.content?.action?.type;
+  return !(actionType === 'pinMessage' && !shouldNotifyAboutPinnedMessages) && actionType !== 'phoneCall'
+    && !chat.isNotJoined && Boolean(chat.isListed) && !selectIsChatWithSelf(global, chat.id);
+}
+
+function checkIfAppActive() {
+  // On a phone notifications are for a closed app. A frozen page gets the messages it missed when it is opened again
+  if (IS_TOUCH_ENV) return !document.hidden;
+  // On desktop show notifications when window is not focused
+  return document.hasFocus();
+}
+
+function notifyInApp(chat: ApiChat, message: Partial<ApiMessage>, isReaction: boolean) {
+  const global = getGlobal();
+  const topic = selectTopicFromMessage(global, message as ApiMessage);
+  const reaction = isReaction ? getMessageRecentReaction(message) : undefined;
+  if (isReaction && !reaction) return;
+  if (!getIsBannerNeeded(global, chat, message, {
+    isMuted: checkIfMuted(chat, message), isReaction, threadId: topic?.id,
+  })) return;
+
+  const { title, body } = getNotificationContent(chat, message as ApiMessage, reaction, true);
+  showInAppBanner({
+    key: `${chat.id}_${message.id}${isReaction ? '_reaction' : ''}`,
+    title,
+    topicTitle: topic?.title,
+    body,
+    chatId: chat.id,
+    messageId: message.id,
+    threadId: topic?.id,
+  });
+}
+
+function getNotificationContent(
+  chat: ApiChat, message: ApiMessage, reaction?: ApiPeerReaction, shouldForcePreview?: boolean,
+) {
   const lang = getTranslationFn();
   const global = getGlobal();
   let sender = selectSender(global, message);
@@ -232,8 +255,8 @@ function getNotificationContent(chat: ApiChat, message: ApiMessage, reaction?: A
 
   let body: string;
   if (
-    !isScreenLocked
-    && getShouldShowMessagePreview(chat, selectNotifyDefaults(global), getChatNotifyException(global, chat))
+    !isScreenLocked && (shouldForcePreview
+      || getShouldShowMessagePreview(chat, selectNotifyDefaults(global), getChatNotifyException(global, chat)))
   ) {
     const senderName = sender ? getMessageSenderName(lang, chat.id, sender) : undefined;
     let summary = isActionMessage(message)
@@ -332,8 +355,13 @@ export async function notifyAboutMessage({
 }: { chat: ApiChat; message: Partial<ApiMessage>; isReaction?: boolean }) {
   const global = getGlobal();
   const { hasWebNotifications } = selectSettingsKeys(global);
-  if (!checkIfShouldNotify(chat, message)) return;
+  if (!checkIfNotifiable(chat, message)) return;
   if (!isReaction && (getIsDialogHidden(chat.id) || getIsHiddenByPlugins(message as ApiMessage))) return;
+  if (checkIfAppActive()) {
+    notifyInApp(chat, message, isReaction);
+    return;
+  }
+  if (checkIfMuted(chat, message)) return;
   const isChatSilent = getIsChatSilent(
     chat, selectNotifyDefaults(global), getChatNotifyException(global, chat),
   );

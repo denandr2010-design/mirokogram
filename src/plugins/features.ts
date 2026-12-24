@@ -21,6 +21,9 @@ import { initSpeedReport } from './speedStats';
 const GLASS_FILL_DEFAULT = 60;
 const GLASS_BLUR_DEFAULT = 3;
 const SPEED_DEFAULT = 100;
+export const BANNER_TIME_DEFAULT = 4;
+export const BANNER_LINES_DEFAULT = 2;
+export const WALLPAPER_DIM_DEFAULT = 20;
 export const OWN_FONT = 'MirokogramFont';
 
 export type FeatureValue = boolean | number | string;
@@ -42,7 +45,7 @@ export type Feature = FeatureBase & (
 );
 
 export type FeaturePageKey = 'look' | 'fonts' | 'list' | 'chats' | 'menu' | 'send' | 'ai' | 'privacy'
-  | 'motion' | 'profile' | 'folders' | 'messages';
+  | 'motion' | 'profile' | 'folders' | 'messages' | 'banners';
 
 export type FeaturePageGroup = 'design' | 'chatting' | 'system';
 
@@ -153,6 +156,14 @@ export const FEATURE_PAGES: FeaturePage[] = [
     color: 'green',
   },
   {
+    key: 'banners',
+    group: 'chatting',
+    title: 'Сообщения поверх чатов',
+    subtitle: 'Баннер сверху, пока приложение открыто',
+    icon: 'notifications-filled',
+    color: 'red',
+  },
+  {
     key: 'messages',
     group: 'chatting',
     title: 'Удалённые и скрытые',
@@ -195,6 +206,68 @@ export const FEATURE_PAGES: FeaturePage[] = [
 ];
 
 export const FEATURE_SECTIONS: FeatureSection[] = [{
+  page: 'banners',
+  title: 'О каких сообщениях',
+  features: [
+    {
+      key: 'inAppBanners',
+      type: 'switch',
+      title: 'Баннер с новым сообщением',
+      description: 'Нажми на него, чтобы открыть чат, смахни, чтобы убрать',
+    },
+    { key: 'bannersAll', type: 'switch', title: 'Обо всех', description: 'Даже из чатов без звука' },
+    { key: 'bannersUnmuted', type: 'switch', title: 'Из чатов со звуком' },
+    { key: 'bannersMentions', type: 'switch', title: 'Упоминания и ответы мне' },
+    { key: 'bannersAllPrivate', type: 'switch', title: 'Все личные', description: 'Даже если чат без звука' },
+    { key: 'bannersArchive', type: 'switch', title: 'Всё из архива' },
+  ],
+}, {
+  page: 'banners',
+  title: 'Из каких чатов',
+  features: [
+    { key: 'bannersUsers', type: 'switch', title: 'Личные чаты' },
+    { key: 'bannersGroups', type: 'switch', title: 'Группы' },
+    { key: 'bannersChannels', type: 'switch', title: 'Каналы' },
+    { key: 'bannersBots', type: 'switch', title: 'Боты' },
+  ],
+}, {
+  page: 'banners',
+  title: 'Вид',
+  features: [
+    {
+      key: 'bannersPlace', type: 'select', title: 'Где показывать', options: [['', 'Сверху'], ['bottom', 'Снизу']],
+    },
+    {
+      key: 'bannersTime', type: 'slider', title: 'Сколько висит',
+      min: 1, max: 10, step: 0.5, defaultValue: BANNER_TIME_DEFAULT, unit: ' с',
+    },
+    {
+      key: 'bannersLines', type: 'slider', title: 'Строк текста',
+      min: 1, max: 5, step: 1, defaultValue: BANNER_LINES_DEFAULT, unit: '',
+    },
+    {
+      key: 'bannersAction',
+      type: 'select',
+      title: 'Кнопка',
+      options: [['', 'Прочитать'], ['reaction', 'Реакция'], ['open', 'Открыть'], ['none', 'Без кнопки']],
+    },
+    { key: 'bannersTopic', type: 'switch', title: 'Название темы в группах с темами' },
+    { key: 'bannersBlur', type: 'switch', title: 'Появляться из размытия' },
+    { key: 'bannersVibration', type: 'switch', title: 'Вибрация', description: 'Только на Android' },
+  ],
+}, {
+  page: 'look',
+  title: 'Живые обои',
+  features: [
+    {
+      key: 'liveWallpaper', type: 'switch', title: 'Показывать живые обои', description: 'Во всех чатах сразу',
+    },
+    {
+      key: 'liveWallpaperDim', type: 'slider', title: 'Затемнение видео',
+      min: 0, max: 80, step: 5, defaultValue: WALLPAPER_DIM_DEFAULT, unit: '%',
+    },
+  ],
+}, {
   page: 'look',
   title: 'Оформление',
   features: [
@@ -969,6 +1042,9 @@ const EDITOR_KEYS = ['decorList', 'listAvatar', 'chatAvatar', 'profileBlocks'];
 const DEFAULT_VALUES: Record<string, FeatureValue> = {
   rainSplashes: true, weatherRest: true, giftBubbles: true,
   iosUi: IS_MOBILE, motion: IS_MOBILE, typingMotion: IS_MOBILE, menuBlur: IS_MOBILE, chatShade: IS_MOBILE,
+  inAppBanners: IS_MOBILE, bannersUnmuted: true, bannersMentions: true, bannersAllPrivate: true, bannersTopic: true,
+  bannersUsers: true, bannersGroups: true, bannersChannels: true, bannersBots: true, bannersBlur: true,
+  bannersVibration: true, liveWallpaper: true,
   bannerInList: true, othersLooks: true, othersMedia: true, looksGuard: true, mgBadges: true,
   keepChats: true, saveEdits: true, quoteDeleted: true, messageFilters: true, menuHideSender: true,
 };

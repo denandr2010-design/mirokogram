@@ -107,6 +107,8 @@ import FoldersSidebar from './FoldersSidebar';
 import ForwardRecipientPicker from './ForwardRecipientPicker.async';
 import GameModal from './GameModal';
 import HistoryCalendar from './HistoryCalendar.async';
+import InAppBanner from './InAppBanner';
+import LiveWallpaper from './LiveWallpaper';
 import NewContactModal from './NewContactModal.async';
 import PluginDialog from './PluginDialog';
 import PluginInstallSheet from './PluginInstallSheet';
@@ -705,6 +707,7 @@ const Main = ({
       bgClassName={bgClassName}
       shouldExtendChatWallpaper={!isMobile}
       withSnapshot
+      overlay={<LiveWallpaper isActive={!isMobile || isMiddleColumnOpen} />}
       browserColorMode={!IS_IOS || IS_PWA || !isMobile ? undefined
         : isMiddleColumnOpen && !isLeftColumnOpen && !isRightColumnOpen ? 'wallpaper' : 'surface'}
     >
@@ -732,6 +735,7 @@ const Main = ({
       <PluginDialog />
       <PluginInstallSheet />
       <AppNotice isSynced={isSynced} />
+      <InAppBanner />
       <AudioPlayer noUi />
       <FloatingRoundVideo />
       <ModalContainer />

@@ -1,6 +1,6 @@
 import type { ChangeEvent } from 'react';
 import { memo, useEffect, useRef, useState } from '../../../lib/teact/teact';
-import { getActions } from '../../../global';
+import { getActions, getGlobal } from '../../../global';
 
 import type { AvatarPlace } from '../../../plugins/looks/look';
 import { SettingsScreens } from '../../../types';
@@ -13,6 +13,7 @@ import { getFeaturePageKey } from '../../../plugins/featurePage';
 import {
   FEATURE_SECTIONS, getIsFeatureOn, type ProfileTab, setFeature, subscribeToFeatures,
 } from '../../../plugins/features';
+import { showInAppBanner } from '../../../plugins/inAppBanners';
 import {
   cleanStore, createStore, getShareState, getTesterIds, shareOwnLook, subscribeToLooks, unshareOwnLook,
 } from '../../../plugins/looks/sharedLooks';
@@ -39,6 +40,7 @@ import DecorEditor from './DecorEditor';
 import FeatureField from './FeatureField';
 import FeaturePreview from './FeaturePreview';
 import HidingEditor from './HidingEditor';
+import LiveWallpaperRows from './LiveWallpaperRows';
 import Segments from './Segments';
 import { PERFORMANCE_OPTIONS } from './SettingsPerformance';
 
@@ -162,6 +164,16 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
     ], { duration: HIGHLIGHT_DURATION, delay: HIGHLIGHT_DELAY });
   });
 
+  const handleShowBanner = useLastCallback(() => {
+    showInAppBanner({
+      key: String(Date.now()),
+      title: 'Mirokogram',
+      topicTitle: 'Тема',
+      body: 'Так выглядит новое сообщение, пока приложение открыто. Смахни вверх, чтобы убрать',
+      chatId: getGlobal().currentUserId,
+    });
+  });
+
   const runShare = async (action: () => Promise<void>, doneText: string | (() => string)) => {
     if (isSharing) return;
     setIsSharing(true);
@@ -234,10 +246,22 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
                 dividerInset={RowDividerInset.IconCompact}
                 onClick={() => openSettingsScreen({ screen: SettingsScreens.GeneralChatBackground })}
               />
+              <LiveWallpaperRows />
             </Island>
             <IslandTitle>Тема</IslandTitle>
             <Island><ChatThemesPicker /></Island>
           </>
+        )}
+
+        {pageKey === 'banners' && (
+          <Island>
+            <Row
+              before={<RowIcon name="eye" color="green" />}
+              title="Показать пример"
+              dividerInset={RowDividerInset.IconCompact}
+              onClick={handleShowBanner}
+            />
+          </Island>
         )}
 
         {pageKey === 'folders' && (

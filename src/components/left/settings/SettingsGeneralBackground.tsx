@@ -30,6 +30,7 @@ import Row, { RowDividerInset, RowIcon } from '../../gili/layout/Row';
 import Checkbox from '../../ui/Checkbox';
 import Loading from '../../ui/Loading';
 import RangeSlider from '../../ui/RangeSlider';
+import LiveWallpaperRows from './LiveWallpaperRows';
 import WallpaperTile from './WallpaperTile';
 
 import './SettingsGeneralBackground.scss';
@@ -209,6 +210,8 @@ const SettingsGeneralBackground = ({
           disabled={isUploading}
           onClick={handleUploadWallpaper}
         />
+
+        <LiveWallpaperRows />
 
         <Row
           before={<RowIcon name="colorize" />}

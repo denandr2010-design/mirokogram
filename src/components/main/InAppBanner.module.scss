@@ -1,0 +1,152 @@
+.root {
+  pointer-events: none;
+
+  position: fixed;
+  z-index: var(--z-notification);
+  top: calc(max(env(safe-area-inset-top), 0.25rem) + 0.25rem);
+  right: 0.5rem;
+  left: 0.5rem;
+
+  display: flex;
+  justify-content: center;
+
+  animation: banner-from-top 0.42s cubic-bezier(0.22, 1.12, 0.36, 1);
+}
+
+.bottom {
+  top: auto;
+  bottom: calc(env(safe-area-inset-bottom) + 4.75rem);
+  animation-name: banner-from-bottom;
+}
+
+.closing {
+  transform: translateY(-7rem) scale(0.94);
+  opacity: 0;
+  transition: transform 0.26s ease-in, opacity 0.2s ease-in 0.06s;
+
+  &.bottom {
+    transform: translateY(7rem) scale(0.94);
+  }
+}
+
+.card {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: var(--custom-cursor, pointer);
+  user-select: none;
+
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+
+  width: 100%;
+  max-width: 26rem;
+  min-height: 3.75rem;
+  padding: 0.5rem 0.625rem;
+  border-radius: 1.5rem;
+
+  color: var(--color-text);
+
+  // The text has to stay legible over any chat, whatever the density of glass is
+  background: color-mix(in srgb, var(--color-background-compact-menu) 78%, var(--color-background));
+  backdrop-filter: blur(1.25rem) saturate(170%);
+  box-shadow: var(--ios-glass-rim, 0 0 #000), var(--ios-glass-shadow, 0 0.25rem 1rem rgb(0 0 0 / 25%));
+
+  transition: translate 0.25s cubic-bezier(0.32, 0.72, 0, 1);
+
+  &:active {
+    transition: none;
+  }
+
+  :global(body.no-glass-effect) & {
+    background: color-mix(in srgb, var(--color-text) 11%, var(--color-background));
+    backdrop-filter: none;
+  }
+}
+
+.blurred .card {
+  animation: banner-focus 0.34s ease-out;
+}
+
+.avatar {
+  flex-shrink: 0;
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+}
+
+.title {
+  overflow: hidden;
+
+  font-size: 0.9375rem;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.1875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topic {
+  margin-inline-start: 0.375rem;
+  font-weight: var(--font-weight-normal);
+  color: var(--color-text-secondary);
+}
+
+.body {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--banner-lines);
+
+  font-size: 0.9375rem;
+  line-height: 1.1875rem;
+  overflow-wrap: anywhere;
+}
+
+.action {
+  cursor: var(--custom-cursor, pointer);
+
+  flex-shrink: 0;
+
+  height: 2.125rem;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: 1.0625rem;
+
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: var(--font-weight-medium);
+  color: var(--color-primary);
+
+  background: color-mix(in srgb, var(--color-primary) 16%, transparent);
+
+  &:hover {
+    background: color-mix(in srgb, var(--color-primary) 26%, transparent);
+  }
+}
+
+.reaction {
+  padding: 0 0.625rem;
+  font-size: 1.125rem;
+}
+
+@keyframes banner-from-top {
+  from {
+    transform: translateY(-7rem) scale(0.9);
+    opacity: 0.4;
+  }
+}
+
+@keyframes banner-from-bottom {
+  from {
+    transform: translateY(7rem) scale(0.9);
+    opacity: 0.4;
+  }
+}
+
+@keyframes banner-focus {
+  from {
+    filter: blur(0.625rem);
+  }
+}

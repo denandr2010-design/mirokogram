@@ -20,6 +20,8 @@ import backgroundStyles from '../../styles/_patternBackground.module.scss';
 
 type OwnProps = {
   children?: TeactNode;
+  // Goes over the background and under the content
+  overlay?: TeactNode;
   containerRef?: ElementRef<HTMLDivElement>;
   id?: string;
   className?: string;
@@ -56,6 +58,7 @@ const EMPTY_THEME_SETTINGS: IThemeSettings = {};
 // Renders the resolved global or peer wallpaper behind the wrapped content
 const Wallpaper = ({
   children,
+  overlay,
   containerRef,
   id,
   className,
@@ -140,6 +143,7 @@ const Wallpaper = ({
             <div className={buildClassName('wallpaper-snapshot', backgroundStyles.snapshot)} aria-hidden />
           )}
         </div>
+        {overlay}
         <div className={backgroundStyles.leftExtension} aria-hidden />
         <div className={backgroundStyles.rightExtension} aria-hidden />
       </div>

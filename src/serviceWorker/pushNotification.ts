@@ -9,6 +9,7 @@ import {
   PUSH_STATE_KEY, readPushKeyId, readPushMessageId, readPushState,
 } from '../util/push';
 import { noteTelegramPush } from '../plugins/pushRelay';
+import { countSilentPush, findVisibleApp } from '../plugins/pushSilence';
 import { buildNotificationIcon } from './notificationIcon';
 
 declare const self: ServiceWorkerGlobalScope;
@@ -56,6 +57,19 @@ async function processPush(e: PushEvent) {
       return;
     }
     if (envelope.mute || SERVICE_PUSH_KEYS.has(envelope.loc_key)) return;
+  }
+
+  const visibleApp = await findVisibleApp();
+  if (visibleApp) {
+    await countSilentPush();
+    const isOtherAccount = (getAccountSlot(visibleApp.url) || 1) !== account.slot;
+    visibleApp.postMessage({
+      type: 'pushSilenced',
+      payload: isOtherAccount && !('p' in envelope) && !state.hasPasscode ? {
+        slot: account.slot, title: envelope.title || APP_NAME, body: envelope.description || envelope.message,
+      } : undefined,
+    });
+    return;
   }
 
   const target = 'p' in envelope ? undefined : getPushTarget(envelope);
