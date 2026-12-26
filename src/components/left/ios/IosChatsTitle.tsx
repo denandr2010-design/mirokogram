@@ -6,6 +6,8 @@ import { LeftColumnContent } from '../../../types';
 
 import { selectIsCurrentUserPremium } from '../../../global/selectors';
 import { getAreAllChosen, stopChatSelection, toggleAllChats } from '../../../plugins/chatSelection';
+import { getIsFeatureOn, getIsPillTabBar } from '../../../plugins/features';
+import useFeatures from './useFeatures';
 
 import useChatSelection from '../main/hooks/useChatSelection';
 
@@ -27,6 +29,9 @@ type StateProps = {
 const IosChatsTitle = ({ menu, status, isPremium }: OwnProps & StateProps) => {
   const { openLeftColumnContent } = getActions();
   const chosenIds = useChatSelection();
+  useFeatures();
+  // The other bar has a button of its own
+  const isComposeHere = !getIsPillTabBar() || getIsFeatureOn('hideFab');
 
   if (chosenIds) {
     return (
@@ -55,14 +60,16 @@ const IosChatsTitle = ({ menu, status, isPremium }: OwnProps & StateProps) => {
         {isPremium && !status && <StatusButton />}
       </div>
       <div className={styles.side}>
-        <button
-          type="button"
-          className={styles.compose}
-          aria-label="Написать сообщение"
-          onClick={() => openLeftColumnContent({ contentKey: LeftColumnContent.Contacts })}
-        >
-          <Icon name="edit" />
-        </button>
+        {isComposeHere && (
+          <button
+            type="button"
+            className={styles.compose}
+            aria-label="Написать сообщение"
+            onClick={() => openLeftColumnContent({ contentKey: LeftColumnContent.Contacts })}
+          >
+            <Icon name="edit" />
+          </button>
+        )}
       </div>
     </div>
   );

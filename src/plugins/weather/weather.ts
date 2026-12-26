@@ -41,7 +41,8 @@ const REST_CHECK_DELAY = 2000;
 const FADE_DURATION = 1500;
 const TOUCH_EVENTS = ['touchstart', 'pointerdown', 'pointermove', 'wheel', 'keydown'];
 const FIXED_SURFACES = [
-  '.ios-pill-button', '.LeftMainHeader .SearchInput', '#LeftColumn .TabList', '.ios-tab-bar',
+  '.ios-pill-button', '.LeftMainHeader .SearchInput', '#LeftColumn .TabList',
+  '.ios-tab-bar:not(:has(> [data-stage]))', '.ios-tab-bar > [data-stage]',
   '.MiddleHeader .back-button', '.MiddleHeader .info', '.middle-column-footer .composer-wrapper',
   '.middle-column-footer .main-button',
   '.Modal.open .modal-dialog', '[role="dialog"]', '.Menu .bubble.open', '.Notification',

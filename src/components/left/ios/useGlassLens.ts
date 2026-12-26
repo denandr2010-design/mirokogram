@@ -40,7 +40,7 @@ const MAX_STRETCH = 0.22;
 const DRAG_THRESHOLD = 6;
 
 export default function useGlassLens({
-  rootRef, rowRef, lensRef, innerRef, count, activeIndex, isDisabled, onSelect,
+  rootRef, rowRef, lensRef, innerRef, count, activeIndex, onSelect,
 }: {
   rootRef: ElementRef<HTMLElement>;
   rowRef: ElementRef<HTMLDivElement>;
@@ -48,7 +48,6 @@ export default function useGlassLens({
   innerRef: ElementRef<HTMLDivElement>;
   count: number;
   activeIndex: number;
-  isDisabled?: boolean;
   onSelect: (index: number) => void;
 }) {
   const stateRef = useRef<LensState>({ x: 0, velocity: 0, lift: 0, liftVelocity: 0 });
@@ -63,7 +62,7 @@ export default function useGlassLens({
     const row = rowRef.current;
     const lens = lensRef.current;
     const inner = innerRef.current;
-    if (isDisabled || !root || !row || !lens || !inner) return undefined;
+    if (!root || !row || !lens || !inner) return undefined;
 
     let width = 0;
     let height = 0;
@@ -259,7 +258,7 @@ export default function useGlassLens({
       root.removeEventListener('pointerup', handlePointerUp);
       root.removeEventListener('pointercancel', handlePointerCancel);
     };
-  }, [count, isDisabled, rootRef, rowRef, lensRef, innerRef]);
+  }, [count, rootRef, rowRef, lensRef, innerRef]);
 
   // The screen may also change without the bar, for example on the back gesture
   useEffect(() => {

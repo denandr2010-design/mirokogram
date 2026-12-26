@@ -17,7 +17,7 @@ import {
 import { IS_ANDROID, IS_IOS } from '../../../util/browser/windowEnvironment';
 import buildClassName from '../../../util/buildClassName';
 import { formatStarsAsIcon, formatTonAsIcon, formatTonNumber } from '../../../util/localization/format';
-import { getIsFeatureOn } from '../../../plugins/features';
+import { getIsFeatureOn, getIsPillTabBar, getShownLayout } from '../../../plugins/features';
 import { clickPluginMenuItem, getPluginMenuItems, subscribeToPlugins } from '../../../plugins/pluginHost';
 
 import useAppLayout from '../../../hooks/useAppLayout';
@@ -107,6 +107,7 @@ const SettingsMain = ({
   useEffect(() => subscribeToPlugins(forceUpdate), [forceUpdate]);
 
   const isIosUi = isMobile && getIsFeatureOn('iosUi');
+  const isMusicHere = isIosUi && getIsPillTabBar() && !getShownLayout('pillOrder').some(({ id }) => id === 'music');
   const [isPhotoExpanded, expandPhoto, collapsePhoto] = useFlag();
 
   useEffect(() => {
@@ -203,6 +204,14 @@ const SettingsMain = ({
               dividerInset={RowDividerInset.IconCompact}
               onClick={() => openLeftColumnContent({ contentKey: LeftColumnContent.Contacts })}
             />
+            {isMusicHere && (
+              <Row
+                before={<RowIcon name="music" color="red" />}
+                title="Музыка"
+                dividerInset={RowDividerInset.IconCompact}
+                onClick={() => openLeftColumnContent({ contentKey: LeftColumnContent.Music })}
+              />
+            )}
           </Island>
         )}
 

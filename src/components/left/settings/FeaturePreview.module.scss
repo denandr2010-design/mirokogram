@@ -591,3 +591,39 @@
 
   background-color: rgb(255 255 255 / 15%);
 }
+
+.pillBar {
+  display: flex;
+
+  width: max-content;
+  margin: 0.25rem auto 0;
+  padding: 0.1875rem;
+  border-radius: 1.8125rem;
+
+  background-color: color-mix(in srgb, var(--color-text) 9%, transparent);
+}
+
+.pillTab {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.75rem;
+}
+
+.activePill {
+  width: 3.5rem;
+  border-radius: 1.375rem;
+  color: #0b1f2e;
+  background-color: color-mix(in srgb, var(--color-primary) 32%, #96adbd);
+}
+
+.pillIcon {
+  width: 1.375rem;
+  height: 1.375rem;
+
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.9;
+}

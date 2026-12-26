@@ -21,7 +21,7 @@ import { IS_MAC_OS } from '../../../util/browser/windowEnvironment';
 import buildClassName from '../../../util/buildClassName';
 import captureEscKeyListener from '../../../util/captureEscKeyListener';
 import { formatDateTime, secondsToDate } from '../../../util/localization/dateFormat';
-import { getIsFeatureOn } from '../../../plugins/features';
+import { getIsFeatureOn, getIsPillTabBar, getShownLayout } from '../../../plugins/features';
 
 import useAppLayout from '../../../hooks/useAppLayout';
 import useConnectionStatus from '../../../hooks/useConnectionStatus';
@@ -209,6 +209,8 @@ const LeftMainHeader = ({
 
   useEffect(() => (isSearchFocused ? captureEscKeyListener(() => onReset()) : undefined), [isSearchFocused, onReset]);
 
+  const isContactsTab = isMobile && areContactsVisible && getIsFeatureOn('iosUi') && getIsPillTabBar()
+    && getShownLayout('pillOrder').some(({ id }) => id === 'contacts');
   const isIosTitleShown = isMobile && hasMenu && !isSearchFocused && getIsFeatureOn('iosUi');
 
   const searchInputPlaceholder = content === LeftColumnContent.Contacts
@@ -267,6 +269,7 @@ const LeftMainHeader = ({
           className={buildClassName(
             hasMenu && isFoldersSidebarShown && !IS_WITH_WINDOW_BUTTONS && !isSearchButton && 'hide-menu-button',
             isSearchButton && 'forum-search-button',
+            isContactsTab && 'hide-menu-button',
           )}
         />
         <SearchInput
@@ -275,10 +278,11 @@ const LeftMainHeader = ({
           className={buildClassName(
             (globalSearchChatId || searchDate) ? 'with-picker-item' : undefined,
             shouldHideSearch && 'SearchInput--hidden',
-            hasMenu && isFoldersSidebarShown && !IS_WITH_WINDOW_BUTTONS && 'SearchInput--no-left-margin',
+            (isContactsTab || (hasMenu && isFoldersSidebarShown && !IS_WITH_WINDOW_BUTTONS))
+            && 'SearchInput--no-left-margin',
           )}
           value={isClosingSearch ? undefined : (contactsFilter || searchQuery)}
-          focused={isSearchFocused}
+          focused={isSearchFocused && !isContactsTab}
           isLoading={isLoading || connectionStatusPosition === 'minimized'}
           spinnerColor={connectionStatusPosition === 'minimized' ? 'yellow' : undefined}
           spinnerBackgroundColor={connectionStatusPosition === 'minimized' && theme === 'light' ? 'light' : undefined}

@@ -12,7 +12,7 @@ export type LayoutItem = {
   shownBy?: string;
 };
 
-export type LayoutKey = 'tabOrder' | 'headerOrder' | 'menuOrder';
+export type LayoutKey = 'tabOrder' | 'pillOrder' | 'headerOrder' | 'menuOrder';
 
 const SEPARATOR = ',';
 const MENU_REST_ORDER = 1000;
@@ -28,6 +28,15 @@ export const LAYOUT_ITEMS: Record<LayoutKey, LayoutItem[]> = {
     { id: 'music', icon: 'music', title: 'Музыка', hiddenBy: 'hideMusicTab' },
     { id: 'chats', icon: 'chat-badge', title: 'Чаты' },
     { id: 'settings', icon: 'settings-filled', title: 'Настройки' },
+  ],
+  pillOrder: [
+    { id: 'chats', icon: 'chat-badge', title: 'Чаты' },
+    { id: 'contacts', icon: 'user', title: 'Контакты', hiddenBy: 'pillNoContacts' },
+    { id: 'calls', icon: 'phone', title: 'Звонки', shownBy: 'pillCalls' },
+    { id: 'news', icon: 'news', title: 'Новости', shownBy: 'pillNews' },
+    { id: 'music', icon: 'music', title: 'Музыка', shownBy: 'pillMusic' },
+    { id: 'settings', icon: 'settings', title: 'Настройки' },
+    { id: 'profile', icon: 'user', title: 'Профиль', hiddenBy: 'pillNoProfile' },
   ],
   headerOrder: [
     { id: 'search', icon: 'search', title: 'Поиск', shownBy: 'headerSearch' },

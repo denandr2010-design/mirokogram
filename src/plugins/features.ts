@@ -24,6 +24,7 @@ const SPEED_DEFAULT = 100;
 export const BANNER_TIME_DEFAULT = 4;
 export const BANNER_LINES_DEFAULT = 2;
 export const BANNER_FILL_DEFAULT = 25;
+export const PILL_FILL_DEFAULT = 60;
 export const WALLPAPER_DIM_DEFAULT = 20;
 export const OWN_FONT = 'MirokogramFont';
 
@@ -682,6 +683,29 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
   page: 'list',
   title: 'Нижняя панель',
   features: [
+    {
+      key: 'tabStyle', type: 'select', title: 'Вид панели', options: [['', 'Капсула'], ['glass', 'Капля с подписями']],
+    },
+  ],
+}, {
+  page: 'list',
+  title: 'Панель «Капсула»',
+  features: [
+    { key: 'pillOrder', type: 'order', title: 'Порядок вкладок' },
+    {
+      key: 'pillFill', type: 'slider', title: 'Плотность',
+      min: 0, max: 100, step: 5, defaultValue: PILL_FILL_DEFAULT, unit: '%',
+    },
+    { key: 'pillCalls', type: 'switch', title: 'Вкладка «Звонки»' },
+    { key: 'pillNews', type: 'switch', title: 'Вкладка «Новости»' },
+    { key: 'pillMusic', type: 'switch', title: 'Вкладка «Музыка»' },
+    { key: 'pillNoContacts', type: 'switch', title: 'Скрыть «Контакты»' },
+    { key: 'pillNoProfile', type: 'switch', title: 'Скрыть «Профиль»' },
+  ],
+}, {
+  page: 'list',
+  title: 'Панель «Капля с подписями»',
+  features: [
     { key: 'tabOrder', type: 'order', title: 'Порядок вкладок' },
     { key: 'hideTabLabels', type: 'switch', title: 'Без подписей' },
     { key: 'hideCallsTab', type: 'switch', title: 'Скрыть «Звонки»' },
@@ -1118,6 +1142,10 @@ export function getFeatureText(key: string) {
 export function getFeatureNumber(key: string, defaultValue: number) {
   const value = values[key];
   return typeof value === 'number' ? value : defaultValue;
+}
+
+export function getIsPillTabBar() {
+  return getFeatureText('tabStyle') !== 'glass';
 }
 
 export function getShownLayout(key: LayoutKey) {

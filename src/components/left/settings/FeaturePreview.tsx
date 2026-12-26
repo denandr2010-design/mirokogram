@@ -7,7 +7,7 @@ import { getMainUsername } from '../../../global/helpers';
 import { selectCurrentUserId, selectUser } from '../../../global/selectors';
 import buildClassName from '../../../util/buildClassName';
 import {
-  type FeaturePageKey, getFeatureNumber, getFeatureText, getIsFeatureOn, getShownLayout,
+  type FeaturePageKey, getFeatureNumber, getFeatureText, getIsFeatureOn, getIsPillTabBar, getShownLayout,
   type ProfileTab, transformOutgoingText,
 } from '../../../plugins/features';
 import { MENU_MAIN_ITEMS } from '../../../plugins/layoutItems';
@@ -24,6 +24,7 @@ import LookVideo from '../../common/profile/LookVideo';
 import Wallpaper from '../../common/Wallpaper';
 import Island from '../../gili/layout/Island';
 import Row, { RowDividerInset } from '../../gili/layout/Row';
+import TabIcon from '../ios/TabIcon';
 
 import styles from './FeaturePreview.module.scss';
 
@@ -300,7 +301,24 @@ const FeaturePreview = ({ page, tab, onSelect }: OwnProps) => {
     );
   }
 
+  function renderPillBar() {
+    return (
+      <div className={styles.pillBar}>
+        {getShownLayout('pillOrder').map(({ id }) => (
+          <div
+            key={id}
+            className={buildClassName(styles.pillTab, id === 'chats' && styles.activePill)}
+            data-feature="pillOrder"
+          >
+            <TabIcon className={styles.pillIcon} name={id} />
+          </div>
+        ))}
+      </div>
+    );
+  }
+
   function renderTabBar() {
+    if (getIsPillTabBar()) return renderPillBar();
     return (
       <div className={buildClassName(styles.tabBar, styles.glass)}>
         {getShownLayout('tabOrder').map(({ id, icon, title }) => (

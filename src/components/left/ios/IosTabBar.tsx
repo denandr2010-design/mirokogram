@@ -1,27 +1,23 @@
-import { memo, useRef } from '../../../lib/teact/teact';
+import { memo } from '../../../lib/teact/teact';
 import { getActions, withGlobal } from '../../../global';
 
-import type { IconName } from '../../../types/icons';
+import type { TabBarItem } from './tabBarTypes';
 import { LeftColumnContent, SettingsScreens } from '../../../types';
 
 import { selectCurrentMessageList, selectTabState } from '../../../global/selectors';
 import { selectIsNewsFeedAvailable } from '../../../global/selectors/feed';
-import buildClassName from '../../../util/buildClassName';
-import { getIsFeatureOn, getShownLayout } from '../../../plugins/features';
+import { getIsFeatureOn, getIsPillTabBar, getShownLayout } from '../../../plugins/features';
 import useFeatures from './useFeatures';
-import useGlassLens from './useGlassLens';
 
 import useChatSelection from '../main/hooks/useChatSelection';
 
-import Icon from '../../common/icons/Icon';
-import UnreadCounter from '../../common/UnreadCounter';
+import GlassTabBar from './GlassTabBar';
+import PillTabBar from './PillTabBar';
 
-import styles from './IosTabBar.module.scss';
-
-type Tab = [icon: IconName, title: string, isActive: boolean, onClick: NoneToVoidFunction];
 type TabState = [isActive: boolean, onClick: NoneToVoidFunction];
 
 type StateProps = {
+  currentUserId?: string;
   contentKey?: LeftColumnContent;
   settingsScreen?: SettingsScreens;
   isChatOpen?: boolean;
@@ -30,25 +26,18 @@ type StateProps = {
 };
 
 const IosTabBar = ({
-  contentKey, settingsScreen, isChatOpen, isPanelOpen, isNewsAvailable,
+  currentUserId, contentKey, settingsScreen, isChatOpen, isPanelOpen, isNewsAvailable,
 }: StateProps) => {
-  const { openLeftColumnContent, openSettingsScreen } = getActions();
-
-  const rootRef = useRef<HTMLElement>();
-  const rowRef = useRef<HTMLDivElement>();
-  const lensRef = useRef<HTMLDivElement>();
-  const innerRef = useRef<HTMLDivElement>();
+  const { openLeftColumnContent, openSettingsScreen, openChatWithInfo } = getActions();
 
   useFeatures();
   const isSelecting = Boolean(useChatSelection());
 
-  const isEnabled = getIsFeatureOn('iosUi');
+  if (!getIsFeatureOn('iosUi')) return undefined;
+
+  const isPill = getIsPillTabBar();
   const isSettings = contentKey === LeftColumnContent.Settings;
   const isChats = contentKey === LeftColumnContent.ChatList || contentKey === undefined;
-  const isRootScreen = isChats || contentKey === LeftColumnContent.Calls || contentKey === LeftColumnContent.News
-    || contentKey === LeftColumnContent.Music
-    || (isSettings && (settingsScreen === undefined || settingsScreen === SettingsScreens.Main));
-  const isShown = isRootScreen && !isChatOpen && !isPanelOpen && !isSelecting;
 
   function handleChatsClick() {
     if (isChats) {
@@ -67,68 +56,45 @@ const IosTabBar = ({
     calls: openContent(LeftColumnContent.Calls),
     news: openContent(LeftColumnContent.News),
     music: openContent(LeftColumnContent.Music),
+    contacts: openContent(LeftColumnContent.Contacts),
     chats: [isChats, handleChatsClick],
     settings: [isSettings, () => openSettingsScreen({ screen: SettingsScreens.Main })],
+    profile: [false, () => {
+      openChatWithInfo({ id: currentUserId!, shouldReplaceHistory: true, isOwnProfile: true });
+    }],
   };
-  const tabs = getShownLayout('tabOrder').filter(({ id }) => id !== 'news' || isNewsAvailable)
-    .map(({ id, icon, title }): Tab => [icon, title, ...states[id]]);
+  const tabs = getShownLayout(isPill ? 'pillOrder' : 'tabOrder').filter(({ id }) => id !== 'news' || isNewsAvailable)
+    .map(({ id, icon, title }): TabBarItem => ({
+      id, icon, title, isActive: states[id][0], onClick: states[id][1],
+    }));
 
-  const activeIndex = tabs.findIndex(([, , isActive]) => isActive);
+  const isRootScreen = isPill
+    ? tabs.some(({ isActive }) => isActive) && (!isSettings || getIsMainSettings(settingsScreen))
+    : isChats || contentKey === LeftColumnContent.Calls || contentKey === LeftColumnContent.News
+      || contentKey === LeftColumnContent.Music || (isSettings && getIsMainSettings(settingsScreen));
+  const isShown = isRootScreen && !isChatOpen && !isPanelOpen && !isSelecting;
 
-  useGlassLens({
-    rootRef, rowRef, lensRef, innerRef, count: tabs.length, activeIndex, isDisabled: !isEnabled,
-    onSelect: (index) => tabs[index][3](),
-  });
-
-  if (!isEnabled) return undefined;
-
-  function renderTab([icon, title]: Tab) {
-    return (
-      <>
-        <span className={styles.icon}>
-          <Icon name={icon} />
-          {icon === 'chat-badge' && <UnreadCounter />}
-        </span>
-        <span className={styles.title}>{title}</span>
-      </>
-    );
-  }
+  if (!isPill) return <GlassTabBar tabs={tabs} isShown={isShown} />;
 
   return (
-    <nav
-      ref={rootRef}
-      className={buildClassName('ios-tab-bar', styles.root, isShown && styles.shown)}
-      aria-hidden={!isShown}
-    >
-      <div className={buildClassName('ios-tab-glass', styles.glass)} />
-      <div ref={rowRef} className={styles.row}>
-        {tabs.map((tab, index) => (
-          <button
-            key={tab[1]}
-            type="button"
-            className={styles.tab}
-            tabIndex={isShown ? 0 : -1}
-            aria-current={index === activeIndex ? 'page' : undefined}
-            // Fingers and the mouse are served by the lens, this is for the keyboard and screen readers
-            onClick={(e) => { if (!e.detail) tab[3](); }}
-          >
-            {renderTab(tab)}
-          </button>
-        ))}
-      </div>
-      <div ref={lensRef} className={styles.lens} style={`width: calc((100% - 0.375rem) / ${tabs.length})`} aria-hidden>
-        <div ref={innerRef} className={styles.lensInner} style={`width: ${tabs.length * 100}%`}>
-          {tabs.map((tab) => <span key={tab[1]} className={styles.tab}>{renderTab(tab)}</span>)}
-        </div>
-      </div>
-    </nav>
+    <PillTabBar
+      tabs={tabs}
+      isShown={isShown}
+      currentUserId={currentUserId}
+      onCompose={getIsFeatureOn('hideFab') ? undefined : states.contacts[1]}
+    />
   );
 };
+
+function getIsMainSettings(screen?: SettingsScreens) {
+  return screen === undefined || screen === SettingsScreens.Main;
+}
 
 export default memo(withGlobal(
   (global): Complete<StateProps> => {
     const { leftColumn, forumPanelChatId } = selectTabState(global);
     return {
+      currentUserId: global.currentUserId,
       contentKey: leftColumn.contentKey,
       settingsScreen: leftColumn.settingsScreen,
       isChatOpen: Boolean(selectCurrentMessageList(global)),
