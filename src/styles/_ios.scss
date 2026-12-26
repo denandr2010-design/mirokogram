@@ -230,7 +230,7 @@ html.ios-gap {
         transition: none;
       }
 
-      > .ios-tab-bar {
+      > .ios-tab-bar:not([data-over-profile]) {
         visibility: hidden;
         opacity: 0;
         transition: none;

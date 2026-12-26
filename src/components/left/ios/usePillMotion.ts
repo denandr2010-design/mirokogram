@@ -3,7 +3,7 @@ import { useEffect, useRef } from '../../../lib/teact/teact';
 
 import { clamp } from '../../../util/math';
 import {
-  buildMorph, getIndexAt, getPillX, getPositionAt, getShare, getTabCenter, MORPH_DURATION, type PillGeometry,
+  buildMorph, getIndexAt, getPillX, getPositionAt, getShare, getTabCenter, MORPH_DURATION, NO_TAB, type PillGeometry,
 } from './pillGeometry';
 
 import useLastCallback from '../../../hooks/useLastCallback';
@@ -26,12 +26,13 @@ const MORPH_SELECTORS = {
 };
 
 export default function usePillMotion({
-  rootRef, geometry, unit, activeIndex, withButton, onSelect,
+  rootRef, geometry, unit, activeIndex, isUnselected, withButton, onSelect,
 }: {
   rootRef: ElementRef<HTMLElement>;
   geometry: PillGeometry;
   unit: number;
   activeIndex: number;
+  isUnselected?: boolean;
   withButton: boolean;
   onSelect: (index: number) => void;
 }) {
@@ -42,7 +43,8 @@ export default function usePillMotion({
   const flyRef = useRef<((index: number) => void) | undefined>();
   const morphRef = useRef<Animation[]>();
   const handleSelect = useLastCallback(onSelect);
-  const getActiveIndex = useLastCallback(() => activeIndex);
+  const getActiveIndex = useLastCallback(() => (isUnselected ? NO_TAB : activeIndex));
+  const getIsUnselected = useLastCallback(() => Boolean(isUnselected));
   const { count, tabWidth, width } = geometry;
 
   useEffect(() => {
@@ -177,7 +179,7 @@ export default function usePillMotion({
       handleSelect(index);
       returnTimer = window.setTimeout(() => {
         const active = getActiveIndex();
-        if (active < 0 || active === targetRef.current || isHeldRef.current) return;
+        if (active === targetRef.current || isHeldRef.current || (active < 0 && !getIsUnselected())) return;
         targetRef.current = active;
         flyTo(active);
       }, RETURN_DELAY);
@@ -210,10 +212,11 @@ export default function usePillMotion({
 
   // The screen may also change without the bar, for example on the back gesture
   useEffect(() => {
-    if (activeIndex < 0 || activeIndex === targetRef.current || isHeldRef.current) return;
-    targetRef.current = activeIndex;
-    flyRef.current?.(activeIndex);
-  }, [activeIndex, count]);
+    const target = isUnselected ? NO_TAB : activeIndex;
+    if (target === targetRef.current || isHeldRef.current || (target < 0 && !isUnselected)) return;
+    targetRef.current = target;
+    flyRef.current?.(target);
+  }, [activeIndex, isUnselected, count]);
 
   const getWithButton = useLastCallback(() => withButton);
 

@@ -28,8 +28,10 @@ export function buildGeometry(count: number, available: number): PillGeometry {
   return { count, tabWidth, width: BAR_PADDING * 2 + PILL_WIDTH + tabWidth * (count - 1) };
 }
 
+export const NO_TAB = -1;
+
 export function getPillX({ tabWidth }: PillGeometry, position: number) {
-  return BAR_PADDING + position * tabWidth;
+  return BAR_PADDING + Math.max(0, position) * tabWidth;
 }
 
 /** How much of the pill a tab has: 1 when it is selected */
@@ -39,7 +41,8 @@ export function getShare(index: number, position: number) {
 
 export function getTabCenter({ tabWidth }: PillGeometry, index: number, position: number) {
   const extra = PILL_WIDTH - tabWidth;
-  let before = 0;
+  // Without a selected tab the width of the pill is left at both ends
+  let before = Math.max(0, -position) / 2;
   for (let i = 0; i < index; i++) before += getShare(i, position);
   return BAR_PADDING + tabWidth * (index + 0.5) + extra * (before + getShare(index, position) / 2);
 }

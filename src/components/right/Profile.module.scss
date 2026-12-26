@@ -22,6 +22,14 @@
   }
 }
 
+.underTabBar {
+  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+
+  :global(.FloatingActionButton) {
+    bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+}
+
 .hidden {
   display: none;
 }

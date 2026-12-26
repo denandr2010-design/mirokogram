@@ -5,6 +5,7 @@
   --pill-ink: #0b1f2e;
   --pill-glass: rgb(4 17 28);
   --pill-button: #70c29b;
+  --pill-ring: rgb(255 255 255 / 70%);
 
   touch-action: none;
   user-select: none;
@@ -22,6 +23,10 @@
 
   transition: transform 0.35s cubic-bezier(0.33, 1, 0.68, 1), opacity 0.2s, visibility 0.35s;
 
+  &[data-over-profile] {
+    z-index: calc(var(--z-right-column) + 1);
+  }
+
   &:not(.shown),
   :global(body.keyboard-visible) & {
     pointer-events: none;
@@ -35,6 +40,7 @@
   :global(html.theme-light) & {
     --pill-color: color-mix(in srgb, var(--color-primary) 42%, #fff);
     --pill-glass: rgb(255 255 255);
+    --pill-ring: rgb(0 0 0 / 35%);
   }
 }
 
@@ -128,6 +134,20 @@ transparent 92%
   border-radius: 1.625rem;
 
   background-color: var(--pill-color);
+
+  transition: opacity 0.2s;
+}
+
+// The screen of the button is open, which none of the tabs has
+.unselected {
+  .pill,
+  .dark {
+    opacity: 0 !important;
+  }
+
+  .iconLayer:not(.dark) {
+    opacity: 1 !important;
+  }
 }
 
 .tab {
@@ -228,6 +248,10 @@ transparent 92%
 
   // The place of the button is animated, so it swells apart from that
   @include ios-glass.pressable(1.08);
+}
+
+.current {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 22%), 0 0 0 2px var(--pill-ring);
 }
 
 .ready {

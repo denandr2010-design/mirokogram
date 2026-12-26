@@ -6,7 +6,7 @@ import { LeftColumnContent } from '../../../types';
 
 import { selectIsCurrentUserPremium } from '../../../global/selectors';
 import { getAreAllChosen, stopChatSelection, toggleAllChats } from '../../../plugins/chatSelection';
-import { getIsFeatureOn, getIsPillTabBar } from '../../../plugins/features';
+import { getPillButton } from '../../../plugins/features';
 import useFeatures from './useFeatures';
 
 import useChatSelection from '../main/hooks/useChatSelection';
@@ -30,8 +30,7 @@ const IosChatsTitle = ({ menu, status, isPremium }: OwnProps & StateProps) => {
   const { openLeftColumnContent } = getActions();
   const chosenIds = useChatSelection();
   useFeatures();
-  // The other bar has a button of its own
-  const isComposeHere = !getIsPillTabBar() || getIsFeatureOn('hideFab');
+  const isComposeHere = getPillButton() !== 'compose';
 
   if (chosenIds) {
     return (

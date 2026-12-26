@@ -90,7 +90,7 @@ import { buildCollectionByKey } from '../../util/iteratees.ts';
 import { MEMO_EMPTY_ARRAY } from '../../util/memo';
 import { resolveTransitionName } from '../../util/resolveTransitionName.ts';
 import { openStoryMediaPicker } from '../../util/storyPosting';
-import { getIsFeatureOn } from '../../plugins/features';
+import { getHasPillTab, getIsFeatureOn } from '../../plugins/features';
 import { LOCAL_TGS_URLS } from '../common/helpers/animatedAssets';
 import renderText from '../common/helpers/renderText';
 import { getSenderName } from '../left/search/helpers/getSenderName';
@@ -397,6 +397,7 @@ const Profile = ({
   const isGeneralSavedMessages = isSavedMessages && !isSavedDialog;
   const [isProfileExpanded, expandProfile, collapseProfile] = useFlag();
   const isIosHero = Boolean(isMobile && getIsFeatureOn('iosUi'));
+  const isUnderTabBar = isIosHero && Boolean(isOwnProfile) && getHasPillTab('profile');
 
   useEffect(() => {
     onProfileExpandedChange?.(isProfileExpanded);
@@ -1492,6 +1493,7 @@ const Profile = ({
       className={buildClassName(
         styles.root,
         'Profile',
+        isUnderTabBar && styles.underTabBar,
         isUser && (isSelf ? 'mg-ownPage' : `mg-g${chatId}`),
         isGeneralSavedMessages && 'is-saved-messages',
         isIosHero && shouldRenderProfileInfo && 'mg-hero-scroll',

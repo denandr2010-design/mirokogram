@@ -693,6 +693,12 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
   features: [
     { key: 'pillOrder', type: 'order', title: 'Порядок вкладок' },
     {
+      key: 'pillButton',
+      type: 'select',
+      title: 'Кнопка справа',
+      options: [['', 'Музыка'], ['compose', 'Написать'], ['none', 'Нет']],
+    },
+    {
       key: 'pillFill', type: 'slider', title: 'Плотность',
       min: 0, max: 100, step: 5, defaultValue: PILL_FILL_DEFAULT, unit: '%',
     },
@@ -1146,6 +1152,17 @@ export function getFeatureNumber(key: string, defaultValue: number) {
 
 export function getIsPillTabBar() {
   return getFeatureText('tabStyle') !== 'glass';
+}
+
+export function getHasPillTab(tabId: string) {
+  return getIsPillTabBar() && getShownLayout('pillOrder').some(({ id }) => id === tabId);
+}
+
+/** The button beside the capsule */
+export function getPillButton(): 'music' | 'compose' | undefined {
+  const button = getFeatureText('pillButton');
+  if (!getIsPillTabBar() || button === 'none' || getIsFeatureOn('hideFab')) return undefined;
+  return button === 'compose' || getHasPillTab('music') ? 'compose' : 'music';
 }
 
 export function getShownLayout(key: LayoutKey) {

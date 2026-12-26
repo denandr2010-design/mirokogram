@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef } from '../../../lib/teact/teact';
+import { memo, useEffect, useMemo, useRef, useState } from '../../../lib/teact/teact';
 import { getGlobal } from '../../../global';
 
 import type { TabBarItem } from './tabBarTypes';
@@ -22,48 +22,67 @@ import styles from './PillTabBar.module.scss';
 type OwnProps = {
   tabs: TabBarItem[];
   isShown: boolean;
+  isOverProfile?: boolean;
   currentUserId?: string;
-  onCompose?: NoneToVoidFunction;
+  button?: 'music' | 'compose';
+  isButtonActive?: boolean;
+  onButtonClick: NoneToVoidFunction;
 };
 
 const UNIT = REM / 16;
 const SIDE_MARGIN = 24;
 const AVATAR_SIZE = 24;
+const SLIDE_DURATION = 600;
 
 const PillTabBar = ({
-  tabs, isShown, currentUserId, onCompose,
+  tabs, isShown, isOverProfile, currentUserId, button, isButtonActive, onButtonClick,
 }: OwnProps) => {
   const rootRef = useRef<HTMLElement>();
   const { width: windowWidth } = useWindowSize();
 
   const count = tabs.length;
-  const hasButton = Boolean(onCompose);
+  const hasButton = Boolean(button);
   const geometry = useMemo(() => (
     buildGeometry(count, windowWidth / UNIT - SIDE_MARGIN - (hasButton ? BUTTON_SIZE + BUTTON_GAP : 0))
   ), [count, hasButton, windowWidth]);
 
   const activeIndex = tabs.findIndex(({ isActive }) => isActive);
-  const isButtonShown = hasButton && tabs[activeIndex]?.id === 'chats';
+  const isButtonShown = hasButton && (isButtonActive || tabs[activeIndex]?.id === 'chats');
 
   usePillMotion({
     rootRef,
     geometry,
     unit: UNIT,
     activeIndex,
+    isUnselected: isButtonActive,
     withButton: isButtonShown,
     onSelect: (index) => tabs[index].onClick(),
   });
+
+  // The profile slides away under the bar
+  const [isRaised, setIsRaised] = useState(false);
+  useEffect(() => {
+    if (isOverProfile) {
+      setIsRaised(true);
+      return undefined;
+    }
+    const timeout = window.setTimeout(() => setIsRaised(false), SLIDE_DURATION);
+    return () => window.clearTimeout(timeout);
+  }, [isOverProfile]);
 
   const currentUser = currentUserId ? selectUser(getGlobal(), currentUserId) : undefined;
 
   return (
     <nav
       ref={rootRef}
-      className={buildClassName('ios-tab-bar', styles.root, isShown && styles.shown)}
+      className={buildClassName(
+        'ios-tab-bar', styles.root, isShown && styles.shown, isButtonActive && styles.unselected,
+      )}
       style={buildStyle(
         `width: ${geometry.width * UNIT}px`,
         `--pill-fill: ${getFeatureNumber('pillFill', PILL_FILL_DEFAULT)}%`,
       )}
+      data-over-profile={isOverProfile || isRaised || undefined}
       aria-hidden={!isShown}
     >
       <div className={styles.stage} data-stage>
@@ -98,14 +117,15 @@ const PillTabBar = ({
         {hasButton && (
           <button
             type="button"
-            className={buildClassName(styles.compose, isButtonShown && styles.ready)}
+            className={buildClassName(styles.compose, isButtonShown && styles.ready, isButtonActive && styles.current)}
             data-compose
             tabIndex={isShown && isButtonShown ? 0 : -1}
-            aria-label="Написать сообщение"
-            onClick={onCompose}
+            aria-label={button === 'music' ? 'Музыка' : 'Написать сообщение'}
+            aria-current={isButtonActive ? 'page' : undefined}
+            onClick={onButtonClick}
           >
             <span data-compose-icon className={styles.composeIcon}>
-              <TabIcon className={styles.icon} name="compose" />
+              <TabIcon className={styles.icon} name={button} />
             </span>
           </button>
         )}

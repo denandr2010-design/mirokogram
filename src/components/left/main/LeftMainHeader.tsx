@@ -21,7 +21,7 @@ import { IS_MAC_OS } from '../../../util/browser/windowEnvironment';
 import buildClassName from '../../../util/buildClassName';
 import captureEscKeyListener from '../../../util/captureEscKeyListener';
 import { formatDateTime, secondsToDate } from '../../../util/localization/dateFormat';
-import { getIsFeatureOn, getIsPillTabBar, getShownLayout } from '../../../plugins/features';
+import { getHasPillTab, getIsFeatureOn } from '../../../plugins/features';
 
 import useAppLayout from '../../../hooks/useAppLayout';
 import useConnectionStatus from '../../../hooks/useConnectionStatus';
@@ -209,8 +209,7 @@ const LeftMainHeader = ({
 
   useEffect(() => (isSearchFocused ? captureEscKeyListener(() => onReset()) : undefined), [isSearchFocused, onReset]);
 
-  const isContactsTab = isMobile && areContactsVisible && getIsFeatureOn('iosUi') && getIsPillTabBar()
-    && getShownLayout('pillOrder').some(({ id }) => id === 'contacts');
+  const isContactsTab = isMobile && areContactsVisible && getIsFeatureOn('iosUi') && getHasPillTab('contacts');
   const isIosTitleShown = isMobile && hasMenu && !isSearchFocused && getIsFeatureOn('iosUi');
 
   const searchInputPlaceholder = content === LeftColumnContent.Contacts

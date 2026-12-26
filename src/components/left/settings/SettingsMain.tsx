@@ -17,7 +17,7 @@ import {
 import { IS_ANDROID, IS_IOS } from '../../../util/browser/windowEnvironment';
 import buildClassName from '../../../util/buildClassName';
 import { formatStarsAsIcon, formatTonAsIcon, formatTonNumber } from '../../../util/localization/format';
-import { getIsFeatureOn, getIsPillTabBar, getShownLayout } from '../../../plugins/features';
+import { getHasPillTab, getIsFeatureOn, getIsPillTabBar } from '../../../plugins/features';
 import { clickPluginMenuItem, getPluginMenuItems, subscribeToPlugins } from '../../../plugins/pluginHost';
 
 import useAppLayout from '../../../hooks/useAppLayout';
@@ -107,7 +107,7 @@ const SettingsMain = ({
   useEffect(() => subscribeToPlugins(forceUpdate), [forceUpdate]);
 
   const isIosUi = isMobile && getIsFeatureOn('iosUi');
-  const isMusicHere = isIosUi && getIsPillTabBar() && !getShownLayout('pillOrder').some(({ id }) => id === 'music');
+  const isMusicHere = isIosUi && getIsPillTabBar() && !getHasPillTab('music');
   const [isPhotoExpanded, expandPhoto, collapsePhoto] = useFlag();
 
   useEffect(() => {
