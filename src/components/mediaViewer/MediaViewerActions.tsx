@@ -2,10 +2,12 @@ import { memo, useMemo } from '../../lib/teact/teact';
 import { getActions, withGlobal } from '../../global';
 
 import type { ApiChat, ApiChatFullInfo } from '../../api/types';
-import type { ActiveDownloads, MediaViewerMedia, MediaViewerOrigin, MessageListType } from '../../types';
+import type { ActiveDownloads, MediaViewerMedia, MessageListType, ThreadId } from '../../types';
 import type { IconName } from '../../types/icons';
 import type { MenuItemProps } from '../ui/MenuItem';
 import type { MediaViewerItem } from './helpers/getViewableMedia';
+import { MAIN_THREAD_ID } from '../../api/types';
+import { MediaViewerOrigin } from '../../types';
 
 import {
   canEditMediaInEditor,
@@ -26,7 +28,11 @@ import {
   selectPerformanceSettingsValue,
   selectTabState,
 } from '../../global/selectors';
+import { IS_IOS } from '../../util/browser/windowEnvironment';
+import downloadFile from '../../util/download';
 import { isUserId } from '../../util/entities/ids';
+import { shareFile } from '../../util/shareFile';
+import { saveMessage } from '../../plugins/messageFeatures';
 import selectViewableMedia from './helpers/getViewableMedia';
 import { getMediaViewerMedia } from './helpers/ghostAnimation';
 
@@ -69,6 +75,9 @@ type StateProps = {
   isChatProtected?: boolean;
   canDelete?: boolean;
   canForward?: boolean;
+  canReply?: boolean;
+  canCopyLink?: boolean;
+  threadId?: ThreadId;
   canReportMessage?: boolean;
   canPost?: boolean;
   chat?: ApiChat;
@@ -92,6 +101,9 @@ const MediaViewerActions = ({
   canReportMessage,
   canDelete,
   canForward,
+  canReply,
+  canCopyLink,
+  threadId,
   canPost,
   canUpdate,
   withAnimation,
@@ -115,6 +127,9 @@ const MediaViewerActions = ({
     deleteEphemeralMessage,
     reportMessages,
     requestMessageMediaEditor,
+    updateDraftReplyInfo,
+    copyMessageLink,
+    focusMessage,
   } = getActions();
 
   const lang = useLang();
@@ -296,13 +311,53 @@ const MediaViewerActions = ({
     });
   });
 
+  const handleReply = useLastCallback(() => {
+    updateDraftReplyInfo({ replyToMsgId: message!.id, replyToPeerId: undefined });
+    onCloseMediaViewer();
+  });
+
+  const handleCopyLink = useLastCallback(() => {
+    copyMessageLink({
+      chatId: message!.chatId,
+      messageId: message!.id,
+      shouldIncludeThread: threadId !== MAIN_THREAD_ID,
+      shouldIncludeGrouped: true,
+    });
+  });
+
+  const handleShowInChat = useLastCallback(() => {
+    onCloseMediaViewer();
+    focusMessage({ chatId: message!.chatId, threadId, messageId: message!.id });
+  });
+
+  const handlePhotoDownload = useLastCallback((e: React.SyntheticEvent) => {
+    if (!mediaData || !IS_IOS) return;
+    e.preventDefault();
+    void shareFile(mediaData, fileName!).then((result) => {
+      if (result !== 'done') downloadFile(mediaData, fileName!);
+    });
+  });
+
   if (isMobile) {
+    const isInChat = origin === MediaViewerOrigin.Inline || origin === MediaViewerOrigin.Album;
     const menuItems: MenuItemProps[] = [];
+    if (canReply && isInChat) {
+      menuItems.push({
+        icon: 'reply',
+        onClick: handleReply,
+        children: lang('Reply'),
+      });
+    }
     if (isMessage && canForward) {
       menuItems.push({
         icon: 'forward',
         onClick: onForward,
         children: lang('Forward'),
+      });
+      menuItems.push({
+        icon: 'saved-messages',
+        onClick: () => saveMessage(message!),
+        children: 'В Избранное',
       });
     }
     if (!isProtected) {
@@ -319,9 +374,26 @@ const MediaViewerActions = ({
           icon: 'download',
           href: mediaData,
           download: fileName,
+          onClick: handlePhotoDownload,
           children: lang('AccActionDownload'),
         });
       }
+    }
+
+    if (message && !isInChat && !message.isEphemeral) {
+      menuItems.push({
+        icon: 'show-message',
+        onClick: handleShowInChat,
+        children: 'Показать в чате',
+      });
+    }
+
+    if (canCopyLink) {
+      menuItems.push({
+        icon: 'link',
+        onClick: handleCopyLink,
+        children: lang('CopyLink'),
+      });
     }
 
     if (canReportAvatar) {
@@ -500,7 +572,7 @@ export default memo(withGlobal<OwnProps>(
     const isProtected = pageMedia?.isProtected || selectIsMessageProtected(global, message);
     const activeDownloads = selectActiveDownloads(global);
     const isChatProtected = message && selectIsChatProtected(global, message?.chatId);
-    const { canDelete: canDeleteMessage } = (threadId
+    const { canDelete: canDeleteMessage, canReply, canCopyLink } = (threadId
       && message && selectAllowedMessageActionsSlow(global, message, threadId)) || {};
     const isCurrentAvatar = avatarPhoto && (avatarPhoto.id === avatarOwner?.avatarPhotoId);
     const canDeleteAvatar = canUpdateMedia && Boolean(avatarPhoto);
@@ -522,6 +594,9 @@ export default memo(withGlobal<OwnProps>(
       isChatProtected,
       canDelete,
       canForward,
+      canReply: canReply && message?.chatId === currentMessageList?.chatId,
+      canCopyLink,
+      threadId,
       canReportMessage: Boolean(message?.isEphemeral && !message.isOutgoing),
       canPost,
       canUpdate,

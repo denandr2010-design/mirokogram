@@ -4,11 +4,13 @@ import { getActions, getGlobal, withGlobal } from '../../global';
 import type { TabState } from '../../global/types';
 import { ApiMediaFormat } from '../../api/types';
 
-import { selectTabState } from '../../global/selectors';
+import { selectChatMessage, selectTabState } from '../../global/selectors';
+import { selectMessageDownloadableMedia } from '../../global/selectors/media';
 import { IS_OPFS_SUPPORTED, IS_SERVICE_WORKER_SUPPORTED, MAX_BUFFER_SIZE } from '../../util/browser/windowEnvironment';
 import download from '../../util/download';
 import generateUniqueId from '../../util/generateUniqueId';
 import * as mediaLoader from '../../util/mediaLoader';
+import { shareFile } from '../../util/shareFile';
 
 import useLastCallback from '../../hooks/useLastCallback';
 import useRunDebounced from '../../hooks/useRunDebounced';
@@ -20,6 +22,8 @@ type StateProps = {
 const GLOBAL_UPDATE_DEBOUNCE = 1000;
 // A larger saved file is downloaded again when saved again, instead of staying in memory for the session
 const MAX_KEPT_DOWNLOAD_SIZE = 50 * 1024 * 1024;
+
+const READY_NOTICE_DURATION = 30000;
 
 const processedHashes = new Set<string>();
 const downloadedHashes = new Set<string>();
@@ -38,6 +42,35 @@ const DownloadManager = ({
         cancelMediaHashDownloads({ mediaHashes: Array.from(downloadedHashes) });
         downloadedHashes.clear();
       }
+    });
+  });
+
+  const save = useLastCallback(async (url: string, mediaHash: string, onSave?: NoneToVoidFunction) => {
+    const { filename, originChatId, originMessageId } = activeDownloads[mediaHash];
+    const result = await shareFile(url, filename).catch(() => 'unsupported');
+    if (result === 'done') {
+      onSave?.();
+      return;
+    }
+
+    const global = getGlobal();
+    const message = originChatId && originMessageId
+      ? selectChatMessage(global, originChatId, originMessageId) : undefined;
+    const media = message && selectMessageDownloadableMedia(global, message);
+    if (result === 'unsupported' || !media) {
+      download(url, filename, onSave);
+      return;
+    }
+
+    // The loaded file is still in memory, so the second time it is offered right after the touch
+    processedHashes.delete(mediaHash);
+    cancelMediaHashDownloads({ mediaHashes: [mediaHash] });
+    showNotification({
+      title: 'Файл загружен',
+      message: 'Нажми «Сохранить», чтобы убрать его в Фото или Файлы',
+      actionText: 'Сохранить',
+      action: { action: 'downloadMedia', payload: { media, originMessage: message } },
+      duration: READY_NOTICE_DURATION,
     });
   });
 
@@ -62,7 +95,7 @@ const DownloadManager = ({
       const mediaData = mediaLoader.getFromMemory(mediaHash);
 
       if (mediaData) {
-        download(mediaData, filename, releaseOnSave);
+        void save(mediaData, mediaHash, releaseOnSave);
         handleMediaDownloaded(mediaHash);
         return;
       }
@@ -95,7 +128,7 @@ const DownloadManager = ({
             });
           }, { once: true });
         } else if (result) {
-          download(result, filename, releaseOnSave);
+          void save(result, mediaHash, releaseOnSave);
         }
 
         handleMediaDownloaded(mediaHash);

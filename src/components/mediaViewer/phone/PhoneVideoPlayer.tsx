@@ -46,6 +46,7 @@ type OwnProps = {
 
 const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 const HIDE_DELAY = 3000;
+const OPEN_MENU_SELECTOR = '.MediaViewerActions-mobile .bubble.open';
 const SKIP_HINT_DURATION = 700;
 const LOOP_MAX_DURATION = 30;
 const SKIP_STEP_DEFAULT = 10;
@@ -149,7 +150,13 @@ const PhoneVideoPlayer = ({
 
   useEffect(() => {
     if (!areControlsShown || !isPlaying || isScrubbing || isRateMenuOpen) return undefined;
-    const timeout = window.setTimeout(() => setAreControlsShown(false), HIDE_DELAY);
+    const timeout = window.setTimeout(() => {
+      if (document.querySelector(OPEN_MENU_SELECTOR)) {
+        keepControls();
+      } else {
+        setAreControlsShown(false);
+      }
+    }, HIDE_DELAY);
     return () => window.clearTimeout(timeout);
   }, [activity, areControlsShown, isPlaying, isRateMenuOpen, isScrubbing, setAreControlsShown]);
 
@@ -250,7 +257,7 @@ const PhoneVideoPlayer = ({
           <div className={buildClassName(styles.loading, areButtonsShown && hasControls && styles.behindButtons)}>
             <Spinner color="white" />
             {!url && Boolean(loadProgress) && (
-              <span className={styles.loadProgress}>{`${Math.round(loadProgress! * 100)}%`}</span>
+              <span className={styles.loadProgress}>{`${Math.round(loadProgress * 100)}%`}</span>
             )}
           </div>
         )}
