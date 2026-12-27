@@ -11,6 +11,7 @@ import download from '../../util/download';
 import generateUniqueId from '../../util/generateUniqueId';
 import * as mediaLoader from '../../util/mediaLoader';
 import { shareFile } from '../../util/shareFile';
+import { IS_NATIVE_APP } from '../../plugins/nativeApp/bridge';
 
 import useLastCallback from '../../hooks/useLastCallback';
 import useRunDebounced from '../../hooks/useRunDebounced';
@@ -120,6 +121,11 @@ const DownloadManager = ({
           const url = new URL(result, window.document.baseURI);
           url.searchParams.set('filename', encodeURIComponent(filename));
           const signedUrl = await mediaLoader.signDownloadUrl(url.toString());
+          if (IS_NATIVE_APP) {
+            if (signedUrl) download(signedUrl, filename);
+            handleMediaDownloaded(mediaHash);
+            return;
+          }
           const downloadWindow = signedUrl ? window.open(signedUrl) : undefined;
 
           downloadWindow?.addEventListener('beforeunload', () => {

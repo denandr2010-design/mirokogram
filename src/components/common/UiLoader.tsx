@@ -34,8 +34,8 @@ import appStyles from '../App.module.scss';
 import styles from './UiLoader.module.scss';
 
 import starIconPath from '../../assets/icons/star/star.webp';
+import logoPath from '../../assets/mirokogram-logo.svg';
 import monkeyPath from '../../assets/monkey.svg';
-import telegramLogoPath from '../../assets/telegram-logo.svg';
 import pausePreviewPath from '../../assets/tgs-previews/Pause.svg';
 import playPreviewPath from '../../assets/tgs-previews/Play.svg';
 import lockPreviewPath from '../../assets/tgs-previews/settings/Lock.avif';
@@ -115,7 +115,7 @@ const preloadTasks = {
   ]),
   authPhoneNumber: () => Promise.all([
     preloadFonts(),
-    preloadImage(telegramLogoPath),
+    preloadImage(logoPath),
   ]),
   authCode: () => preloadImage(monkeyPath),
   authPassword: () => preloadImage(monkeyPath),

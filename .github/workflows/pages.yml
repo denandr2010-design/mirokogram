@@ -50,6 +50,10 @@ jobs:
           export BASE_URL="https://${OWNER}.github.io/${{ github.event.repository.name }}/"
           npm run build:production
 
+      # The Android application learns from it what has changed
+      - name: List files
+        run: node android/tools/listFiles.mjs dist
+
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist

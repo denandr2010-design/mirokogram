@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="search"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_search"
+        android:shortcutShortLabel="@string/shortcut_search">
+        <intent
+            android:action="app.mirokogram.SHORTCUT"
+            android:targetClass="app.mirokogram.MainActivity"
+            android:targetPackage="app.mirokogram">
+            <extra android:name="name" android:value="search" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="music"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_music"
+        android:shortcutShortLabel="@string/shortcut_music">
+        <intent
+            android:action="app.mirokogram.SHORTCUT"
+            android:targetClass="app.mirokogram.MainActivity"
+            android:targetPackage="app.mirokogram">
+            <extra android:name="name" android:value="music" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="saved"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_saved"
+        android:shortcutShortLabel="@string/shortcut_saved">
+        <intent
+            android:action="app.mirokogram.SHORTCUT"
+            android:targetClass="app.mirokogram.MainActivity"
+            android:targetPackage="app.mirokogram">
+            <extra android:name="name" android:value="saved" />
+        </intent>
+    </shortcut>
+    <share-target android:targetClass="app.mirokogram.MainActivity">
+        <data android:mimeType="*/*" />
+        <category android:name="app.mirokogram.category.CHAT" />
+    </share-target>
+</shortcuts>

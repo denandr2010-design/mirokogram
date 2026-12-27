@@ -2,6 +2,7 @@ import type { IconName } from '../types/icons';
 
 import { requestMeasure, requestMutation } from '../lib/fasterdom/fasterdom';
 import { IS_ANDROID, IS_MOBILE } from '../util/browser/windowEnvironment';
+import { IS_NATIVE_APP } from './nativeApp/bridge';
 import { applyWeather, type RainPower, type StormPace, type Weather } from './weather/weather';
 import { buildAccentRule } from './accent';
 import { initCalmScroll } from './calmScroll';
@@ -47,7 +48,7 @@ export type Feature = FeatureBase & (
 );
 
 export type FeaturePageKey = 'look' | 'fonts' | 'list' | 'chats' | 'menu' | 'send' | 'ai' | 'privacy'
-  | 'motion' | 'profile' | 'folders' | 'messages' | 'banners';
+  | 'motion' | 'profile' | 'folders' | 'messages' | 'banners' | 'android';
 
 export type FeaturePageGroup = 'design' | 'chatting' | 'system';
 
@@ -70,6 +71,7 @@ export type FeatureSection = {
 };
 
 const RAIN_SLANT_DEFAULT = 14;
+export const SYSTEM_ACCENT = window.mgApp?.accent;
 const NAME_FONT_OPTIONS: Options = [
   ['', 'Как у всех'], ['yeseva', 'Засечки'], ['playfair', 'Журнал'], ['lobster', 'Лобстер'], ['pacifico', 'Пляж'],
   ['marck', 'Перо'], ['caveat', 'От руки'], ['neucha', 'Маркер'], ['comfortaa', 'Круглый'], ['unbounded', 'Широкий'],
@@ -205,6 +207,14 @@ export const FEATURE_PAGES: FeaturePage[] = [
     icon: 'lock',
     color: 'gray',
   },
+  ...(IS_NATIVE_APP ? [{
+    key: 'android',
+    group: 'system',
+    title: 'Приложение для Android',
+    subtitle: 'Фон, уведомления, батарея, обновления',
+    icon: 'device-android',
+    color: 'green',
+  } satisfies FeaturePage] : []),
 ];
 
 export const FEATURE_SECTIONS: FeatureSection[] = [{
@@ -332,6 +342,7 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
         ['', 'Как в теме'], ['#ff9500', 'Оранжевый'], ['#ff3b30', 'Красный'], ['#ff2d78', 'Розовый'],
         ['#af52de', 'Фиолетовый'], ['#5856d6', 'Индиго'], ['#007aff', 'Синий'], ['#00b8d4', 'Бирюзовый'],
         ['#34c759', 'Зелёный'], ['#c9a227', 'Золотой'],
+        ...(SYSTEM_ACCENT ? [['system', 'Из обоев телефона'] satisfies Options[number]] : []),
       ],
     },
     { key: 'iconSet', type: 'select', title: 'Иконки', options: ICON_SET_OPTIONS },
@@ -1330,7 +1341,9 @@ function buildStyles() {
   const speed = getFeatureNumber('speed', SPEED_DEFAULT);
 
   // Imported settings are text from outside, so only known values reach the page styles
-  if (getIsKnownOption('accent', accent)) rules.push(buildAccentRule(accent));
+  if (getIsKnownOption('accent', accent)) {
+    rules.push(buildAccentRule(accent === 'system' ? SYSTEM_ACCENT! : accent));
+  }
   if (getIsKnownOption('font', font)) {
     // Has to win over the `body.is-ios` rule
     rules.push(`html[lang] body { --font-family: ${font}, system-ui, sans-serif !important;

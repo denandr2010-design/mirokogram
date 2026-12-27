@@ -2,6 +2,7 @@
 import { getPendingWebLogin } from './util/routing';
 import { webLoginHandoffPromise } from './util/webLoginHandoff';
 import './util/handleError';
+import './plugins/nativeApp/polyfills';
 import './util/setupServiceWorker';
 import './global/init';
 
@@ -35,6 +36,7 @@ import initTauriApi from './util/tauri/initTauriApi';
 import setupTauriListeners from './util/tauri/setupTauriListeners';
 import updateWebmanifest from './util/updateWebmanifest';
 import { prepareApiWorker } from './api/gramjs';
+import { initNativeApp } from './plugins/nativeApp/nativeApp';
 
 import App from './components/App';
 
@@ -109,6 +111,7 @@ async function init() {
     );
 
     betterView();
+    initNativeApp();
   });
 
   if (DEBUG) {

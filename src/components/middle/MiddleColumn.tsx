@@ -16,7 +16,7 @@ import {
   SUPPORTED_VIDEO_CONTENT_TYPES,
   TMP_CHAT_ID,
 } from '../../config';
-import { forceMutation, requestMeasure, requestMutation } from '../../lib/fasterdom/fasterdom';
+import { forceMutation } from '../../lib/fasterdom/fasterdom';
 import {
   getForumComposerPlaceholder,
   getHasAdminRight,
@@ -57,13 +57,14 @@ import {
 import { selectSharedSettings } from '../../global/selectors/sharedState';
 import { selectDraft, selectThreadInfo } from '../../global/selectors/threads';
 import {
-  IS_ANDROID, IS_IOS, IS_SAFARI, IS_TRANSLATION_SUPPORTED, MASK_IMAGE_DISABLED,
+  IS_SAFARI, IS_TRANSLATION_SUPPORTED, MASK_IMAGE_DISABLED,
 } from '../../util/browser/windowEnvironment';
 import buildClassName from '../../util/buildClassName';
 import captureEscKeyListener from '../../util/captureEscKeyListener';
 import { waitForTransitionEnd } from '../../util/cssAnimationEndListeners';
 import { isUserId } from '../../util/entities/ids';
 import { resolveTransitionName } from '../../util/resolveTransitionName';
+import { subscribeToKeyboard } from '../../plugins/iosViewport';
 import getHasMiddleFooter, { getHasFooterActionBar } from './helpers/getHasMiddleFooter';
 import { measureFooterContentHeight, syncMessageListBottomReserve } from './helpers/messageListReserves';
 
@@ -180,7 +181,6 @@ function isVideo(item: DataTransferItem) {
   return item.kind === 'file' && item.type && SUPPORTED_VIDEO_CONTENT_TYPES.has(item.type);
 }
 
-const IOS_KEYBOARD_MIN_HEIGHT = 150;
 const LAYER_ANIMATION_DURATION_MS = 450 + ANIMATION_END_DELAY;
 const KEYBOARD_SETTLE_DURATION = 400;
 const DROP_AREA_HIDE_TIMEOUT_MS = 150;
@@ -383,43 +383,12 @@ function MiddleColumn({
     setDropAreaState(DropAreaState.None);
   }, [chatId]);
 
-  // Fix for mobile virtual keyboard
+  // The class and the sizes are set in `iosViewport.ts`
   useEffect(() => {
-    if (!IS_IOS && !IS_ANDROID) {
-      return undefined;
-    }
-
-    const { visualViewport } = window;
-    if (!visualViewport) {
-      return undefined;
-    }
-
-    const handleResize = () => {
+    return subscribeToKeyboard(() => {
       isViewportAnimatingRef.current = true;
       markViewportSettled();
-
-      // On iOS the two differ without a keyboard as well: a home screen app is laid out shorter than the screen
-      const hiddenHeight = document.documentElement.clientHeight - visualViewport.height;
-      const isFixNeeded = IS_IOS ? hiddenHeight >= IOS_KEYBOARD_MIN_HEIGHT : hiddenHeight !== 0;
-
-      requestMutation(() => {
-        document.body.classList.toggle('keyboard-visible', isFixNeeded);
-
-        requestMeasure(() => {
-          if (!isFixNeeded && visualViewport.offsetTop) {
-            requestMutation(() => {
-              window.scrollTo({ top: 0 });
-            });
-          }
-        });
-      });
-    };
-
-    visualViewport.addEventListener('resize', handleResize);
-
-    return () => {
-      visualViewport.removeEventListener('resize', handleResize);
-    };
+    });
   }, [markViewportSettled]);
 
   useEffect(() => {

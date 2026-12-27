@@ -50,6 +50,7 @@ import { initKeptChats } from '../../plugins/keptChats';
 import { initSharedLooks } from '../../plugins/looks/sharedLooks';
 import { initMessageTools } from '../../plugins/messageTools';
 import { initWave } from '../../plugins/music/wave';
+import { handleNativeMain } from '../../plugins/nativeApp/nativeApp';
 import { initTypingEffects } from '../../plugins/nativeCores';
 import { initPluginHost } from '../../plugins/pluginHost';
 import { initProfileLook } from '../../plugins/profileLook';
@@ -333,6 +334,7 @@ const Main = ({
     initTypingEffects();
     initQuickOpen();
     initWave();
+    handleNativeMain();
     followSystemLanguage();
   }, []);
 

@@ -1,3 +1,7 @@
+import { IS_NATIVE_APP } from './nativeApp/bridge';
+import {
+  applyNativeUpdate, checkNativeUpdate, getIsNativeUpdateFound, getNativeUpdate, subscribeToNativeUpdate,
+} from './nativeApp/nativeUpdate';
 import { expectRestart } from './restartLog';
 
 // The app stays open on a phone for weeks, and a new version comes only with a reload
@@ -20,6 +24,10 @@ let isInited = false;
 export function initAppUpdate() {
   if (isInited || BUILD_ID === 'dev') return;
   isInited = true;
+  if (IS_NATIVE_APP) {
+    subscribeToNativeUpdate(() => listeners.forEach((listener) => listener()));
+    return;
+  }
   window.setTimeout(checkSilently, FIRST_CHECK_DELAY);
   window.setInterval(checkSilently, CHECK_INTERVAL);
   document.addEventListener('visibilitychange', () => {
@@ -35,15 +43,20 @@ export function subscribeToAppUpdate(listener: NoneToVoidFunction) {
 }
 
 export function getIsAppUpdateReady() {
+  if (IS_NATIVE_APP) return getIsNativeUpdateFound() && skippedBuildId !== getNativeUpdateId();
   return Boolean(newBuildId) && newBuildId !== skippedBuildId;
 }
 
 export function skipAppUpdate() {
-  skippedBuildId = newBuildId;
+  skippedBuildId = IS_NATIVE_APP ? getNativeUpdateId() : newBuildId;
   listeners.forEach((listener) => listener());
 }
 
 export function installAppUpdate() {
+  if (IS_NATIVE_APP) {
+    applyNativeUpdate();
+    return;
+  }
   expectRestart();
   window.location.reload();
 }
@@ -53,6 +66,10 @@ function checkSilently() {
 }
 
 export async function checkAppUpdate(): Promise<AppUpdateState> {
+  if (IS_NATIVE_APP) {
+    const { status } = await checkNativeUpdate();
+    return status === 'latest' || status === 'failed' ? status : 'ready';
+  }
   checkedAt = Date.now();
   try {
     const buildId = await load(`${BUILD_URL}?${checkedAt}`, 'no-store');
@@ -68,6 +85,11 @@ export async function checkAppUpdate(): Promise<AppUpdateState> {
   } catch {
     return 'failed';
   }
+}
+
+function getNativeUpdateId() {
+  const { kind, version } = getNativeUpdate();
+  return `${kind} ${version}`;
 }
 
 async function load(url: string, cache: RequestCache) {

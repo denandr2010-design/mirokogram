@@ -9,12 +9,15 @@ import { ApiMediaFormat } from '../api/types';
 
 import { APP_NAME, DEBUG, IS_TEST, NOTIFICATION_MAX_VOLUME, VAPID_SERVER_KEY } from '../config';
 import {
+  getCanPostInChat,
   getChatAvatarHash,
   getChatTitle,
   getMessageRecentReaction,
   getMessageStatefulContent,
   getUserFullName,
   isActionMessage,
+  isChatChannel,
+  isChatGroup,
 } from '../global/helpers';
 import {
   getIsChatMuted,
@@ -37,6 +40,9 @@ import {
 } from '../global/selectors';
 import { callApi } from '../api/gramjs';
 import { getIsBannerNeeded, showInAppBanner } from '../plugins/inAppBanners';
+import { IS_NATIVE_APP } from '../plugins/nativeApp/bridge';
+import { closeNativeMessages, showNativeCall, showNativeMessage } from '../plugins/nativeApp/messages';
+import { getIsNativeInBackground } from '../plugins/nativeApp/nativeApp';
 import { getIsDialogHidden, getIsHiddenByPlugins } from '../plugins/pluginRules';
 import { IS_TAURI } from './browser/globalEnvironment';
 import { IS_SERVICE_WORKER_SUPPORTED, IS_TOUCH_ENV } from './browser/windowEnvironment';
@@ -213,7 +219,7 @@ function checkIfNotifiable(chat: ApiChat, message: Partial<ApiMessage>) {
 
 function checkIfAppActive() {
   // On a phone notifications are for a closed app. A frozen page gets the messages it missed when it is opened again
-  if (IS_TOUCH_ENV) return !document.hidden;
+  if (IS_TOUCH_ENV) return !document.hidden && !getIsNativeInBackground();
   // On desktop show notifications when window is not focused
   return document.hasFocus();
 }
@@ -254,12 +260,14 @@ function getNotificationContent(
   const isSelf = chat.id === global.currentUserId;
 
   let body: string;
+  let summary: string | undefined;
+  let senderName: string | undefined;
   if (
     !isScreenLocked && (shouldForcePreview
       || getShouldShowMessagePreview(chat, selectNotifyDefaults(global), getChatNotifyException(global, chat)))
   ) {
-    const senderName = sender ? getMessageSenderName(lang, chat.id, sender) : undefined;
-    let summary = isActionMessage(message)
+    senderName = sender ? getMessageSenderName(lang, chat.id, sender) : undefined;
+    summary = isActionMessage(message)
       ? jsxToHtml(<span><ActionMessageText message={message} asPreview /></span>)[0].textContent || ''
       : previewToPlainText(buildMessagePreview(message, {
         lang, statefulContent: getMessageStatefulContent(global, message),
@@ -288,7 +296,9 @@ function getNotificationContent(
     title += ' 🔕';
   }
 
-  return { title, body };
+  return {
+    title, body, summary, senderName, sender,
+  };
 }
 
 async function getAvatar(chat: ApiPeer) {
@@ -320,6 +330,11 @@ export async function notifyAboutCall({
   call: ApiPhoneCall; user: ApiUser;
 }) {
   const { hasWebNotifications } = selectSettingsKeys(getGlobal());
+  if (IS_NATIVE_APP) {
+    if (!hasWebNotifications || !getIsNativeInBackground()) return;
+    await showNativeCall(call, getUserFullName(getTranslationFn(), user) || APP_NAME, await getAvatar(user));
+    return;
+  }
   if (document.hasFocus() || !hasWebNotifications) return;
   const areNotificationsSupported = checkIfNotificationsSupported();
   if (!areNotificationsSupported) return;
@@ -381,7 +396,7 @@ export async function notifyAboutMessage({
 
   if (!message.id) return;
 
-  const canUseServiceWorker = checkIfServiceWorkerNotificationsSupported();
+  const canUseServiceWorker = !IS_NATIVE_APP && checkIfServiceWorkerNotificationsSupported();
   if (canUseServiceWorker && !navigator.serviceWorker?.controller) return;
 
   const activeReaction = getMessageRecentReaction(message);
@@ -398,7 +413,32 @@ export async function notifyAboutMessage({
   const {
     title,
     body,
+    summary,
+    senderName,
+    sender,
   } = getNotificationContent(chat, message as ApiMessage, activeReaction);
+
+  if (IS_NATIVE_APP) {
+    const isGroup = isChatGroup(chat);
+    const isHidden = getGlobal().passcode.isScreenLocked;
+    const areSendersShown = isGroup && !isHidden && Boolean(sender);
+    await showNativeMessage({
+      chatId: chat.id,
+      threadId: topic && String(topic.id),
+      messageId: message.id,
+      kind: isGroup ? 'group' : isChatChannel(chat) ? 'channel' : 'private',
+      title: topic && !isHidden ? `${title}: ${topic.title}` : title,
+      sender: areSendersShown ? senderName : undefined,
+      senderId: areSendersShown ? sender.id : undefined,
+      text: summary || body,
+      time: isReaction ? Date.now() : (message.date || getServerTime()) * 1000,
+      isSilent: isSilent || message.isSilent,
+      isReaction,
+      isHidden,
+      canReply: !isHidden && !isReaction && getCanPostInChat(chat, topic),
+    }, icon, areSendersShown ? await getAvatar(sender) : undefined);
+    return;
+  }
 
   // Without push state for this account the worker drops the notification, so the page shows it instead
   const identity = canUseServiceWorker ? await getPushIdentity().catch(() => undefined) : undefined;
@@ -471,6 +511,10 @@ export async function notifyAboutMessage({
 }
 
 export function closeMessageNotifications(payload: { chatId: string; lastReadInboxMessageId?: number }) {
+  if (IS_NATIVE_APP) {
+    closeNativeMessages(payload.chatId, payload.lastReadInboxMessageId);
+    return;
+  }
   if (IS_TEST || !navigator.serviceWorker?.controller) return;
   void getPushIdentity().then((identity) => {
     if (!identity) return;

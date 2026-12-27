@@ -62,6 +62,8 @@ export const IS_PWA = (
   window.matchMedia('(display-mode: standalone)').matches
   || (window.navigator as any).standalone
   || document.referrer.includes('android-app://')
+  // Own application for Android, see `src/plugins/nativeApp`
+  || 'mgBridge' in window
 );
 
 export const IS_APP = IS_PWA || IS_TAURI;

@@ -1,5 +1,5 @@
 import buildClassName from '../../../util/buildClassName';
-import { getFeatureText, setFeature } from '../../../plugins/features';
+import { getFeatureText, setFeature, SYSTEM_ACCENT } from '../../../plugins/features';
 
 import styles from './AccentPicker.module.scss';
 
@@ -19,7 +19,7 @@ const AccentPicker = ({ options }: OwnProps) => {
             key={value}
             type="button"
             className={buildClassName(styles.color, value === selected && styles.selected)}
-            style={value ? `--accent: ${value}` : undefined}
+            style={value ? `--accent: ${value === 'system' ? SYSTEM_ACCENT : value}` : undefined}
             title={label}
             aria-label={label}
             aria-pressed={value === selected}

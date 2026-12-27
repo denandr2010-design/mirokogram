@@ -116,6 +116,7 @@ export default defineConfig(async ({ mode }): Promise<UserConfig> => {
       isProductionApp,
     }),
     createBuildIdPlugin(buildId),
+    createSafeAreaPlugin(),
     viteStaticCopy({ targets: WATCHED_STATIC_COPY_TARGETS }),
     viteStaticCopy({
       targets: UNWATCHED_STATIC_COPY_TARGETS,
@@ -268,6 +269,23 @@ function createBuildIdPlugin(buildId: string): Plugin {
     transformIndexHtml: () => [{ tag: 'meta', attrs: { name: 'build-id', content: buildId }, injectTo: 'head' }],
     generateBundle() {
       this.emitFile({ type: 'asset', fileName: BUILD_FILE, source: buildId });
+    },
+  };
+}
+
+// The Android application tells its insets through variables: the view of the system knows only about the camera cutout
+function createSafeAreaPlugin(): Plugin {
+  return {
+    name: 'mirokogram:safe-area',
+    enforce: 'post',
+    generateBundle(options, bundle) {
+      Object.values(bundle).forEach((file) => {
+        if (file.type !== 'asset' || !file.fileName.endsWith('.css')) return;
+        file.source = String(file.source).replace(
+          /env\(\s*safe-area-inset-(top|right|bottom|left)\s*(?:,[^()]*)?\)/g,
+          (value, side) => `var(--native-area-${side},${value})`,
+        );
+      });
     },
   };
 }

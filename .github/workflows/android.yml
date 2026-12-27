@@ -1,0 +1,45 @@
+name: Build Android application
+
+# Carries the web part that is published at the moment. The result has no signature: its key is not kept on GitHub
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - android-release
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 26
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.14.3
+
+      - name: Get the web part
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts --prefix /tmp/emoji "$(node -p "'emoji-data-ios@' + require('./package.json').dependencies['emoji-data-ios']")"
+          mkdir -p node_modules && cp -r /tmp/emoji/node_modules/emoji-data-ios node_modules/
+          node android/tools/fetchWeb.mjs "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
+
+      - name: Build
+        run: gradle -p android assembleRelease --console=plain
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mirokogram-unsigned
+          path: android/app/build/outputs/apk/release/*.apk
+          retention-days: 7
