@@ -50,6 +50,11 @@ jobs:
           export BASE_URL="https://${OWNER}.github.io/${{ github.event.repository.name }}/"
           npm run build:production
 
+      # The signed application is kept in a branch of its own, apart from the code
+      - name: Add Android application
+        run: |
+          git fetch --depth 1 origin android-apk && git archive FETCH_HEAD | tar -x -C dist || echo "No application yet"
+
       # The Android application learns from it what has changed
       - name: List files
         run: node android/tools/listFiles.mjs dist

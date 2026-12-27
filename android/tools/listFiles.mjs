@@ -7,7 +7,7 @@ import { join, relative } from 'node:path';
 
 const LIST_FILE = 'files.json';
 // Pictures of emoji never change and are far too many, the rest is of no use inside the application
-const SKIPPED = /^(img-apple-|get\/|files\.json$|android\.json$|CNAME$)|\.map$/;
+const SKIPPED = /^(img-apple-|get\/|files\.json$|android\.json$|CNAME$)|\.(map|apk)$/;
 
 const root = process.argv[2];
 const files = {};
