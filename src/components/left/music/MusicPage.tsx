@@ -5,7 +5,9 @@ import {
 import { getActions, withGlobal } from '../../../global';
 
 import type { ApiAudio } from '../../../api/types';
+import type { IconName } from '../../../types/icons';
 
+import { requestMutation } from '../../../lib/fasterdom/fasterdom';
 import { selectPlaybackItem, selectPlaybackMedia, selectPlaybackSource } from '../../../global/selectors/audioPlayer';
 import * as playbackController from '../../../util/audioPlayback/playbackController';
 import buildClassName from '../../../util/buildClassName';
@@ -20,6 +22,7 @@ import {
 import {
   countRadioPlay, getIsLiked, loadArchiveMusic, loadAudiusMusic, loadLikedMusic, loadRadio, toggleLike,
 } from '../../../plugins/music/services';
+import { getWaveState } from '../../../plugins/music/wave';
 import usePlayback from './usePlayback';
 
 import useForceUpdate from '../../../hooks/useForceUpdate';
@@ -28,8 +31,12 @@ import useLastCallback from '../../../hooks/useLastCallback';
 
 import Icon from '../../common/icons/Icon';
 import Loading from '../../ui/Loading';
+import MusicImport from './MusicImport';
 import MusicLinks from './MusicLinks';
 import MusicMiniPlayer from './MusicMiniPlayer';
+import MusicTaste from './MusicTaste';
+import MusicWave from './MusicWave';
+import TrackCover from './TrackCover';
 import TrackItem from './TrackItem';
 
 import styles from './MusicPage.module.scss';
@@ -42,6 +49,7 @@ type OwnProps = {
 type StateProps = {
   currentUserId?: string;
   currentAudioId?: string;
+  currentPerformer?: string;
   isOwnQueue?: boolean;
   profileMusicCount?: number;
 };
@@ -50,19 +58,28 @@ type Section = { title?: string; tracks: ApiAudio[] };
 
 type Page = { sections: Section[]; nextOffset?: SharedOffset };
 
-const SOURCES: [source: MusicSource, title: string][] = [
-  ['telegram', 'Telegram'], ['links', 'Яндекс и др.'], ['audius', 'Audius'], ['archive', 'Архив'], ['radio', 'Радио'],
-  ['files', 'Мои файлы'],
-];
-const FLOW_HINTS: Record<MusicSource, string> = {
-  telegram: 'Музыка из твоих чатов вперемешку',
-  audius: 'Популярное сейчас, вперемешку',
-  archive: 'Свободная музыка независимых лейблов',
-  radio: 'Случайная станция',
-  links: '',
-  files: 'Твои треки вперемешку',
+type Screen = MusicSource | 'yandex' | 'links' | 'taste';
+
+const TITLES: Record<Screen, string> = {
+  telegram: 'Из чатов',
+  yandex: 'Яндекс Музыка',
+  links: 'По ссылке',
+  audius: 'Audius',
+  archive: 'Архив',
+  radio: 'Радио',
+  files: 'Мои файлы',
+  taste: 'Мой вкус',
 };
-const SOURCE_KEY = 'mirokogram-music-source';
+const SERVICES: [screen: Screen, icon: IconName, hint: string][] = [
+  ['yandex', 'heart-outline', 'Перенести свои треки'],
+  ['files', 'folder', 'Песни с телефона, играют без сети'],
+  ['radio', 'voice-chat', 'Станции со всего мира'],
+  ['audius', 'music-note', 'Новое от независимых музыкантов'],
+  ['archive', 'archive', 'Свободная музыка из Internet Archive'],
+  ['links', 'link', 'Плееры других сервисов'],
+];
+const SHELF_LIMIT = 20;
+const CHATS_LIMIT = 16;
 const SCROLL_THRESHOLD = 600;
 const SEARCH_DELAY = 450;
 const AUDIO_ACCEPT = 'audio/*,.mp3,.m4a,.flac,.wav,.ogg,.aac';
@@ -72,30 +89,35 @@ const pages = new Map<string, Page>();
 const runDebounced = debounce((callback: NoneToVoidFunction) => callback(), SEARCH_DELAY, false);
 
 const MusicPage = ({
-  isActive, currentUserId, currentAudioId, isOwnQueue, profileMusicCount, onReset,
+  isActive, currentUserId, currentAudioId, currentPerformer, isOwnQueue, profileMusicCount, onReset,
 }: OwnProps & StateProps) => {
   const { loadSavedMusic, showNotification } = getActions();
 
   const forceUpdate = useForceUpdate();
-  const [source, setSource] = useState<MusicSource>(readSource);
+  const [screen, setScreen] = useState<Screen>();
   const [inputValue, setInputValue] = useState('');
   const [query, setQuery] = useState('');
   const [error, setError] = useState<string>();
   const [isLoading, setIsLoading] = useState(false);
   const isLoadingMoreRef = useRef(false);
   const requestRef = useRef('');
+  const scrollRef = useRef<HTMLDivElement>();
+  const inputRef = useRef<HTMLInputElement>();
   const { isPlaying } = usePlayback(!isActive);
 
+  const source = getSource(screen);
   const pageKey = `${source}:${query}`;
   const page = pages.get(pageKey);
 
   useHistoryBack({ isActive, onBack: onReset });
+  useHistoryBack({ isActive: isActive && Boolean(screen), onBack: () => setScreen(undefined) });
 
   useEffect(() => {
     if (isActive && currentUserId && profileMusicCount === undefined) loadSavedMusic({ userId: currentUserId });
   }, [isActive, currentUserId, profileMusicCount]);
 
   const load = useLastCallback(async () => {
+    if (!source) return;
     requestRef.current = pageKey;
     setError(undefined);
     if (!pages.has(pageKey)) setIsLoading(true);
@@ -109,16 +131,22 @@ const MusicPage = ({
   });
 
   useEffect(() => {
-    if (isActive) void load();
-  }, [isActive, pageKey, load]);
+    if (isActive && source) void load();
+  }, [isActive, source, pageKey, load]);
 
-  const handleSource = useLastCallback((next: MusicSource) => {
-    setSource(next);
-    try {
-      localStorage.setItem(SOURCE_KEY, next);
-    } catch {
-      // The choice then lasts until the app is closed
-    }
+  const open = useLastCallback((next?: Screen) => {
+    setInputValue('');
+    setQuery('');
+    setScreen(next);
+    requestMutation(() => {
+      scrollRef.current?.scrollTo(0, 0);
+    });
+  });
+
+  const handleSearch = useLastCallback(() => {
+    open('telegram');
+    // The keyboard of the phone opens only right within the tap, so the field is never quite gone
+    inputRef.current?.focus();
   });
 
   const handleInput = useLastCallback((e: ChangeEvent<HTMLInputElement>) => {
@@ -135,7 +163,7 @@ const MusicPage = ({
   const handleScroll = useLastCallback(async (e: React.UIEvent<HTMLDivElement>) => {
     const { scrollHeight, scrollTop, clientHeight } = e.currentTarget;
     const current = pages.get(pageKey);
-    if (!current?.nextOffset || isLoadingMoreRef.current) return;
+    if (!screen || !current?.nextOffset || isLoadingMoreRef.current) return;
     if (scrollHeight - scrollTop - clientHeight > SCROLL_THRESHOLD) return;
     isLoadingMoreRef.current = true;
     try {
@@ -155,27 +183,24 @@ const MusicPage = ({
     }
   });
 
-  const sections = [
-    ...(source === 'telegram' && !query && profileMusicCount
-      ? [{ title: 'В моём профиле', tracks: getProfileMusic() }] : []),
-    ...(page?.sections || []),
-  ].filter(({ tracks }) => tracks.length);
+  const sections = (page?.sections || []).filter(({ tracks }) => tracks.length);
+  const profileTracks = !screen && profileMusicCount ? getProfileMusic().slice(0, SHELF_LIMIT) : [];
+  const isWave = getWaveState().isOn;
   const allTracks = getUniqueTracks(sections.flatMap(({ tracks }) => tracks));
 
-  const handlePlay = useLastCallback((id: string) => {
-    if (isOwnQueue && id === currentAudioId) {
+  const play = useLastCallback((tracks: ApiAudio[], id: string) => {
+    if (isOwnQueue && !isWave && id === currentAudioId) {
       playbackController.togglePlayPause();
       return;
     }
-    playTracks(allTracks, id);
+    playTracks(tracks, id);
     countRadioPlay(id);
   });
 
-  const handleFlow = useLastCallback(() => {
-    if (!allTracks.length) {
-      if (source === 'files') handleAddFiles();
-      return;
-    }
+  const handlePlay = useLastCallback((id: string) => play(allTracks, id));
+  const handleProfilePlay = useLastCallback((id: string) => play(getProfileMusic(), id));
+
+  const handleShuffle = useLastCallback(() => {
     const tracks = shuffleTracks(allTracks);
     playTracks(tracks);
     countRadioPlay(tracks[0].id);
@@ -207,94 +232,152 @@ const MusicPage = ({
     });
   });
 
-  return (
-    <div className={styles.root}>
-      <div className={buildClassName(styles.scroll, 'custom-scroll')} onScroll={handleScroll}>
-        <h1 className={styles.heading}>Музыка</h1>
-        <div className={styles.sources} role="tablist">
-          {SOURCES.map(([key, title]) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={key === source}
-              className={buildClassName(styles.source, key === source && styles.selected)}
-              onClick={() => handleSource(key)}
-            >
-              {title}
-            </button>
-          ))}
-        </div>
-        {source === 'links' ? <MusicLinks /> : (
-          <div className={styles.search}>
+  function renderTrack(audio: ApiAudio) {
+    return (
+      <TrackItem
+        key={audio.id}
+        audio={audio}
+        isCurrent={audio.id === currentAudioId}
+        isPlaying={isPlaying}
+        actionIcon={source && getActionIcon(source, audio.id)}
+        actionTitle={source === 'files' ? 'Удалить' : 'Нравится'}
+        isActionActive={getIsLiked(audio.id)}
+        onPlay={handlePlay}
+        onAction={handleAction}
+      />
+    );
+  }
+
+  function renderHome() {
+    return (
+      <>
+        <header className={styles.header}>
+          <h1 className={styles.heading}>Музыка</h1>
+          <button type="button" className={styles.round} aria-label="Найти музыку" onClick={handleSearch}>
             <Icon name="search" />
-            <input value={inputValue} placeholder="Трек или исполнитель" enterKeyHint="search" onChange={handleInput} />
-            {inputValue && (
-              <button type="button" aria-label="Очистить" onClick={handleClear}><Icon name="close" /></button>
+          </button>
+        </header>
+        <MusicWave isPlaying={isPlaying} performer={currentPerformer} onTasteOpen={() => open('taste')} />
+
+        {Boolean(profileTracks.length) && (
+          <>
+            <h2 className={styles.sectionTitle}>В моём профиле</h2>
+            <div className={styles.shelf}>
+              {profileTracks.map((audio) => (
+                <button
+                  key={audio.id}
+                  type="button"
+                  className={styles.card}
+                  onClick={() => handleProfilePlay(audio.id)}
+                >
+                  <TrackCover audio={audio} className={styles.cardCover} />
+                  <span>{audio.title || audio.fileName}</span>
+                  <small>{audio.performer}</small>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+
+        {Boolean(allTracks.length) && (
+          <>
+            <button type="button" className={styles.sectionTitle} onClick={() => open('telegram')}>
+              Из чатов
+              <Icon name="next" />
+            </button>
+            <div className={styles.columns}>{allTracks.slice(0, CHATS_LIMIT).map(renderTrack)}</div>
+          </>
+        )}
+
+        <h2 className={styles.sectionTitle}>Ещё музыка</h2>
+        {SERVICES.map(([key, icon, hint]) => (
+          <button key={key} type="button" className={styles.row} onClick={() => open(key)}>
+            <Icon name={icon} />
+            <span className={styles.rowText}>
+              <span className={styles.rowTitle}>{TITLES[key]}</span>
+              <small>{hint}</small>
+            </span>
+            <Icon name="next" className={styles.chevron} />
+          </button>
+        ))}
+      </>
+    );
+  }
+
+  function renderTracks() {
+    return (
+      <>
+        {!query && Boolean(allTracks.length) && (
+          <div className={styles.buttons}>
+            <button type="button" className={buildClassName(styles.button, styles.primary)} onClick={handleShuffle}>
+              {source === 'radio' ? 'Случайная станция' : 'Вперемешку'}
+            </button>
+            {source === 'files' && (
+              <button type="button" className={styles.button} onClick={handleAddFiles}>Добавить файлы</button>
             )}
           </div>
-        )}
-        {!query && source !== 'links' && (
-          <button
-            type="button"
-            className={buildClassName(styles.flow, isPlaying && styles.flowing)}
-            onClick={handleFlow}
-          >
-            <span className={styles.blob} />
-            <span className={styles.blob} />
-            <span className={styles.blob} />
-            <span className={styles.flowText}>
-              <span className={styles.flowTitle}>Поток</span>
-              <span className={styles.flowHint}>{FLOW_HINTS[source]}</span>
-            </span>
-            <span className={styles.flowPlay}><Icon name="play" /></span>
-          </button>
-        )}
-        {source === 'files' && (
-          <button type="button" className={styles.add} onClick={handleAddFiles}>
-            <Icon name="add" />
-            Добавить файлы с айфона
-          </button>
         )}
         {sections.map(({ title, tracks }) => (
           <div key={title}>
             {title && <h2 className={styles.sectionTitle}>{title}</h2>}
-            {tracks.map((audio) => (
-              <TrackItem
-                key={audio.id}
-                audio={audio}
-                isCurrent={audio.id === currentAudioId}
-                isPlaying={isPlaying}
-                actionIcon={getActionIcon(source, audio.id)}
-                actionTitle={source === 'files' ? 'Удалить' : 'Нравится'}
-                isActionActive={getIsLiked(audio.id)}
-                onPlay={handlePlay}
-                onAction={handleAction}
-              />
-            ))}
+            {tracks.map(renderTrack)}
           </div>
         ))}
         {isLoading && !sections.length && <div className={styles.loading}><Loading /></div>}
         {error && <div className={styles.empty}>{error}</div>}
-        {source !== 'links' && !isLoading && !error && page && !allTracks.length && (
+        {!isLoading && !error && page && !allTracks.length && (
           <div className={styles.empty}>
             {query ? 'Ничего не нашлось' : source === 'files'
               ? 'Здесь будут твои песни. Они хранятся только на этом телефоне.' : 'Музыки пока нет'}
+            {source === 'files' && !query && (
+              <button type="button" className={buildClassName(styles.button, styles.primary)} onClick={handleAddFiles}>
+                Добавить файлы
+              </button>
+            )}
           </div>
         )}
+      </>
+    );
+  }
+
+  return (
+    <div className={styles.root}>
+      <div ref={scrollRef} className={buildClassName(styles.scroll, 'custom-scroll')} onScroll={handleScroll}>
+        {screen ? (
+          <header className={styles.header}>
+            <button type="button" className={styles.round} aria-label="Назад" onClick={() => open()}>
+              <Icon name="previous" />
+            </button>
+            <h1 className={styles.screenTitle}>{query && screen === 'telegram' ? 'Поиск' : TITLES[screen]}</h1>
+          </header>
+        ) : renderHome()}
+        <div className={buildClassName(styles.search, !(screen && source) && styles.hidden)}>
+          <Icon name="search" />
+          <input
+            ref={inputRef}
+            value={inputValue}
+            placeholder={screen === 'radio' ? 'Станция или жанр' : 'Трек или исполнитель'}
+            enterKeyHint="search"
+            onChange={handleInput}
+          />
+          {inputValue && (
+            <button type="button" aria-label="Очистить" onClick={handleClear}><Icon name="close" /></button>
+          )}
+        </div>
+        {screen === 'yandex' && <MusicImport />}
+        {screen === 'links' && <MusicLinks />}
+        {screen === 'taste' && <MusicTaste />}
+        {screen && source && renderTracks()}
       </div>
       <MusicMiniPlayer />
     </div>
   );
 };
 
-function readSource(): MusicSource {
-  try {
-    const saved = localStorage.getItem(SOURCE_KEY);
-    return SOURCES.some(([key]) => key === saved) ? saved as MusicSource : 'telegram';
-  } catch {
-    return 'telegram';
-  }
+/** The home shows the music of the chats too */
+function getSource(screen?: Screen): MusicSource | undefined {
+  if (!screen) return 'telegram';
+  return screen === 'yandex' || screen === 'links' || screen === 'taste' ? undefined : screen;
 }
 
 function getActionIcon(source: MusicSource, id: string) {
@@ -310,8 +393,6 @@ async function loadPage(source: MusicSource, query: string): Promise<Page> {
     const tracks = files.filter(({ performer, title }) => `${performer} ${title}`.toLowerCase().includes(needle));
     return { sections: [{ tracks }] };
   }
-
-  if (source === 'links') return { sections: [] };
 
   if (source === 'radio') {
     const [found, liked] = await Promise.all([loadRadio(query), loadLikedMusic(LIVE_MARK)]);
@@ -342,7 +423,7 @@ async function loadPage(source: MusicSource, query: string): Promise<Page> {
   return {
     sections: [
       { title: 'Во всём Telegram', tracks: everywhere },
-      { title: 'Из чатов', tracks: shared.tracks },
+      { title: query && 'Из чатов', tracks: shared.tracks },
     ],
     nextOffset: shared.nextOffset,
   };
@@ -352,9 +433,11 @@ export default memo(withGlobal<OwnProps>(
   (global): Complete<StateProps> => {
     const { currentUserId } = global;
     const source = selectPlaybackSource(global);
+    const media = selectPlaybackMedia(global, selectPlaybackItem(global));
     return {
       currentUserId,
-      currentAudioId: selectPlaybackMedia(global, selectPlaybackItem(global))?.id,
+      currentAudioId: media?.id,
+      currentPerformer: media?.mediaType === 'audio' ? media.performer : undefined,
       isOwnQueue: source?.type === 'savedMusic' && source.peerId === QUEUE_PEER_ID,
       profileMusicCount: currentUserId ? global.users.savedMusicByPeerId[currentUserId]?.ids.length : undefined,
     };

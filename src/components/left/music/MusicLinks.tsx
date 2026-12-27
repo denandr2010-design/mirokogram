@@ -3,7 +3,6 @@ import { memo, useState } from '../../../lib/teact/teact';
 import { getActions } from '../../../global';
 
 import * as playbackController from '../../../util/audioPlayback/playbackController';
-import { IS_ANDROID } from '../../../util/browser/windowEnvironment';
 import buildClassName from '../../../util/buildClassName';
 import { type MusicEmbed, parseMusicLink, readMusicLinks, saveMusicLinks } from '../../../plugins/music/embeds';
 
@@ -13,19 +12,11 @@ import Icon from '../../common/icons/Icon';
 
 import styles from './MusicPage.module.scss';
 
-// The app of the service plays with the account its owner has logged in to there, so nobody's password gets here
-const YANDEX_WAVE_URL = 'yandexmusic://radio/user/onyourwave?play=true';
-const YANDEX_APP_URL = IS_ANDROID
-  ? 'https://play.google.com/store/apps/details?id=ru.yandex.music'
-  : 'https://apps.apple.com/app/id520797969';
-const APP_OPEN_TIMEOUT = 2500;
-
 const MusicLinks = () => {
   const { showNotification } = getActions();
   const [links, setLinks] = useState(readMusicLinks);
   const [value, setValue] = useState('');
   const [current, setCurrent] = useState<MusicEmbed | undefined>();
-  const [isAppMissing, setIsAppMissing] = useState(false);
 
   const updateLinks = useLastCallback((next: string[]) => {
     setLinks(next);
@@ -35,15 +26,6 @@ const MusicLinks = () => {
   const open = useLastCallback((embed: MusicEmbed) => {
     playbackController.pause();
     setCurrent(embed);
-  });
-
-  // The page can't ask whether the app is there, but it leaves the screen once the app opens
-  const handleWave = useLastCallback(() => {
-    playbackController.pause();
-    setIsAppMissing(false);
-    window.setTimeout(() => {
-      if (!document.hidden && document.hasFocus()) setIsAppMissing(true);
-    }, APP_OPEN_TIMEOUT);
   });
 
   const add = useLastCallback((text: string) => {
@@ -79,28 +61,6 @@ const MusicLinks = () => {
 
   return (
     <div className={styles.links}>
-      <a className={buildClassName(styles.flow, styles.wave)} href={YANDEX_WAVE_URL} onClick={handleWave}>
-        <span className={styles.blob} />
-        <span className={styles.blob} />
-        <span className={styles.blob} />
-        <span className={styles.flowText}>
-          <span className={styles.flowTitle}>Моя волна</span>
-          <span className={styles.flowHint}>Яндекс Музыка, твой аккаунт</span>
-        </span>
-        <span className={styles.flowPlay}><Icon name="play" /></span>
-      </a>
-      <p className={styles.linksHint}>
-        {isAppMissing ? (
-          <>
-            Не открылось?
-            {' '}
-            <a href={YANDEX_APP_URL} target="_blank" rel="noreferrer">Установи Яндекс Музыку</a>
-            {' '}
-            и войди там в свой аккаунт.
-          </>
-        ) : 'Включится в приложении Яндекс Музыки под аккаунтом, в который ты там вошёл. '
-          + 'Потом вернись сюда, музыка продолжит играть.'}
-      </p>
       <div className={styles.search}>
         <Icon name="link" />
         <input value={value} placeholder="Ссылка на трек или плейлист" inputMode="url" onChange={handleChange} />
@@ -139,7 +99,7 @@ const MusicLinks = () => {
         );
       })}
 
-      <p className={styles.linksHint}>
+      <p className={styles.hint}>
         Яндекс Музыка, SoundCloud, YouTube, Spotify, Apple Music и Deezer играют в своих плеерах.
         {' '}
         Здесь они могут дать только отрывок. Чтобы слушать целиком, открой ссылку стрелкой в приложении.

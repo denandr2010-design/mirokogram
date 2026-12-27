@@ -10,7 +10,19 @@
 
   color: rgb(255 255 255 / 70%);
 
-  background: linear-gradient(145deg, hsl(var(--cover-hue) 60% 46%), hsl(calc(var(--cover-hue) + 46) 62% 26%));
+  background: hsl(var(--cover-hue) 52% 38%);
+
+  svg {
+    position: absolute;
+    inset: 0;
+  }
+
+  text {
+    font-size: 54px;
+    font-weight: 800;
+    letter-spacing: -4px;
+    fill: hsl(var(--cover-hue) 78% 80%);
+  }
 
   img {
     position: absolute;

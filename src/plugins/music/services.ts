@@ -3,6 +3,7 @@ import { createStore, get, set } from 'idb-keyval';
 import type { ApiAudio } from '../../api/types';
 
 import { buildExternalTrack, EXTERNAL_MARK, LIVE_MARK, registerExternalMedia } from './externalMedia';
+import { learn, TASTE_POINTS } from './taste';
 
 // Open music services: free to listen, with no account and no key
 
@@ -131,7 +132,9 @@ export async function toggleLike(id: string) {
   await loadLikedMusic(id);
   const track = tracksById.get(id);
   if (!track) return;
-  likedTracks = getIsLiked(id) ? likedTracks!.filter((current) => current.id !== id) : [track, ...likedTracks!];
+  const wasLiked = getIsLiked(id);
+  likedTracks = wasLiked ? likedTracks!.filter((current) => current.id !== id) : [track, ...likedTracks!];
+  if (!wasLiked && !id.startsWith(LIVE_MARK)) learn(track.performer, TASTE_POINTS.liked);
   await set(LIKES_KEY, likedTracks, LIKES).catch(() => undefined);
 }
 

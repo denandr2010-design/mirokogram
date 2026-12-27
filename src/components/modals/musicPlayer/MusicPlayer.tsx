@@ -20,7 +20,9 @@ import { getServiceTitle, isExternalAudio, isLiveAudio } from '../../../plugins/
 import { QUEUE_PEER_ID } from '../../../plugins/music/library';
 import { type PlaylistTrack, selectFollowingTracks, selectPlaylistTrack } from '../../../plugins/music/playlist';
 import { getIsLiked, toggleLike } from '../../../plugins/music/services';
+import { blockTrack, learn, splitArtists, TASTE_POINTS } from '../../../plugins/music/taste';
 import useTrackCover from '../../../plugins/music/useTrackCover';
+import { getWaveState } from '../../../plugins/music/wave';
 import usePlayback from '../../left/music/usePlayback';
 
 import useForceUpdate from '../../../hooks/useForceUpdate';
@@ -98,7 +100,7 @@ const MusicPlayer = ({
   useEffect(() => {
     if (!isOpen || !audio) return undefined;
     let isGone = false;
-    void getCoverColor(coverUrl, audio.title || audio.fileName).then((value) => {
+    void getCoverColor(coverUrl, splitArtists(audio.performer)[0] || audio.title || audio.fileName).then((value) => {
       if (!isGone) setColor(value);
     });
     return () => {
@@ -114,7 +116,16 @@ const MusicPlayer = ({
 
   const duration = loadedDuration || audio?.duration || 0;
 
+  const isWave = isOpen && getWaveState().isOn;
+
   const handleNext = useLastCallback(() => playNextTrack({}));
+
+  const handleDislike = useLastCallback(() => {
+    if (!audio) return;
+    blockTrack(audio);
+    playNextTrack({});
+  });
+
   const handlePrevious = useLastCallback(() => playPreviousTrack());
 
   // The covers slide the way of the finger, and the tracks change once they are in place
@@ -242,6 +253,7 @@ const MusicPlayer = ({
 
   const handleLike = useLastCallback(async () => {
     if (!isExternal) {
+      if (!isLiked) learn(audio!.performer, TASTE_POINTS.liked);
       toggleMusicInProfile({ audio: audio! });
       return;
     }
@@ -413,6 +425,12 @@ const MusicPlayer = ({
           </div>
 
           <div className={styles.actions}>
+            {isWave && (
+              <button type="button" className={styles.pill} onClick={handleDislike}>
+                <Icon name="close" />
+                Не нравится
+              </button>
+            )}
             <button
               type="button"
               className={buildClassName(styles.pill, isLyricsOpen && styles.pressed)}
@@ -456,9 +474,13 @@ const MusicPlayer = ({
   );
 };
 
+function getQueueTitle() {
+  return getWaveState().isOn ? 'Моя волна' : 'Telegram';
+}
+
 function getSourceTitle(source: PlaybackSource | undefined, audioId: string) {
   if (isExternalAudio(audioId)) return getServiceTitle(audioId);
-  if (source?.type === 'savedMusic' && source.peerId !== QUEUE_PEER_ID) return 'Музыка профиля';
+  if (source?.type === 'savedMusic') return source.peerId === QUEUE_PEER_ID ? getQueueTitle() : 'Музыка профиля';
   if (source?.type === 'chat') return 'Музыка из чата';
   return 'Telegram';
 }

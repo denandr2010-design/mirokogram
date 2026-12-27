@@ -16,7 +16,7 @@ import { callApi } from '../../api/gramjs';
 import { buildExternalTrack, EXTERNAL_MARK, registerExternalMedia } from './externalMedia';
 import { registerEmbeddedLyrics } from './lyrics';
 
-export type MusicSource = 'telegram' | 'audius' | 'archive' | 'radio' | 'links' | 'files';
+export type MusicSource = 'telegram' | 'audius' | 'archive' | 'radio' | 'files';
 
 export type SharedOffset = { rate?: number; id?: number; peerId?: string };
 
@@ -40,7 +40,19 @@ const fileUrls = new Set<string>();
 
 export function playTracks(tracks: ApiAudio[], startId?: string) {
   if (!tracks.length) return;
-  const audioId = startId || tracks[0].id;
+  setQueue(tracks);
+
+  const item = { type: 'savedMusic' as const, peerId: QUEUE_PEER_ID, audioId: startId || tracks[0].id };
+  playbackController.prepareTrackSwitch(makeTrackKeyFromItem(item));
+  getActions().openAudioPlayer({ item, source: { type: 'savedMusic', peerId: QUEUE_PEER_ID } });
+}
+
+export function getQueue(): ApiAudio[] {
+  const queue = getGlobal().users.savedMusicByPeerId[QUEUE_PEER_ID];
+  return queue ? queue.ids.map((id) => queue.byId[id]) : [];
+}
+
+export function setQueue(tracks: ApiAudio[]) {
   let global = getGlobal();
   global = {
     ...global,
@@ -59,10 +71,6 @@ export function playTracks(tracks: ApiAudio[], startId?: string) {
     },
   };
   setGlobal(global);
-
-  const item = { type: 'savedMusic' as const, peerId: QUEUE_PEER_ID, audioId };
-  playbackController.prepareTrackSwitch(makeTrackKeyFromItem(item));
-  getActions().openAudioPlayer({ item, source: { type: 'savedMusic', peerId: QUEUE_PEER_ID } });
 }
 
 export function shuffleTracks(tracks: ApiAudio[]) {
