@@ -2,9 +2,12 @@ import type {
   ApiDimensions, ApiSticker,
 } from '../../../api/types';
 
-import { STICKER_SIZE_INLINE_DESKTOP_FACTOR, STICKER_SIZE_INLINE_MOBILE_FACTOR } from '../../../config';
+import {
+  MOBILE_SCREEN_MAX_WIDTH, STICKER_SIZE_INLINE_DESKTOP_FACTOR, STICKER_SIZE_INLINE_MOBILE_FACTOR,
+} from '../../../config';
 import { IS_TOUCH_ENV } from '../../../util/browser/windowEnvironment';
 import windowSize from '../../../util/windowSize';
+import { getIsFeatureOn } from '../../../plugins/features';
 
 export const MEDIA_VIEWER_MEDIA_QUERY = '(max-height: 640px)';
 export const REM = parseInt(getComputedStyle(document.documentElement).fontSize, 10);
@@ -76,6 +79,18 @@ export function getStickerDimensions(sticker: ApiSticker, isMobile?: boolean): A
     width: baseWidth,
     height: calculatedHeight,
   };
+}
+
+/** On a phone videos take the whole screen, and the controls lie over them */
+export function getIsPhonePlayer() {
+  const { width, height } = windowSize.get();
+  // A phone lying on its side counts too
+  return IS_TOUCH_ENV && Math.min(width, height) <= MOBILE_SCREEN_MAX_WIDTH && getIsFeatureOn('iosUi');
+}
+
+export function fitDimensions({ width, height }: ApiDimensions, available: ApiDimensions): ApiDimensions {
+  const scale = Math.min(available.width / width, available.height / height);
+  return { width: Math.round(width * scale), height: Math.round(height * scale) };
 }
 
 export function calculateMediaViewerDimensions(

@@ -800,6 +800,24 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
   ],
 }, {
   page: 'chats',
+  title: 'Видеоплеер',
+  features: [
+    {
+      key: 'videoSkip',
+      type: 'select',
+      title: 'Перемотка двойным тапом',
+      options: [['5', '5 секунд'], ['', '10 секунд'], ['15', '15 секунд'], ['30', '30 секунд']],
+    },
+    {
+      key: 'videoHold',
+      type: 'select',
+      title: 'Ускорение удержанием',
+      options: [['', 'В 2 раза'], ['1.5', 'В 1,5 раза'], ['3', 'В 3 раза'], ['none', 'Выключено']],
+    },
+    { key: 'videoNoLoop', type: 'switch', title: 'Не повторять короткие видео' },
+  ],
+}, {
+  page: 'chats',
   title: 'Чаты',
   features: [
     {

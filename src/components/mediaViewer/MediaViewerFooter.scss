@@ -30,6 +30,35 @@
     }
   }
 
+  // Over the controls of the player
+  .with-phone-player & {
+    bottom: calc(6.25rem + max(0.75rem, calc(env(safe-area-inset-bottom) - 0.25rem)));
+
+    padding: 0 0.75rem 0.5rem !important;
+
+    opacity: 1 !important;
+    background: none !important;
+
+    transition: opacity 0.2s, visibility 0.2s;
+
+    .media-text {
+      max-height: 6.5rem;
+      padding: 0.5rem 0.75rem;
+      border-radius: 1rem;
+
+      text-align: start;
+      letter-spacing: normal;
+
+      background-color: rgba(0, 0, 0, 0.45);
+    }
+  }
+
+  body.phone-video-clean .with-phone-player &,
+  body.ghost-animating .with-phone-player & {
+    visibility: hidden;
+    opacity: 0 !important;
+  }
+
   body.ghost-animating & {
     opacity: 0;
   }

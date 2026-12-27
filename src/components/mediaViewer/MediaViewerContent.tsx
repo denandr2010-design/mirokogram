@@ -17,7 +17,8 @@ import { selectMessageTimestampableDuration } from '../../global/selectors/media
 import { IS_TOUCH_ENV } from '../../util/browser/windowEnvironment';
 import buildClassName from '../../util/buildClassName';
 import stopEvent from '../../util/stopEvent';
-import { calculateMediaViewerDimensions } from '../common/helpers/mediaDimensions';
+import windowSize from '../../util/windowSize';
+import { calculateMediaViewerDimensions, fitDimensions, getIsPhonePlayer } from '../common/helpers/mediaDimensions';
 import { renderMessageText } from '../common/helpers/renderMessageText';
 import selectViewableMedia from './helpers/getViewableMedia';
 
@@ -34,6 +35,7 @@ import { useMediaProps } from './hooks/useMediaProps';
 import RichText from '../iv/RichText';
 import Spinner from '../ui/Spinner';
 import MediaViewerFooter from './MediaViewerFooter';
+import PhoneVideoPlayer from './phone/PhoneVideoPlayer';
 import VideoPlayer from './VideoPlayer';
 
 import './MediaViewerContent.scss';
@@ -201,12 +203,14 @@ const MediaViewerContent = ({
   const buttonText = textMessage && 'buttonText' in textMessage ? textMessage.buttonText : undefined;
   const hasFooter = Boolean(textParts || captionParts);
   const mediaDimensions = loadedVideoSize && loadedVideoSize.mediaId === media.id ? loadedVideoSize.size : dimensions;
-  const posterSize = calculateMediaViewerDimensions(mediaDimensions!, hasFooter, isVideo);
+  const isPhonePlayer = isVideo && !isSponsoredMessage && getIsPhonePlayer();
+  const posterSize = isPhonePlayer ? fitDimensions(mediaDimensions!, windowSize.get())
+    : calculateMediaViewerDimensions(mediaDimensions!, hasFooter, isVideo);
   const isForceMobileVersion = isMobile || shouldForceMobileVersion(posterSize);
 
   return (
     <div
-      className={buildClassName('MediaViewerContent', hasFooter && 'has-footer')}
+      className={buildClassName('MediaViewerContent', hasFooter && 'has-footer', isPhonePlayer && 'with-phone-player')}
       onMouseMove={isForceMobileVersion && !IS_TOUCH_ENV ? toggleControlsOnMove : undefined}
     >
       {isPhoto && renderPhoto(
@@ -215,7 +219,24 @@ const MediaViewerContent = ({
         !isMobile && !isProtected,
         isProtected,
       )}
-      {isVideo && (!isActive ? renderVideoPreview(
+      {isPhonePlayer && (isActive === undefined ? renderPhonePreview(bestImageData, posterSize) : (
+        <PhoneVideoPlayer
+          key={media.id}
+          url={bestData}
+          storyboardInfo={'storyboardInfo' in media ? media.storyboardInfo : undefined}
+          isGif={isGif}
+          posterData={bestImageData}
+          dimensions={mediaDimensions!}
+          duration={'duration' in media ? media.duration : 0}
+          loadProgress={loadProgress}
+          isActive={isActive}
+          isMuted={isMuted}
+          playbackRate={playbackRate}
+          timestamp={timestamp}
+          onVideoSizeLoad={handleVideoSizeLoad}
+        />
+      ))}
+      {isVideo && !isPhonePlayer && (!isActive ? renderVideoPreview(
         bestImageData,
         posterSize,
         !isMobile && !isProtected,
@@ -365,6 +386,11 @@ function renderPhoto(blobUrl?: string, imageSize?: ApiDimensions, canDrag?: bool
         <Spinner color="white" />
       </div>
     );
+}
+
+function renderPhonePreview(blobUrl: string | undefined, { width, height }: ApiDimensions) {
+  if (!blobUrl) return undefined;
+  return <img src={blobUrl} alt="" style={`width: ${width}px; height: ${height}px`} draggable={false} />;
 }
 
 function renderVideoPreview(blobUrl?: string, imageSize?: ApiDimensions, canDrag?: boolean, isProtected?: boolean) {

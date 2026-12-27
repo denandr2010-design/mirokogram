@@ -15,6 +15,16 @@
   height: 100%;
   padding: 3.25rem 0;
 
+  &.with-phone-player {
+    overflow: clip;
+    padding: 0;
+
+    > img {
+      max-height: none;
+      object-fit: cover;
+    }
+  }
+
   .thumbnail {
     position: relative;
 

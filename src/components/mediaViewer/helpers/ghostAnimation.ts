@@ -15,6 +15,8 @@ import { isElementInViewport } from '../../../util/visibility/isElementInViewpor
 import windowSize from '../../../util/windowSize';
 import {
   calculateDimensions,
+  fitDimensions,
+  getIsPhonePlayer,
   getMediaViewerAvailableDimensions,
   MEDIA_VIEWER_MEDIA_QUERY,
   REM,
@@ -85,11 +87,12 @@ export function animateOpening(
     width: availableWidth, height: availableHeight,
   } = getMediaViewerAvailableDimensions(hasFooter, isVideo);
   const mediaDimensions = (fromImage instanceof HTMLVideoElement && getNaturalSize(fromImage)) || dimensions;
-  const { width: toWidth, height: toHeight } = calculateDimensions(
-    availableWidth, availableHeight, mediaDimensions.width, mediaDimensions.height,
-  );
+  const isFullScreen = isVideo && getIsPhonePlayer();
+  const { width: toWidth, height: toHeight } = isFullScreen ? fitDimensions(mediaDimensions, windowSize.get())
+    : calculateDimensions(availableWidth, availableHeight, mediaDimensions.width, mediaDimensions.height);
   const toLeft = (windowWidth - toWidth) / 2;
-  const toTop = getTopOffset(hasFooter) + (availableHeight - toHeight) / 2;
+  const toTop = isFullScreen ? (windowSize.get().height - toHeight) / 2
+    : getTopOffset(hasFooter) + (availableHeight - toHeight) / 2;
 
   let {
     top: fromTop, left: fromLeft, width: fromWidth, height: fromHeight,

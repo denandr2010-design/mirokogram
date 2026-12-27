@@ -322,12 +322,14 @@ if (IS_PROGRESSIVE_SUPPORTED) {
 
     const result = await downloadWithRetry();
     if (!result) {
+      // The player may ask again at once instead of waiting for an answer that never comes
+      navigator.serviceWorker.controller?.postMessage({ type: 'partResponse', messageId });
       return;
     }
 
     const { arrayBuffer, mimeType, fullSize } = result;
 
-    navigator.serviceWorker.controller!.postMessage({
+    navigator.serviceWorker.controller?.postMessage({
       type: 'partResponse',
       messageId,
       result: {

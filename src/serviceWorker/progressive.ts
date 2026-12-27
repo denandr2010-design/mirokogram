@@ -19,7 +19,7 @@ export type PartInfo = {
 };
 
 type RequestStates = {
-  resolve: (response: PartInfo) => void;
+  resolve: (response?: PartInfo) => void;
   reject: () => void;
 };
 
@@ -30,7 +30,15 @@ const PART_TIMEOUT = 60000;
 const MAX_WHOLE_SIZE = 30 * MB;
 const CLIENT_CHECK_INTERVAL = 3000;
 
+const MAX_PARTS_AHEAD = 2;
+const MAX_KEPT_PARTS = 8;
+const MAX_REMEMBERED_FILES = 8;
+
 const requestStates = new Map<string, RequestStates>();
+// The player asks for the next part only after the previous one has come, so on a slow connection it keeps waiting.
+// While a file is read in a row, its next parts are requested beforehand
+const recentParts = new Map<string, Promise<PartInfo | undefined>>();
+const lastEnds = new Map<string, number>();
 
 export async function respondForProgressive(e: FetchEvent) {
   const { url } = e.request;
@@ -93,7 +101,7 @@ export async function respondForProgressive(e: FetchEvent) {
 
   let partInfo;
   try {
-    partInfo = await requestPart(e, { url, start, end });
+    partInfo = await getPart(e, url, start, end);
   } catch (err) {
     if (DEBUG) {
       // eslint-disable-next-line no-console
@@ -109,6 +117,7 @@ export async function respondForProgressive(e: FetchEvent) {
   }
 
   const { arrayBuffer, fullSize, mimeType } = partInfo;
+  requestPartsAhead(e, url, start, end, fullSize);
 
   const partSize = Math.min(end - start + 1, arrayBuffer.byteLength);
   end = start + partSize - 1;
@@ -137,6 +146,39 @@ export async function respondForProgressive(e: FetchEvent) {
     statusText: 'Partial Content',
     headers: [...headers, ...MEDIA_SECURITY_HEADERS],
   });
+}
+
+// Players ask for the same part several times, so the last ones are kept
+function getPart(e: FetchEvent, url: string, start: number, end: number) {
+  const key = `${url} ${start}-${end}`;
+  const recentPart = recentParts.get(key);
+  if (recentPart) return recentPart;
+
+  const part = requestPart(e, { url, start, end }).catch(() => undefined).then((partInfo) => {
+    if (!partInfo && recentParts.get(key) === part) recentParts.delete(key);
+    return partInfo;
+  });
+  recentParts.set(key, part);
+  removeOldest(recentParts, MAX_KEPT_PARTS);
+  return part;
+}
+
+function requestPartsAhead(e: FetchEvent, url: string, start: number, end: number, fullSize: number) {
+  const isInRow = start > 0 && lastEnds.get(url) === start - 1;
+  lastEnds.delete(url);
+  lastEnds.set(url, end);
+  removeOldest(lastEnds, MAX_REMEMBERED_FILES);
+  if (!isInRow) return;
+
+  for (let i = 0; i < MAX_PARTS_AHEAD; i++) {
+    const nextStart = end + 1 + i * DEFAULT_PART_SIZE;
+    if (nextStart >= fullSize) return;
+    e.waitUntil(getPart(e, url, nextStart, nextStart + DEFAULT_PART_SIZE - 1));
+  }
+}
+
+function removeOldest(map: Map<string, unknown>, limit: number) {
+  if (map.size > limit) map.delete(map.keys().next().value!);
 }
 
 // Without a range the answer has to be the whole file
@@ -207,7 +249,7 @@ export async function requestPart(
   let isResolved = false;
   const promise = Promise.race([
     pause(PART_TIMEOUT).then(() => (isResolved ? undefined : Promise.reject(new Error('ERROR_PART_TIMEOUT')))),
-    new Promise<PartInfo>((resolve, reject) => {
+    new Promise<PartInfo | undefined>((resolve, reject) => {
       Object.assign(requestState, { resolve, reject });
     }),
     // A closed tab never answers, so fail early and let the caller retry with another one
@@ -249,7 +291,7 @@ self.addEventListener('message', (e) => {
   const { type, messageId, result } = e.data as {
     type: string;
     messageId: string;
-    result: PartInfo;
+    result?: PartInfo;
   };
 
   if (type === 'partResponse') {

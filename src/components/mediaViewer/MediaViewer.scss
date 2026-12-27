@@ -46,7 +46,8 @@
     > .pan-wrapper,
     > button,
     .MediaViewerContent img,
-    .MediaViewerContent .VideoPlayer {
+    .MediaViewerContent .VideoPlayer,
+    .MediaViewerContent .PhoneVideoPlayer {
       display: none;
     }
   }
@@ -110,6 +111,11 @@
     background: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0) 100%);
 
     transition: opacity 0.15s ease;
+
+    body.phone-video-clean & {
+      pointer-events: none;
+      opacity: 0;
+    }
 
     & > .Transition {
       width: 100%;

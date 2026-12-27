@@ -72,6 +72,8 @@ const CLICK_Y_THRESHOLD = 80;
 const HEADER_HEIGHT = 60;
 const MAX_ZOOM = 4;
 const MIN_ZOOM = 1;
+const EXCLUDED_SELECTOR = '.MediaViewerFooter, .ZoomControls, .VideoPlayerControls, .phone-video-controls,'
+  + ' .phone-video-rotated';
 let cancelAnimation: ReturnType<typeof animateNumber> | undefined;
 let cancelZoomAnimation: ReturnType<typeof animateNumber> | undefined;
 
@@ -421,7 +423,7 @@ const MediaViewerSlides = ({
     const cleanup = captureEvents(containerRef.current, {
       isNotPassive: true,
       withNativeDrag: true,
-      excludedClosestSelector: '.MediaViewerFooter, .ZoomControls, .VideoPlayerControls',
+      excludedClosestSelector: EXCLUDED_SELECTOR,
       minZoom: MIN_ZOOM,
       maxZoom: MAX_ZOOM,
       doubleTapZoom: DOUBLE_TAP_ZOOM,
@@ -587,7 +589,7 @@ const MediaViewerSlides = ({
           return;
         }
         if (lastTransform.scale !== 1 || IS_TOUCH_ENV) return;
-        if (shouldCloseOnVideo || !checkIfInsideSelector(e.target as HTMLElement, '.VideoPlayer')) {
+        if (shouldCloseOnVideo || !checkIfInsideSelector(e.target as HTMLElement, '.VideoPlayer, .PhoneVideoPlayer')) {
           onClose();
         }
       },
