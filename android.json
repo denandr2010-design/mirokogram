@@ -1,0 +1,12 @@
+{
+  "versionCode": 100,
+  "versionName": "1.0.0",
+  "minSdk": 26,
+  "size": 26712781,
+  "sha256": "8fa9dd612b6a18184c788cd5ada5d038274e9143c152362601ddf390e54f8715",
+  "urls": [
+    "https://mirokogram.miroko.fun/Mirokogram-1.0.0.apk",
+    "https://denandr2010-design.github.io/mirokogram/Mirokogram-1.0.0.apk"
+  ],
+  "notes": "Первая версия приложения"
+}
