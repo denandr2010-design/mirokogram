@@ -16,6 +16,7 @@ import requestActionTimeout from '../../../util/requestActionTimeout';
 import safePlay from '../../../util/safePlay';
 import { getServerTime } from '../../../util/serverTime';
 import { callApi } from '../../../api/gramjs';
+import { getIsNativeInBackground } from '../../../plugins/nativeApp/nativeApp';
 import { getMainUsername } from '../../helpers';
 import { getPhoneCallDeadline } from '../../helpers/calls';
 import {
@@ -386,6 +387,8 @@ addActionHandler('joinGroupCall', async (global, actions, payload): Promise<void
 
 addActionHandler('playGroupCallSound', (global, actions, payload): ActionReturnType => {
   const { sound } = payload;
+  // The notification of the call has a ringtone of its own
+  if (sound === 'incoming' && getIsNativeInBackground()) return;
 
   // A tab that inherits a ringing call has not prepared the sounds for it
   initializeSounds();

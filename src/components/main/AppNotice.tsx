@@ -2,8 +2,16 @@ import { memo, useEffect } from '../../lib/teact/teact';
 import { getActions } from '../../global';
 
 import {
+  closeAndroidOffer, downloadAndroidApp, getIsAndroidAppOffered, subscribeToAndroidOffer,
+} from '../../plugins/androidOffer';
+import {
   getIsAppUpdateReady, initAppUpdate, installAppUpdate, skipAppUpdate, subscribeToAppUpdate,
 } from '../../plugins/appUpdate';
+import {
+  acceptBackgroundOffer, answerBackgroundOffer, getIsBackgroundOffered, subscribeToBackground,
+} from '../../plugins/nativeApp/background';
+import { IS_NATIVE_APP } from '../../plugins/nativeApp/bridge';
+import { describeNativeUpdate, getIsNativeUpdateBusy } from '../../plugins/nativeApp/nativeUpdate';
 import {
   closeNewAddress, getIsNewAddressOffered, NEW_ADDRESS, subscribeToNewAddress,
 } from '../../plugins/newAddress';
@@ -29,6 +37,8 @@ const AppNotice = ({ isSynced }: OwnProps) => {
   useEffect(initAppUpdate, []);
   useEffect(() => subscribeToAppUpdate(forceUpdate), [forceUpdate]);
   useEffect(() => subscribeToPushOffer(forceUpdate), [forceUpdate]);
+  useEffect(() => subscribeToAndroidOffer(forceUpdate), [forceUpdate]);
+  useEffect(() => subscribeToBackground(forceUpdate), [forceUpdate]);
   useEffect(() => subscribeToNewAddress(forceUpdate), [forceUpdate]);
 
   const handleAcceptPush = useLastCallback(async () => {
@@ -42,11 +52,28 @@ const AppNotice = ({ isSynced }: OwnProps) => {
   });
 
   if (getIsAppUpdateReady()) {
-    return renderNotice('Вышла новая версия', 'Обновить', installAppUpdate, skipAppUpdate);
+    const isBusy = IS_NATIVE_APP && getIsNativeUpdateBusy();
+    return renderNotice(
+      IS_NATIVE_APP ? describeNativeUpdate() : 'Вышла новая версия',
+      isBusy ? 'Скрыть' : 'Обновить', isBusy ? skipAppUpdate : installAppUpdate, skipAppUpdate,
+    );
   }
 
   if (getIsNewAddressOffered()) {
     return renderNotice(`Новая ссылка: ${NEW_ADDRESS}`, 'Подробнее', explainNewAddress, closeNewAddress);
+  }
+
+  if (isSynced && getIsAndroidAppOffered()) {
+    return renderNotice(
+      'Вышло приложение для Android: быстрее и с уведомлениями', 'Скачать', downloadAndroidApp, closeAndroidOffer,
+    );
+  }
+
+  if (isSynced && getIsBackgroundOffered()) {
+    return renderNotice(
+      'Телефон может усыплять Mirokogram, и сообщения будут опаздывать', 'Разрешить фон',
+      acceptBackgroundOffer, answerBackgroundOffer,
+    );
   }
 
   if (isSynced && getIsPushOffered()) {
@@ -57,7 +84,7 @@ const AppNotice = ({ isSynced }: OwnProps) => {
 };
 
 function renderNotice(text: string, action: string, onAction: NoneToVoidFunction, onClose: NoneToVoidFunction) {
-  return <NoticeStrip key={text} text={text} action={action} onAction={onAction} onClose={onClose} />;
+  return <NoticeStrip text={text} action={action} onAction={onAction} onClose={onClose} />;
 }
 
 export default memo(AppNotice);

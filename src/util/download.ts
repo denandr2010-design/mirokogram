@@ -1,3 +1,7 @@
+import { getActions } from '../global';
+
+import { IS_NATIVE_APP } from '../plugins/nativeApp/bridge';
+import { saveFile } from '../plugins/nativeApp/files';
 import { pause } from './schedulers';
 
 type PendingDownload = {
@@ -41,6 +45,11 @@ async function processQueue() {
 }
 
 function downloadOne({ url, filename, onStart }: PendingDownload) {
+  if (IS_NATIVE_APP) {
+    void saveNatively(url, filename).finally(onStart);
+    return;
+  }
+
   const link = document.createElement('a');
   link.href = url;
   link.target = '_blank';
@@ -54,4 +63,13 @@ function downloadOne({ url, filename, onStart }: PendingDownload) {
   }
 
   onStart?.();
+}
+
+async function saveNatively(url: string, filename: string) {
+  const { showNotification } = getActions();
+  try {
+    showNotification({ message: `Сохранено: ${await saveFile({ url, name: filename })}` });
+  } catch {
+    showNotification({ message: 'Не получилось сохранить файл' });
+  }
 }

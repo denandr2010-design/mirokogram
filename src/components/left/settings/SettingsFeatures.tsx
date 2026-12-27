@@ -7,6 +7,7 @@ import { SettingsScreens } from '../../../types';
 import { copyTextToClipboard } from '../../../util/clipboard';
 import { createAdminFolder } from '../../../plugins/adminFolder';
 import { openAiChat } from '../../../plugins/aiChat';
+import { CAN_GET_ANDROID_APP, downloadAndroidApp } from '../../../plugins/androidOffer';
 import { openFeaturePage } from '../../../plugins/featurePage';
 import {
   exportFeatures, FEATURE_PAGES, FEATURE_SECTIONS, type FeaturePageGroup, importFeatures, resetFeatures,
@@ -80,6 +81,10 @@ const SettingsFeatures = ({ isActive, onReset }: OwnProps) => {
     showNotification({ message: 'Отчёт скопирован' });
   });
 
+  const handleGetApp = useLastCallback(async () => {
+    if (!await downloadAndroidApp()) showNotification({ message: 'Не вышло скачать. Попробуй позже' });
+  });
+
   const handleReset = useLastCallback(async () => {
     if (await askInDialog('Выключить все функции и сбросить их настройки?', 'Сбросить')) resetFeatures();
   });
@@ -124,6 +129,15 @@ const SettingsFeatures = ({ isActive, onReset }: OwnProps) => {
                     onClick={() => openFeaturePage(key)}
                   />
                 ))}
+                {group === 'system' && CAN_GET_ANDROID_APP && (
+                  <Row
+                    before={<RowIcon name="device-android" color="green" />}
+                    title="Приложение для Android"
+                    subtitle="Скачать APK: уведомления в фоне, плеер на экране блокировки"
+                    dividerInset={RowDividerInset.IconCompact}
+                    onClick={handleGetApp}
+                  />
+                )}
                 {group === 'system' && (
                   <Row
                     before={<RowIcon name="bot-commands-filled" color="orange" />}

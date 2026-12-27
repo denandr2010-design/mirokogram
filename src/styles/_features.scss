@@ -722,3 +722,8 @@ body.mg-emojiLeft .Composer.is-chat-composer {
     order: -2;
   }
 }
+
+// Three buttons of Android stand right at the edge, while the bar was made to dip into the line for gestures
+html.mg-buttonNavigation body .ios-tab-bar {
+  bottom: calc(env(safe-area-inset-bottom) + 0.5rem);
+}

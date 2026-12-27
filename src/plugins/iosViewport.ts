@@ -1,5 +1,14 @@
+import { addCallback } from '../lib/teact/teactn';
+
+import type { GlobalState } from '../global/types';
+
+import { MOBILE_SCREEN_MAX_WIDTH } from '../config';
 import { requestMutation } from '../lib/fasterdom/fasterdom';
+import { selectCurrentMessageList, selectIsMediaViewerOpen, selectTabState } from '../global/selectors';
 import { IS_ANDROID, IS_IOS, IS_PWA } from '../util/browser/windowEnvironment';
+import { createCallbackManager } from '../util/callbacks';
+import { IS_NATIVE_APP } from './nativeApp/bridge';
+import { getIsNativeKeyboardShown, getNativeKeyboardHeight, subscribeToNativeKeyboard } from './nativeApp/nativeApp';
 import { showPluginDialog } from './pluginHost';
 import { initSwipeScroll } from './swipeScroll';
 
@@ -7,7 +16,11 @@ import { initSwipeScroll } from './swipeScroll';
 // below. Here the page is moved back, and the chat alone gives way to the keyboard over a full-height wallpaper.
 
 const KEYBOARD_MIN_HEIGHT = 150;
+const KEYBOARD_CHECK_INTERVAL = 400;
 const FOCUS_CHECK_DELAY = 900;
+const BLUR_CHECK_DELAY = 50;
+// How far a finger pulls the messages down before the keyboard goes
+const CLOSE_DISTANCE = 32;
 const ICON_CHECK_DELAY = 4000;
 const ZOOM_CHECK_DELAY = 300;
 const ICON_NOTICE_KEY = 'mirokogram-icon-notice';
@@ -21,7 +34,13 @@ let wasKeyboardOpen = false;
 let lastStyle = '';
 let screenGap = 0;
 let focusTimer: number | undefined;
+let blurTimer: number | undefined;
+let watchTimer: number | undefined;
+let lastScreen = '';
 let zoomTimer: number | undefined;
+
+const { addCallback: subscribeToKeyboard, runCallbacks: runKeyboardCallbacks } = createCallbackManager();
+export { subscribeToKeyboard };
 
 export function initIosViewport() {
   const { visualViewport } = window;
@@ -30,6 +49,8 @@ export function initIosViewport() {
   visualViewport.addEventListener('resize', update);
   visualViewport.addEventListener('scroll', update);
   window.addEventListener('resize', update);
+  subscribeToNativeKeyboard(update);
+  addCallback(watchScreen);
   update();
   // Chrome doesn't resize the page for the keyboard either, and has no other troubles
   if (!IS_IOS) return;
@@ -38,6 +59,12 @@ export function initIosViewport() {
   document.addEventListener('focusin', () => {
     window.clearTimeout(focusTimer);
     focusTimer = window.setTimeout(dropIdleFocus, FOCUS_CHECK_DELAY);
+    update();
+  });
+  // The size of the page changes only after the keyboard has gone, and sometimes doesn't change at all
+  document.addEventListener('focusout', () => {
+    window.clearTimeout(blurTimer);
+    blurTimer = window.setTimeout(update, BLUR_CHECK_DELAY);
   });
   window.addEventListener('scroll', update);
   document.addEventListener('gesturestart', preventZoom, { passive: false });
@@ -88,6 +115,7 @@ function handleTouchStart(e: TouchEvent) {
   if (!wasKeyboardOpen || e.touches.length > 1) return;
   const { clientX: startX, clientY: startY } = e.touches[0];
   const target = e.target as HTMLElement;
+  const isInMessages = Boolean(target.closest('.MessageList'));
   const startedAt = performance.now();
   let isBlocked: boolean | undefined;
 
@@ -100,6 +128,7 @@ function handleTouchStart(e: TouchEvent) {
       isBlocked = performance.now() - startedAt < HOLD_DELAY && !getCanScroll(target, x, y);
     }
     if (isBlocked && event.cancelable) event.preventDefault();
+    if (isInMessages && y > CLOSE_DISTANCE && y > Math.abs(x)) closeKeyboard();
   };
   const handleEnd = () => {
     target.removeEventListener('touchmove', handleMove);
@@ -148,10 +177,23 @@ function resetZoom() {
 }
 
 function getKeyboardHeight() {
+  if (IS_NATIVE_APP) return getNativeKeyboardHeight();
   const { visualViewport } = window;
   // A zoomed page is smaller for another reason
   if (!visualViewport || visualViewport.scale > 1.01) return 0;
   return Math.max(0, Math.round(document.documentElement.clientHeight + screenGap - visualViewport.height));
+}
+
+// iOS shows its keyboard only for a field, and reports a closed one late or never. A field inside of a frame can't be
+// seen from here
+function getHasField() {
+  const { activeElement } = document;
+  return activeElement instanceof HTMLIFrameElement || getIsField(activeElement);
+}
+
+function getIsField(element: Element | null): element is HTMLElement {
+  return element instanceof HTMLElement
+    && (element.isContentEditable || element.matches('input:not([type="range"]), textarea'));
 }
 
 function update() {
@@ -163,19 +205,22 @@ function update() {
   }
   if (!wasKeyboardOpen) screenGap = getScreenGap();
   const keyboardHeight = getKeyboardHeight();
-  const isKeyboardOpen = keyboardHeight >= KEYBOARD_MIN_HEIGHT;
+  const isKeyboardOpen = keyboardHeight >= KEYBOARD_MIN_HEIGHT && (!IS_IOS || getHasField());
+  const isShown = IS_NATIVE_APP ? getIsNativeKeyboardShown() : isKeyboardOpen;
   const { pageTop, offsetTop: viewOffsetTop } = window.visualViewport!;
   // Fixed layers inside a taller `body` move with the document
   const offsetTop = isKeyboardOpen ? Math.max(0, Math.round(screenGap ? pageTop : viewOffsetTop)) : 0;
 
   // Every write makes the browser restyle the whole page, and these events come in bursts
-  const newStyle = `${offsetTop} ${isKeyboardOpen ? keyboardHeight : 0} ${screenGap}`;
+  const newStyle = `${offsetTop} ${isKeyboardOpen ? keyboardHeight : 0} ${screenGap} ${isShown}`;
   if (newStyle !== lastStyle) {
     lastStyle = newStyle;
+    runKeyboardCallbacks();
     requestMutation(() => {
       const { style } = document.documentElement;
       style.setProperty('--ios-screen-height', `${window.screen.height}px`);
       document.documentElement.classList.toggle('ios-gap', Boolean(screenGap));
+      document.body.classList.toggle('keyboard-visible', isShown);
       style.setProperty('--ios-page-shift', `${offsetTop}px`);
       style.setProperty('--ios-keyboard-height', `${isKeyboardOpen ? keyboardHeight : 0}px`);
     });
@@ -184,14 +229,34 @@ function update() {
   // The keyboard leaves a taller document scrolled
   if (!isKeyboardOpen && window.scrollY) window.scrollTo(0, 0);
   if (IS_IOS && wasKeyboardOpen && !isKeyboardOpen) dropIdleFocus();
+  if (isKeyboardOpen && IS_IOS) {
+    watchTimer ||= window.setInterval(update, KEYBOARD_CHECK_INTERVAL);
+  } else {
+    window.clearInterval(watchTimer);
+    watchTimer = undefined;
+  }
   wasKeyboardOpen = isKeyboardOpen;
 }
 
 // A field that keeps the focus after the keyboard has gone leaves the bar with arrows and a check mark on the screen
 function dropIdleFocus() {
+  if (getKeyboardHeight() < KEYBOARD_MIN_HEIGHT) closeKeyboard();
+}
+
+export function closeKeyboard() {
   const { activeElement } = document;
-  if (getKeyboardHeight() >= KEYBOARD_MIN_HEIGHT || !(activeElement instanceof HTMLElement)) return;
-  if (activeElement.isContentEditable || activeElement.matches('input:not([type="range"]), textarea')) {
-    activeElement.blur();
-  }
+  if (!getIsField(activeElement)) return;
+  activeElement.blur();
+  update();
+}
+
+// A tap on a chat in the search leaves the focus in the search, so the keyboard would come along into the chat
+function watchScreen(global: GlobalState) {
+  const { chatId, threadId, type } = selectCurrentMessageList(global) || {};
+  const { isLeftColumnShown } = selectTabState(global);
+  const screen = [chatId, threadId, type, isLeftColumnShown, selectIsMediaViewerOpen(global)].join(' ');
+  if (screen === lastScreen) return;
+  const isFirst = !lastScreen;
+  lastScreen = screen;
+  if (!isFirst && window.innerWidth <= MOBILE_SCREEN_MAX_WIDTH) closeKeyboard();
 }

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 1024 1024">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2F2849"/><stop offset="1" stop-color="#110F18"/></linearGradient>
+<linearGradient id="ar" gradientUnits="userSpaceOnUse" x1="512" y1="230" x2="512" y2="800"><stop offset="0" stop-color="#F1EDFF"/><stop offset="1" stop-color="#B3A2FF"/></linearGradient>
+<linearGradient id="br" gradientUnits="userSpaceOnUse" x1="560" y1="230" x2="640" y2="800"><stop offset="0" stop-color="#B9A9FF"/><stop offset="1" stop-color="#6A50F0"/></linearGradient>
+<clipPath id="half"><path d="M 1024 0 L 1024 1024 L 0 1024 Z"/></clipPath>
+</defs>
+<circle cx="512" cy="512" r="512" fill="url(#bg)"/>
+<g transform="translate(56 66) scale(0.88)"><path d="M 250 486 L 752 272 L 538 774 Q 516 786 500 752 L 448 640 Q 430 594 384 576 L 272 524 Q 238 508 250 486 Z" fill="url(#ar)" stroke="url(#ar)" stroke-width="112" stroke-linejoin="round"/><g clip-path="url(#half)"><path d="M 250 486 L 752 272 L 538 774 Q 516 786 500 752 L 448 640 Q 430 594 384 576 L 272 524 Q 238 508 250 486 Z" fill="url(#br)" stroke="url(#br)" stroke-width="112" stroke-linejoin="round"/></g></g>
+</svg>

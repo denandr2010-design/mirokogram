@@ -33,6 +33,7 @@ import Row, { RowDividerInset, RowIcon } from '../../gili/layout/Row';
 import Slider from '../../gili/primitives/Slider';
 import SliderField from '../../gili/templates/SliderField';
 import SwitchField from '../../gili/templates/SwitchField';
+import AndroidAppSettings from './AndroidAppSettings';
 import AvatarPlaceEditor from './AvatarPlaceEditor';
 import BlocksEditor from './BlocksEditor';
 import ChatThemesPicker from './ChatThemesPicker';
@@ -226,11 +227,14 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
     input.value = '';
   });
 
+  const isAndroid = pageKey === 'android';
+
   return (
     <div className={styles.page}>
-      <FeaturePreview page={pageKey} tab={profileTab} onSelect={handleSelect} />
+      {!isAndroid && <FeaturePreview page={pageKey} tab={profileTab} onSelect={handleSelect} />}
       <div ref={contentRef} className="settings-content custom-scroll" key={pageKey}>
-        {pageKey !== 'motion' && (
+        {isAndroid && <AndroidAppSettings />}
+        {pageKey !== 'motion' && !isAndroid && (
           <div className={styles.previewHint}>Нажми на что-нибудь в окне, покажу его настройку</div>
         )}
 

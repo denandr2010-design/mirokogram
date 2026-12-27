@@ -1,6 +1,7 @@
 import type { PerformanceType, PerformanceTypeKey } from '../types';
 
 import { IS_MOBILE } from '../util/browser/windowEnvironment';
+import { getNativeInfo, IS_NATIVE_APP, subscribeToNative } from './nativeApp/bridge';
 import { getIsScrolling } from './calmScroll';
 
 // A phone in its battery saving mode has a slower processor and draws half of the frames, so blurs and endless
@@ -22,6 +23,8 @@ const FIRST_CHECK_DELAY = 5000;
 const RETURN_CHECK_DELAY = 1500;
 const CONFIRM_DELAY = 800;
 const CHECK_INTERVAL = 60 * 1000;
+// Phones sold with 3 GB report a bit less
+const WEAK_PHONE_MEMORY = 3072;
 const RELAPSE_TIME = 5 * 60 * 1000;
 
 const listeners = new Set<NoneToVoidFunction>();
@@ -65,6 +68,12 @@ export function setPowerSavingMode(newMode: PowerSavingMode) {
 
 export function initPowerSaving() {
   if (!IS_MOBILE) return;
+  if (IS_NATIVE_APP) {
+    // The application knows for sure
+    setIsSlowPhone(getNativeInfo().isPowerSaving || getIsWeakPhone());
+    subscribeToNative('power', ({ isPowerSaving }) => setIsSlowPhone(isPowerSaving || getIsWeakPhone()));
+    return;
+  }
   scheduleCheck(FIRST_CHECK_DELAY);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
@@ -78,7 +87,7 @@ export function initPowerSaving() {
 }
 
 function scheduleCheck(delay: number) {
-  if (!IS_MOBILE) return;
+  if (!IS_MOBILE || IS_NATIVE_APP) return;
   window.clearTimeout(checkTimer);
   checkTimer = window.setTimeout(() => void check(), delay);
 }
@@ -130,6 +139,11 @@ function measure() {
     };
     requestAnimationFrame(countFrame);
   });
+}
+
+function getIsWeakPhone() {
+  const { isLowMemory, memory } = getNativeInfo();
+  return isLowMemory || memory < WEAK_PHONE_MEMORY;
 }
 
 function setIsSlowPhone(isSlow: boolean) {

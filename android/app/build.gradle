@@ -1,0 +1,57 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'app.mirokogram'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'app.mirokogram'
+        minSdk 26
+        targetSdk 36
+        // Kept in step with `public/android.json`, which tells the installed copies about a new one
+        versionCode((project.findProperty('releaseCode') ?: '100') as int)
+        versionName((project.findProperty('release') ?: '1.0.0') as String)
+        resourceConfigurations += ['ru', 'en']
+    }
+
+    buildTypes {
+        debug {
+            // `./gradlew -Psource=http://10.0.2.2:8000/` tries updates from the computer of the developer
+            buildConfigField 'String', 'SOURCE', "\"${project.findProperty('source') ?: ''}\""
+        }
+        release {
+            buildConfigField 'String', 'SOURCE', '""'
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    androidResources {
+        // Compressed already
+        noCompress += ['avif', 'webp', 'mp3', 'mp4', 'woff2']
+        // The default pattern drops folders and files that start with an underscore
+        ignoreAssetsPattern '!.git:!.DS_Store'
+    }
+
+    lint {
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    implementation 'androidx.activity:activity:1.11.0'
+    implementation 'androidx.core:core:1.17.0'
+    implementation 'androidx.webkit:webkit:1.14.0'
+}
