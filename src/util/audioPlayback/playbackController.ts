@@ -27,6 +27,10 @@ const SEEK_OFFSET = 10;
 const FRAME_PROGRESS_STEPS = 4096;
 const FRAME_PROGRESS_MAX_DURATION = FRAME_PROGRESS_STEPS / 4;
 const PROGRESSIVE_URL_MARK = '/progressive/';
+// Safari may leave a stream hanging: the track counts as playing, but no sound comes and nothing loads
+const STALL_CHECK_INTERVAL = 2000;
+const STALL_TIMEOUT = 14000;
+const MAX_STALL_RELOADS = 3;
 const DEFAULT_CAPABILITIES: PlaybackCapabilities = { canSeek: true, mediaSession: 'own', withAutoAdvance: false };
 
 export type PlaybackControllerState = {
@@ -51,6 +55,8 @@ let mediaSessionOwner: {
 } | undefined;
 const elementKeys = new WeakMap<HTMLMediaElement, TrackKey>();
 let isProgressLoopActive = false;
+let stallTimer: number | undefined;
+let stallReloads = 0;
 
 export function getProgressSignal() {
   return getProgress;
@@ -111,6 +117,7 @@ export function playTrack(key: TrackKey, src: string, options: {
   }
 
   originalDuration = duration;
+  stallReloads = 0;
   currentMetadata = metadata;
   updateState({ trackKey: key, mediaType, duration: getDuration(element) });
 
@@ -359,7 +366,9 @@ function applyPlaybackRate(element: HTMLMediaElement) {
 }
 
 function getDuration(element: HTMLMediaElement) {
-  return Number.isFinite(element.duration) ? element.duration : 0;
+  if (Number.isFinite(element.duration)) return element.duration;
+  // Safari may not know the length of a stream, but the track tells it
+  return isCurrent(element) ? originalDuration : 0;
 }
 
 function stopElement(key: TrackKey) {
@@ -443,6 +452,7 @@ function bindElement(element: HTMLMediaElement) {
     if (!isCurrent(element)) return;
     updateState({ isPlaying: true, duration: getDuration(element) });
     startProgressLoop();
+    watchForStall(element);
     if (state.mediaType === 'voice') markCurrentMessageRead();
     if (!ownsMediaSession(element)) return;
     registerMediaSession(currentMetadata, buildMediaSessionHandlers());
@@ -513,6 +523,43 @@ function markCurrentMessageRead() {
   if (message.isOutgoing && message.chatId !== global.currentUserId) return;
 
   getActions().markMessagesRead({ chatId: message.chatId, messageIds: [message.id] });
+}
+
+function watchForStall(element: HTMLMediaElement) {
+  window.clearInterval(stallTimer);
+  let lastMark = '';
+  let movedAt = Date.now();
+
+  stallTimer = window.setInterval(() => {
+    if (!isCurrent(element) || element.paused || element.ended || element.error) {
+      window.clearInterval(stallTimer);
+      return;
+    }
+
+    const { buffered, currentTime } = element;
+    const mark = `${currentTime} ${buffered.length ? buffered.end(buffered.length - 1) : 0}`;
+    if (mark !== lastMark) {
+      if (lastMark && !isSafariPatchInProgress(element)) stallReloads = 0;
+      lastMark = mark;
+      movedAt = Date.now();
+      return;
+    }
+    if (Date.now() - movedAt < STALL_TIMEOUT || stallReloads >= MAX_STALL_RELOADS || !navigator.onLine) return;
+
+    stallReloads++;
+    movedAt = Date.now();
+    reloadElement(element);
+  }, STALL_CHECK_INTERVAL);
+}
+
+function reloadElement(element: HTMLMediaElement) {
+  const { currentTime, playbackRate } = element;
+  element.load();
+  element.addEventListener('loadedmetadata', () => {
+    if (currentTime && Number.isFinite(element.duration)) element.currentTime = currentTime;
+    element.playbackRate = playbackRate;
+  }, { once: true });
+  safePlay(element);
 }
 
 function startProgressLoop() {

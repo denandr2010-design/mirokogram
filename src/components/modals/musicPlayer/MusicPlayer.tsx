@@ -16,9 +16,10 @@ import * as playbackController from '../../../util/audioPlayback/playbackControl
 import buildClassName from '../../../util/buildClassName';
 import { formatMediaDuration } from '../../../util/dates/duration';
 import { getCoverColor } from '../../../plugins/music/coverColor';
-import { isExternalAudio } from '../../../plugins/music/externalMedia';
-import { getIsLiked, QUEUE_PEER_ID, toggleLike } from '../../../plugins/music/library';
+import { getServiceTitle, isExternalAudio, isLiveAudio } from '../../../plugins/music/externalMedia';
+import { QUEUE_PEER_ID } from '../../../plugins/music/library';
 import { type PlaylistTrack, selectFollowingTracks, selectPlaylistTrack } from '../../../plugins/music/playlist';
+import { getIsLiked, toggleLike } from '../../../plugins/music/services';
 import useTrackCover from '../../../plugins/music/useTrackCover';
 import usePlayback from '../../left/music/usePlayback';
 
@@ -299,7 +300,7 @@ const MusicPlayer = ({
               <Icon name="down" />
             </button>
             <span className={styles.source}>
-              {isLyricsExpanded ? audio.title || audio.fileName : getSourceTitle(source, isFile, isExternal)}
+              {isLyricsExpanded ? audio.title || audio.fileName : getSourceTitle(source, audio.id)}
             </span>
             <span className={styles.headerSpace} />
           </div>
@@ -347,19 +348,23 @@ const MusicPlayer = ({
             )}
           </div>
 
-          <div className={styles.seek} data-no-drag>
-            <PlayerSeekLine
-              duration={duration}
-              withThumb
-              isCentered
-              getProgress={playbackController.getProgressSignal()}
-              onSeek={playbackController.seek}
-            />
-          </div>
-          <div className={styles.times}>
-            <PlayerTime duration={duration} getProgress={playbackController.getProgressSignal()} />
-            <span>{formatMediaDuration(duration)}</span>
-          </div>
+          {isLiveAudio(audio.id) ? <div className={styles.live}>Прямой эфир</div> : (
+            <>
+              <div className={styles.seek} data-no-drag>
+                <PlayerSeekLine
+                  duration={duration}
+                  withThumb
+                  isCentered
+                  getProgress={playbackController.getProgressSignal()}
+                  onSeek={playbackController.seek}
+                />
+              </div>
+              <div className={styles.times}>
+                <PlayerTime duration={duration} getProgress={playbackController.getProgressSignal()} />
+                <span>{formatMediaDuration(duration)}</span>
+              </div>
+            </>
+          )}
 
           <div className={styles.controls}>
             <button
@@ -451,9 +456,8 @@ const MusicPlayer = ({
   );
 };
 
-function getSourceTitle(source: PlaybackSource | undefined, isFile: boolean, isExternal: boolean) {
-  if (isFile) return 'Мои файлы';
-  if (isExternal) return 'Audius';
+function getSourceTitle(source: PlaybackSource | undefined, audioId: string) {
+  if (isExternalAudio(audioId)) return getServiceTitle(audioId);
   if (source?.type === 'savedMusic' && source.peerId !== QUEUE_PEER_ID) return 'Музыка профиля';
   if (source?.type === 'chat') return 'Музыка из чата';
   return 'Telegram';

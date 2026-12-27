@@ -1,5 +1,5 @@
 import {
-  createStore, del, entries, get, set,
+  createStore, del, entries, set,
 } from 'idb-keyval';
 import { getActions, getGlobal, setGlobal } from '../../global';
 
@@ -13,10 +13,10 @@ import { makeTrackKeyFromItem } from '../../global/selectors/audioPlayer';
 import { parseAudioMetadata } from '../../util/audio';
 import * as playbackController from '../../util/audioPlayback/playbackController';
 import { callApi } from '../../api/gramjs';
-import { EXTERNAL_MARK, registerExternalMedia } from './externalMedia';
+import { buildExternalTrack, EXTERNAL_MARK, registerExternalMedia } from './externalMedia';
 import { registerEmbeddedLyrics } from './lyrics';
 
-export type MusicSource = 'telegram' | 'audius' | 'files';
+export type MusicSource = 'telegram' | 'audius' | 'archive' | 'radio' | 'links' | 'files';
 
 export type SharedOffset = { rate?: number; id?: number; peerId?: string };
 
@@ -30,30 +30,13 @@ type StoredFile = {
   lyrics?: string;
 };
 
-type AudiusTrack = {
-  id: string;
-  title: string;
-  duration: number;
-  user?: { name?: string };
-  artwork?: Record<string, string>;
-  is_streamable?: boolean;
-  is_stream_gated?: boolean;
-};
-
 // A playlist of a peer that doesn't exist: the player takes the next and the previous tracks from it by itself
 export const QUEUE_PEER_ID = 'mirokogram-queue';
 
 const FILES = createStore('mirokogram-music', 'files');
-const LIKES = createStore('mirokogram-music-likes', 'likes');
-const LIKES_KEY = 'liked';
-const AUDIUS_URL = 'https://api.audius.co/v1';
-const APP_NAME = 'Mirokogram';
-const COVER_SIZES = [{ width: 320, height: 320, type: 'm' as const }];
 
 const coverUrls = new Map<string, Promise<string | undefined>>();
-let likedTracks: AudiusTrack[] | undefined;
 const fileUrls = new Set<string>();
-const audiusById = new Map<string, AudiusTrack>();
 
 export function playTracks(tracks: ApiAudio[], startId?: string) {
   if (!tracks.length) return;
@@ -154,48 +137,6 @@ export function getUniqueTracks(tracks: (ApiAudio | undefined)[]) {
   });
 }
 
-// Audius: an open music service, free to listen and with no account
-
-export async function loadAudiusMusic(query: string) {
-  const path = query ? `tracks/search?query=${encodeURIComponent(query)}&` : 'tracks/trending?';
-  const response = await fetch(`${AUDIUS_URL}/${path}app_name=${APP_NAME}`).catch(() => undefined);
-  if (!response?.ok) throw new Error('Audius сейчас не отвечает. Проверь интернет или попробуй с VPN.');
-  const { data } = await response.json() as { data?: AudiusTrack[] };
-  return (data || []).filter((track) => track.is_streamable !== false && !track.is_stream_gated).map(buildAudiusTrack);
-}
-
-export async function loadLikedMusic() {
-  if (!likedTracks) likedTracks = await get<AudiusTrack[]>(LIKES_KEY, LIKES).catch(() => undefined) || [];
-  return likedTracks.map(buildAudiusTrack);
-}
-
-export function getIsLiked(id: string) {
-  return Boolean(likedTracks?.some((track) => buildAudiusId(track.id) === id));
-}
-
-export async function toggleLike(id: string) {
-  await loadLikedMusic();
-  const track = audiusById.get(id);
-  if (!track) return;
-  likedTracks = getIsLiked(id) ? likedTracks!.filter((current) => current.id !== track.id) : [track, ...likedTracks!];
-  await set(LIKES_KEY, likedTracks, LIKES).catch(() => undefined);
-}
-
-function buildAudiusId(id: string) {
-  return `${EXTERNAL_MARK}a-${id}`;
-}
-
-function buildAudiusTrack(track: AudiusTrack): ApiAudio {
-  const id = buildAudiusId(track.id);
-  const { artwork } = track;
-  audiusById.set(id, track);
-  registerExternalMedia(id, {
-    audioUrl: `${AUDIUS_URL}/tracks/${encodeURIComponent(track.id)}/stream?app_name=${APP_NAME}`,
-    coverUrl: artwork?.['480x480'] || artwork?.['150x150'] || artwork?.['1000x1000'],
-  });
-  return buildExternalTrack(id, track.title, track.user?.name, track.duration, Boolean(artwork));
-}
-
 // Own files
 
 export async function loadFiles() {
@@ -253,22 +194,6 @@ function measureDuration(url: string) {
     audio.onerror = () => resolve(0);
     audio.src = url;
   });
-}
-
-function buildExternalTrack(
-  id: string, title: string, performer: string | undefined, duration: number, hasCover: boolean, size = 0,
-): ApiAudio {
-  return {
-    mediaType: 'audio',
-    id,
-    size,
-    mimeType: 'audio/mpeg',
-    fileName: title,
-    title,
-    performer,
-    duration: Math.round(duration),
-    thumbnailSizes: hasCover ? COVER_SIZES : undefined,
-  };
 }
 
 // The page shows only pictures of its own, so a cover of another site is fetched into one

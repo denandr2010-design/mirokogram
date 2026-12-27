@@ -5,6 +5,7 @@ import type { IconName } from '../../../types/icons';
 
 import buildClassName from '../../../util/buildClassName';
 import { formatMediaDuration } from '../../../util/dates/duration';
+import { isLiveAudio } from '../../../plugins/music/externalMedia';
 
 import useLastCallback from '../../../hooks/useLastCallback';
 
@@ -49,7 +50,9 @@ const TrackItem = ({
             {audio.performer || 'Неизвестный исполнитель'}
           </span>
         </span>
-        <span className={styles.duration}>{formatMediaDuration(audio.duration)}</span>
+        <span className={styles.duration}>
+          {isLiveAudio(audio.id) ? 'эфир' : formatMediaDuration(audio.duration)}
+        </span>
       </button>
       {actionIcon && (
         <button

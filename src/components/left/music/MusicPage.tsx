@@ -12,11 +12,14 @@ import buildClassName from '../../../util/buildClassName';
 import { validateFiles } from '../../../util/files';
 import { debounce } from '../../../util/schedulers';
 import { openSystemFilesDialog } from '../../../util/systemFilesDialog';
+import { EXTERNAL_MARK, LIVE_MARK } from '../../../plugins/music/externalMedia';
 import {
-  addFiles, getIsLiked, getProfileMusic, getUniqueTracks, loadAudiusMusic, loadChatMusic, loadFiles, loadLikedMusic,
-  type MusicSource, playTracks, QUEUE_PEER_ID, removeFile, searchTelegramMusic, type SharedOffset, shuffleTracks,
-  toggleLike,
+  addFiles, getProfileMusic, getUniqueTracks, loadChatMusic, loadFiles, type MusicSource, playTracks, QUEUE_PEER_ID,
+  removeFile, searchTelegramMusic, type SharedOffset, shuffleTracks,
 } from '../../../plugins/music/library';
+import {
+  countRadioPlay, getIsLiked, loadArchiveMusic, loadAudiusMusic, loadLikedMusic, loadRadio, toggleLike,
+} from '../../../plugins/music/services';
 import usePlayback from './usePlayback';
 
 import useForceUpdate from '../../../hooks/useForceUpdate';
@@ -25,6 +28,7 @@ import useLastCallback from '../../../hooks/useLastCallback';
 
 import Icon from '../../common/icons/Icon';
 import Loading from '../../ui/Loading';
+import MusicLinks from './MusicLinks';
 import MusicMiniPlayer from './MusicMiniPlayer';
 import TrackItem from './TrackItem';
 
@@ -47,11 +51,15 @@ type Section = { title?: string; tracks: ApiAudio[] };
 type Page = { sections: Section[]; nextOffset?: SharedOffset };
 
 const SOURCES: [source: MusicSource, title: string][] = [
-  ['telegram', 'Telegram'], ['audius', 'Audius'], ['files', 'Мои файлы'],
+  ['telegram', 'Telegram'], ['audius', 'Audius'], ['archive', 'Архив'], ['radio', 'Радио'], ['links', 'По ссылке'],
+  ['files', 'Мои файлы'],
 ];
 const FLOW_HINTS: Record<MusicSource, string> = {
   telegram: 'Музыка из твоих чатов вперемешку',
   audius: 'Популярное сейчас, вперемешку',
+  archive: 'Свободная музыка независимых лейблов',
+  radio: 'Случайная станция',
+  links: '',
   files: 'Твои треки вперемешку',
 };
 const SOURCE_KEY = 'mirokogram-music-source';
@@ -160,6 +168,7 @@ const MusicPage = ({
       return;
     }
     playTracks(allTracks, id);
+    countRadioPlay(id);
   });
 
   const handleFlow = useLastCallback(() => {
@@ -167,7 +176,9 @@ const MusicPage = ({
       if (source === 'files') handleAddFiles();
       return;
     }
-    playTracks(shuffleTracks(allTracks));
+    const tracks = shuffleTracks(allTracks);
+    playTracks(tracks);
+    countRadioPlay(tracks[0].id);
   });
 
   const handleAction = useLastCallback(async (id: string) => {
@@ -176,7 +187,7 @@ const MusicPage = ({
       pages.set(pageKey, await loadPage(source, query));
     } else {
       await toggleLike(id);
-      pages.delete('audius:');
+      pages.delete(`${source}:`);
       await load();
     }
     forceUpdate();
@@ -200,13 +211,6 @@ const MusicPage = ({
     <div className={styles.root}>
       <div className={buildClassName(styles.scroll, 'custom-scroll')} onScroll={handleScroll}>
         <h1 className={styles.heading}>Музыка</h1>
-        <div className={styles.search}>
-          <Icon name="search" />
-          <input value={inputValue} placeholder="Трек или исполнитель" enterKeyHint="search" onChange={handleInput} />
-          {inputValue && (
-            <button type="button" aria-label="Очистить" onClick={handleClear}><Icon name="close" /></button>
-          )}
-        </div>
         <div className={styles.sources} role="tablist">
           {SOURCES.map(([key, title]) => (
             <button
@@ -221,7 +225,16 @@ const MusicPage = ({
             </button>
           ))}
         </div>
-        {!query && (
+        {source === 'links' ? <MusicLinks /> : (
+          <div className={styles.search}>
+            <Icon name="search" />
+            <input value={inputValue} placeholder="Трек или исполнитель" enterKeyHint="search" onChange={handleInput} />
+            {inputValue && (
+              <button type="button" aria-label="Очистить" onClick={handleClear}><Icon name="close" /></button>
+            )}
+          </div>
+        )}
+        {!query && source !== 'links' && (
           <button
             type="button"
             className={buildClassName(styles.flow, isPlaying && styles.flowing)}
@@ -254,7 +267,7 @@ const MusicPage = ({
                 isPlaying={isPlaying}
                 actionIcon={getActionIcon(source, audio.id)}
                 actionTitle={source === 'files' ? 'Удалить' : 'Нравится'}
-                isActionActive={source === 'audius' && getIsLiked(audio.id)}
+                isActionActive={getIsLiked(audio.id)}
                 onPlay={handlePlay}
                 onAction={handleAction}
               />
@@ -263,7 +276,7 @@ const MusicPage = ({
         ))}
         {isLoading && !sections.length && <div className={styles.loading}><Loading /></div>}
         {error && <div className={styles.empty}>{error}</div>}
-        {!isLoading && !error && page && !allTracks.length && (
+        {source !== 'links' && !isLoading && !error && page && !allTracks.length && (
           <div className={styles.empty}>
             {query ? 'Ничего не нашлось' : source === 'files'
               ? 'Здесь будут твои песни. Они хранятся только на этом телефоне.' : 'Музыки пока нет'}
@@ -286,7 +299,7 @@ function readSource(): MusicSource {
 
 function getActionIcon(source: MusicSource, id: string) {
   if (source === 'files') return 'delete' as const;
-  if (source === 'audius') return getIsLiked(id) ? 'heart' as const : 'heart-outline' as const;
+  if (source !== 'telegram') return getIsLiked(id) ? 'heart' as const : 'heart-outline' as const;
   return undefined;
 }
 
@@ -298,8 +311,24 @@ async function loadPage(source: MusicSource, query: string): Promise<Page> {
     return { sections: [{ tracks }] };
   }
 
+  if (source === 'links') return { sections: [] };
+
+  if (source === 'radio') {
+    const [found, liked] = await Promise.all([loadRadio(query), loadLikedMusic(LIVE_MARK)]);
+    return { sections: query ? found : [{ title: 'Мне нравится', tracks: liked }, ...found] };
+  }
+
+  if (source === 'archive') {
+    const [found, liked] = await Promise.all([loadArchiveMusic(query), loadLikedMusic(`${EXTERNAL_MARK}i-`)]);
+    return {
+      sections: query ? [{ tracks: found }] : [
+        { title: 'Мне нравится', tracks: liked }, { title: 'Случайные альбомы', tracks: found },
+      ],
+    };
+  }
+
   if (source === 'audius') {
-    const [found, liked] = await Promise.all([loadAudiusMusic(query), loadLikedMusic()]);
+    const [found, liked] = await Promise.all([loadAudiusMusic(query), loadLikedMusic(`${EXTERNAL_MARK}a-`)]);
     return {
       sections: query ? [{ tracks: found }] : [
         { title: 'Мне нравится', tracks: liked }, { title: 'Популярное', tracks: found },

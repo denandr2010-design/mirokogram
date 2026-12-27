@@ -28,7 +28,7 @@
   align-items: center;
 
   height: 2.75rem;
-  margin: 0 1rem;
+  margin: 0 1rem 0.75rem;
   padding: 0 0.5rem 0 0.875rem;
   border-radius: 1.375rem;
 
@@ -70,6 +70,9 @@
 }
 
 .sources {
+  scrollbar-width: none;
+
+  overflow-x: auto;
   display: flex;
 
   margin: 0.75rem 1rem;
@@ -80,10 +83,10 @@
 }
 
 .source {
-  flex: 1;
+  flex: 1 0 auto;
 
   height: 2.125rem;
-  padding: 0;
+  padding: 0 0.875rem;
   border: 0;
   border-radius: 1.0625rem;
 
@@ -246,4 +249,75 @@
   padding: 2rem;
   color: var(--color-text-secondary);
   text-align: center;
+}
+
+.links {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.embed {
+  width: calc(100% - 2rem);
+  margin: 0.25rem 1rem;
+  border: 0;
+  border-radius: 1rem;
+
+  background-color: color-mix(in srgb, var(--color-text) 10%, var(--color-background));
+}
+
+.link {
+  display: flex;
+  align-items: center;
+
+  margin: 0 1rem;
+  padding: 0.5rem 0.5rem 0.5rem 0.875rem;
+  border-radius: 1rem;
+
+  background-color: color-mix(in srgb, var(--color-text) 7%, var(--color-background));
+
+  button {
+    padding: 0.5rem;
+    border: 0;
+
+    font: inherit;
+    color: inherit;
+
+    background: none;
+    outline: none;
+  }
+
+  :global(.icon) {
+    font-size: 1.25rem;
+    color: var(--color-text-secondary);
+  }
+}
+
+.openedLink {
+  background-color: color-mix(in srgb, var(--color-primary) 22%, var(--color-background));
+}
+
+.link .linkText {
+  overflow: hidden;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+
+  padding: 0;
+
+  text-align: start;
+
+  small {
+    overflow: hidden;
+    color: var(--color-text-secondary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.linksHint {
+  margin: 0.25rem 1.25rem;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  color: var(--color-text-secondary);
 }
