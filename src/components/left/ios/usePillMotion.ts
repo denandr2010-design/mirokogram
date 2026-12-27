@@ -3,7 +3,8 @@ import { useEffect, useRef } from '../../../lib/teact/teact';
 
 import { clamp } from '../../../util/math';
 import {
-  buildMorph, getIndexAt, getPillX, getPositionAt, getShare, getTabCenter, MORPH_DURATION, NO_TAB, type PillGeometry,
+  buildMorph, getButtonShare, getIndexAt, getPillX, getPositionAt, getShare, getTabCenter, MORPH_DURATION,
+  type PillGeometry,
 } from './pillGeometry';
 
 import useLastCallback from '../../../hooks/useLastCallback';
@@ -26,26 +27,26 @@ const MORPH_SELECTORS = {
 };
 
 export default function usePillMotion({
-  rootRef, geometry, unit, activeIndex, isUnselected, withButton, onSelect,
+  rootRef, geometry, unit, activeIndex, isButtonActive, withButton, onSelect,
 }: {
   rootRef: ElementRef<HTMLElement>;
   geometry: PillGeometry;
   unit: number;
   activeIndex: number;
-  isUnselected?: boolean;
+  isButtonActive?: boolean;
   withButton: boolean;
   onSelect: (index: number) => void;
 }) {
-  const stateRef = useRef<State>({ position: Math.max(0, activeIndex), velocity: 0 });
+  const { count, tabWidth, width } = geometry;
+  const selectedIndex = isButtonActive ? count : activeIndex;
+  const stateRef = useRef<State>({ position: Math.max(0, selectedIndex), velocity: 0 });
   const flightRef = useRef<Flight>();
-  const targetRef = useRef(Math.max(0, activeIndex));
+  const targetRef = useRef(Math.max(0, selectedIndex));
   const isHeldRef = useRef(false);
   const flyRef = useRef<((index: number) => void) | undefined>();
   const morphRef = useRef<Animation[]>();
   const handleSelect = useLastCallback(onSelect);
-  const getActiveIndex = useLastCallback(() => (isUnselected ? NO_TAB : activeIndex));
-  const getIsUnselected = useLastCallback(() => Boolean(isUnselected));
-  const { count, tabWidth, width } = geometry;
+  const getSelectedIndex = useLastCallback(() => selectedIndex);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -56,6 +57,11 @@ export default function usePillMotion({
     const tabs = [...root.querySelectorAll<HTMLElement>('[data-tab]')];
     const darkIcons = tabs.map((tab) => tab.querySelector<HTMLElement>('[data-selected-icon]'));
     const lightIcons = tabs.map((tab) => tab.querySelector<HTMLElement>('[data-icon]'));
+    const buttonParts = {
+      fill: root.querySelector<HTMLElement>('[data-button-fill]'),
+      dark: root.querySelector<HTMLElement>('[data-button-dark]'),
+      light: root.querySelector<HTMLElement>('[data-button-light]'),
+    };
     let left = 0;
     let startX = 0;
     let pointerPosition = 0;
@@ -72,9 +78,17 @@ export default function usePillMotion({
     });
     const getOpacity = (index: number, { position }: State) => clamp(getShare(index, position) * 1.6 - 0.3, 0, 1);
 
+    // The pill turns into the background of the button as it comes near
+    const getButtonOpacity = ({ position }: State) => clamp(getButtonShare(count, position) * 2 - 0.9, 0, 1);
+
     function apply(state: State) {
       stateRef.current = state;
       Object.assign(pill.style, buildPill(state));
+      const buttonOpacity = getButtonOpacity(state);
+      pill.style.opacity = String(1 - buttonOpacity);
+      if (buttonParts.fill) buttonParts.fill.style.opacity = String(buttonOpacity);
+      if (buttonParts.dark) buttonParts.dark.style.opacity = String(buttonOpacity);
+      if (buttonParts.light) buttonParts.light.style.opacity = String(1 - buttonOpacity);
       tabs.forEach((tab, index) => {
         Object.assign(tab.style, buildTab(index, state));
         const opacity = getOpacity(index, state);
@@ -113,7 +127,15 @@ export default function usePillMotion({
       states.push(settled);
 
       const options: KeyframeAnimationOptions = { duration: states.length * FRAME * 1000, easing: 'linear' };
-      const animations = [pill.animate(states.map(buildPill), options)];
+      const buttonOpacities = states.map(getButtonOpacity);
+      const shown = buttonOpacities.map((opacity) => ({ opacity }));
+      const hidden = buttonOpacities.map((opacity) => ({ opacity: 1 - opacity }));
+      const animations = [
+        pill.animate(states.map((state, i) => ({ ...buildPill(state), ...hidden[i] })), options),
+        buttonParts.fill?.animate(shown, options),
+        buttonParts.dark?.animate(shown, options),
+        buttonParts.light?.animate(hidden, options),
+      ].filter(Boolean);
       tabs.forEach((tab, i) => {
         animations.push(tab.animate(states.map((state) => buildTab(i, state)), options));
         const opacities = states.map((state) => getOpacity(i, state));
@@ -178,8 +200,8 @@ export default function usePillMotion({
       if (isCanceled) return;
       handleSelect(index);
       returnTimer = window.setTimeout(() => {
-        const active = getActiveIndex();
-        if (active === targetRef.current || isHeldRef.current || (active < 0 && !getIsUnselected())) return;
+        const active = getSelectedIndex();
+        if (active === targetRef.current || isHeldRef.current || active < 0) return;
         targetRef.current = active;
         flyTo(active);
       }, RETURN_DELAY);
@@ -189,7 +211,7 @@ export default function usePillMotion({
     const handlePointerCancel = () => release(true);
 
     flyRef.current = flyTo;
-    targetRef.current = Math.min(targetRef.current, count - 1);
+    targetRef.current = clamp(getSelectedIndex(), 0, count);
     apply({ position: targetRef.current, velocity: 0 });
     root.addEventListener('pointerdown', handlePointerDown);
     root.addEventListener('pointermove', handlePointerMove);
@@ -212,11 +234,10 @@ export default function usePillMotion({
 
   // The screen may also change without the bar, for example on the back gesture
   useEffect(() => {
-    const target = isUnselected ? NO_TAB : activeIndex;
-    if (target === targetRef.current || isHeldRef.current || (target < 0 && !isUnselected)) return;
-    targetRef.current = target;
-    flyRef.current?.(target);
-  }, [activeIndex, isUnselected, count]);
+    if (selectedIndex === targetRef.current || isHeldRef.current || selectedIndex < 0) return;
+    targetRef.current = selectedIndex;
+    flyRef.current?.(selectedIndex);
+  }, [selectedIndex]);
 
   const getWithButton = useLastCallback(() => withButton);
 

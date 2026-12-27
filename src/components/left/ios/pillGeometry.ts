@@ -18,7 +18,6 @@ const BUTTON_RADIUS = 17;
 const MORPH_STEPS = 30;
 const MORPH_BULGE = 6.5;
 const MORPH_ROOT = 72;
-const GLOW_WIDTH = 60;
 const CURVE = 0.55;
 
 export type PillGeometry = { count: number; tabWidth: number; width: number };
@@ -28,10 +27,17 @@ export function buildGeometry(count: number, available: number): PillGeometry {
   return { count, tabWidth, width: BAR_PADDING * 2 + PILL_WIDTH + tabWidth * (count - 1) };
 }
 
-export const NO_TAB = -1;
+// The button stands behind the last tab, so its position is the number of the tabs
 
-export function getPillX({ tabWidth }: PillGeometry, position: number) {
-  return BAR_PADDING + Math.max(0, position) * tabWidth;
+export function getPillX({ tabWidth, count, width }: PillGeometry, position: number) {
+  const last = BAR_PADDING + Math.min(position, count - 1) * tabWidth;
+  const buttonX = width + BUTTON_GAP - (PILL_WIDTH - BUTTON_SIZE) / 2;
+  return mix(last, buttonX, getButtonShare(count, position));
+}
+
+/** How far the pill has come from the last tab to the button */
+export function getButtonShare(count: number, position: number) {
+  return Math.max(0, position - (count - 1));
 }
 
 /** How much of the pill a tab has: 1 when it is selected */
@@ -39,10 +45,10 @@ export function getShare(index: number, position: number) {
   return Math.max(0, 1 - Math.abs(index - position));
 }
 
-export function getTabCenter({ tabWidth }: PillGeometry, index: number, position: number) {
+export function getTabCenter({ tabWidth, count }: PillGeometry, index: number, position: number) {
   const extra = PILL_WIDTH - tabWidth;
-  // Without a selected tab the width of the pill is left at both ends
-  let before = Math.max(0, -position) / 2;
+  // Once the pill has left for the button, its width stays at both ends of the bar
+  let before = getButtonShare(count, position) / 2;
   for (let i = 0; i < index; i++) before += getShare(i, position);
   return BAR_PADDING + tabWidth * (index + 0.5) + extra * (before + getShare(index, position) / 2);
 }
@@ -80,8 +86,7 @@ export function buildMorph({ width }: PillGeometry, unit: number) {
       icon: { opacity: smooth((time - 0.62) / 0.3), transform: `scale(${0.7 + 0.3 * smooth((time - 0.55) / 0.4)})` },
       drop: {
         clipPath: `path("${buildDrop(width, left, bulge, pinch, unit)}")`,
-        opacity: Math.min(1, time / 0.3) * (1 - smooth((time - 0.8) / 0.08)),
-        ...buildGlow(left, smooth((time - 0.2) / 0.5), pinch, unit),
+        opacity: Math.min(1, time / 0.3) * (1 - smooth((time - 0.72) / 0.2)),
       },
     };
   });
@@ -89,17 +94,6 @@ export function buildMorph({ width }: PillGeometry, unit: number) {
     steps.map((step) => ({ offset: step.offset, ...step[key] }))
   );
   return { stage: pick('stage'), button: pick('button'), icon: pick('icon'), drop: pick('drop') };
-}
-
-// The light spreads into the bar from the drop and leaves together with it
-function buildGlow(left: number, share: number, pinch: number, unit: number) {
-  const width = mix(GLOW_WIDTH, 6, share);
-  const start = left + mix(BUTTON_SIZE * 0.6, 4, share);
-  const px = (value: number) => `${(value * unit).toFixed(2)}px`;
-  return {
-    backgroundPosition: `${px(start - 0.5)} 0, ${px(start - width)} 0, ${px((MORPH_ROOT - CAP_RADIUS) * pinch)} 0`,
-    backgroundSize: `${px(BUTTON_SIZE * 2)} 100%, ${px(width)} 100%, 100% 100%`,
-  };
 }
 
 function buildDrop(width: number, left: number, bulge: number, pinch: number, unit: number) {

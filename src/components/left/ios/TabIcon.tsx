@@ -27,7 +27,7 @@ const PATHS: Record<string, string> = {
 
 const TabIcon = ({ name, className }: OwnProps) => {
   return (
-    <svg className={className} viewBox="0 0 24 24" aria-hidden>
+    <svg className={className} viewBox="0 0 24 24" data-name={name} aria-hidden>
       <path d={PATHS[name]} />
     </svg>
   );

@@ -12,7 +12,7 @@ import { selectCommunityPanelId } from '../../../global/selectors';
 import { IS_TAURI } from '../../../util/browser/globalEnvironment';
 import { IS_TOUCH_ENV } from '../../../util/browser/windowEnvironment';
 import buildClassName from '../../../util/buildClassName';
-import { getIsFeatureOn } from '../../../plugins/features';
+import { getHasPillTab, getIsFeatureOn } from '../../../plugins/features';
 
 import useSelector from '../../../hooks/data/useSelector';
 import useInterval from '../../../hooks/schedulers/useInterval';
@@ -20,6 +20,7 @@ import useAppLayout from '../../../hooks/useAppLayout';
 import useForumPanelRender from '../../../hooks/useForumPanelRender';
 import useLang from '../../../hooks/useLang';
 import useLastCallback from '../../../hooks/useLastCallback';
+import usePreviousDeprecated from '../../../hooks/usePreviousDeprecated';
 import useShowTransitionDeprecated from '../../../hooks/useShowTransitionDeprecated';
 import useChatSelection from './hooks/useChatSelection';
 
@@ -198,6 +199,13 @@ const LeftMain = ({
 
   const lang = useLang();
 
+  // Search fades in over the list, while the contacts are a tab next to it
+  const prevContent = usePreviousDeprecated(content);
+  const isTabChange = getIsFeatureOn('iosUi') && getHasPillTab('contacts')
+    && [content, prevContent].every((key) => (
+      key === LeftColumnContent.ChatList || key === LeftColumnContent.Contacts
+    ));
+
   return (
     <div
       id="LeftColumn-main"
@@ -215,7 +223,7 @@ const LeftMain = ({
         isFoldersSidebarShown={isFoldersSidebarShown}
       />
       <Transition
-        name={shouldSkipTransition ? 'none' : 'zoomFade'}
+        name={shouldSkipTransition ? 'none' : isTabChange ? 'slide' : 'zoomFade'}
         renderCount={TRANSITION_RENDER_COUNT}
         activeKey={content}
         shouldCleanup

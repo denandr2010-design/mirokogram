@@ -54,7 +54,7 @@ const PillTabBar = ({
     geometry,
     unit: UNIT,
     activeIndex,
-    isUnselected: isButtonActive,
+    isButtonActive,
     withButton: isButtonShown,
     onSelect: (index) => tabs[index].onClick(),
   });
@@ -75,9 +75,7 @@ const PillTabBar = ({
   return (
     <nav
       ref={rootRef}
-      className={buildClassName(
-        'ios-tab-bar', styles.root, isShown && styles.shown, isButtonActive && styles.unselected,
-      )}
+      className={buildClassName('ios-tab-bar', styles.root, isShown && styles.shown)}
       style={buildStyle(
         `width: ${geometry.width * UNIT}px`,
         `--pill-fill: ${getFeatureNumber('pillFill', PILL_FILL_DEFAULT)}%`,
@@ -117,15 +115,21 @@ const PillTabBar = ({
         {hasButton && (
           <button
             type="button"
-            className={buildClassName(styles.compose, isButtonShown && styles.ready, isButtonActive && styles.current)}
+            className={buildClassName(styles.compose, isButtonShown && styles.ready)}
             data-compose
             tabIndex={isShown && isButtonShown ? 0 : -1}
             aria-label={button === 'music' ? 'Музыка' : 'Написать сообщение'}
             aria-current={isButtonActive ? 'page' : undefined}
             onClick={onButtonClick}
           >
+            <span data-button-fill className={styles.buttonFill} />
             <span data-compose-icon className={styles.composeIcon}>
-              <TabIcon className={styles.icon} name={button} />
+              <span data-button-light className={styles.iconLayer}>
+                <TabIcon className={styles.icon} name={button} />
+              </span>
+              <span data-button-dark className={buildClassName(styles.iconLayer, styles.dark)}>
+                <TabIcon className={styles.icon} name={button} />
+              </span>
             </span>
           </button>
         )}

@@ -4,8 +4,7 @@
   --pill-color: color-mix(in srgb, var(--color-primary) 32%, #96adbd);
   --pill-ink: #0b1f2e;
   --pill-glass: rgb(4 17 28);
-  --pill-button: #70c29b;
-  --pill-ring: rgb(255 255 255 / 70%);
+  --pill-tint: color-mix(in srgb, var(--pill-glass) var(--pill-fill), transparent);
 
   touch-action: none;
   user-select: none;
@@ -37,10 +36,13 @@
     transition: none;
   }
 
+  :global(body.no-glass-effect) & {
+    --pill-fill: 94% !important;
+  }
+
   :global(html.theme-light) & {
     --pill-color: color-mix(in srgb, var(--color-primary) 42%, #fff);
     --pill-glass: rgb(255 255 255);
-    --pill-ring: rgb(0 0 0 / 35%);
   }
 }
 
@@ -62,39 +64,11 @@
 
   border-radius: 1.8125rem;
 
-  background-color: color-mix(in srgb, var(--pill-glass) var(--pill-fill), transparent);
+  background-color: var(--pill-tint);
   backdrop-filter: blur(5px) saturate(160%);
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 9%), var(--ios-glass-shadow);
 
-  // Light that breaks on the edge of thick glass
-  &::after {
-    content: "";
-
-    position: absolute;
-    inset: 0;
-
-    padding: 2px;
-    border-radius: inherit;
-
-    opacity: 0.55;
-    background:
-      conic-gradient(
-        transparent 18%,
-rgb(255 255 255 / 60%) 25%,
-transparent 33%,
-transparent 53%,
-        #ff5a4a 62%,
-transparent 70%,
-#5b7bff 77%,
-#4fe3b0 83%,
-transparent 92%
-      );
-
-    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  }
-
   :global(body.no-glass-effect) & {
-    background-color: color-mix(in srgb, var(--pill-glass) 94%, transparent);
     backdrop-filter: none;
   }
 }
@@ -110,16 +84,7 @@ transparent 92%
   left: 0;
 
   opacity: 0;
-  background-image:
-    linear-gradient(var(--pill-button), var(--pill-button)),
-    linear-gradient(
-      to left,
-      var(--pill-button),
-      color-mix(in srgb, var(--pill-button) 45%, transparent) 45%,
-      transparent
-    ),
-    linear-gradient(to left, color-mix(in srgb, var(--pill-glass) 85%, transparent) 5rem, transparent 8.25rem);
-  background-repeat: no-repeat;
+  background-color: var(--pill-tint);
 }
 
 .pill {
@@ -134,20 +99,6 @@ transparent 92%
   border-radius: 1.625rem;
 
   background-color: var(--pill-color);
-
-  transition: opacity 0.2s;
-}
-
-// The screen of the button is open, which none of the tabs has
-.unselected {
-  .pill,
-  .dark {
-    opacity: 0 !important;
-  }
-
-  .iconLayer:not(.dark) {
-    opacity: 1 !important;
-  }
 }
 
 .tab {
@@ -205,6 +156,10 @@ transparent 92%
   display: grid;
 }
 
+.composeIcon > * {
+  grid-area: 1 / 1;
+}
+
 .dark {
   color: var(--pill-ink);
   opacity: 0;
@@ -239,21 +194,88 @@ transparent 92%
   border: 0;
   border-radius: 1.0625rem;
 
-  color: var(--pill-ink);
+  color: var(--color-text);
 
   opacity: 0;
-  background-color: var(--pill-button);
+  background-color: var(--pill-tint);
+  backdrop-filter: blur(5px) saturate(160%);
   outline: none;
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 22%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 9%), var(--ios-glass-shadow);
+
+  > * {
+    grid-area: 1 / 1;
+  }
+
+  :global(body.no-glass-effect) & {
+    backdrop-filter: none;
+  }
 
   // The place of the button is animated, so it swells apart from that
   @include ios-glass.pressable(1.08);
 }
 
-.current {
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 22%), 0 0 0 2px var(--pill-ring);
+.buttonFill {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+
+  opacity: 0;
+  background-color: var(--pill-color);
 }
 
 .ready {
   pointer-events: auto;
+}
+
+// The icon of the chosen tab answers in its own way
+
+:global(body.mg-motion:not(.no-page-transitions)) .root [aria-current="page"] {
+  .icon,
+  :global(.Avatar) {
+    animation: icon-hop 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  [data-name="settings"] {
+    animation: icon-turn 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  [data-name="music"],
+  [data-name="calls"] {
+    transform-origin: 50% 15%;
+    animation: icon-swing 0.75s ease-in-out;
+  }
+}
+
+@keyframes icon-hop {
+  30% {
+    translate: 0 -0.1875rem;
+    scale: 1.2;
+  }
+
+  65% {
+    translate: 0 0.0625rem;
+    scale: 0.93;
+  }
+}
+
+@keyframes icon-turn {
+  from {
+    rotate: -120deg;
+    scale: 0.8;
+  }
+}
+
+@keyframes icon-swing {
+  20% {
+    rotate: 16deg;
+    scale: 1.14;
+  }
+
+  45% {
+    rotate: -12deg;
+  }
+
+  70% {
+    rotate: 6deg;
+  }
 }
