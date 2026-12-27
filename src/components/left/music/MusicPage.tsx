@@ -51,7 +51,7 @@ type Section = { title?: string; tracks: ApiAudio[] };
 type Page = { sections: Section[]; nextOffset?: SharedOffset };
 
 const SOURCES: [source: MusicSource, title: string][] = [
-  ['telegram', 'Telegram'], ['audius', 'Audius'], ['archive', 'Архив'], ['radio', 'Радио'], ['links', 'По ссылке'],
+  ['telegram', 'Telegram'], ['links', 'Яндекс и др.'], ['audius', 'Audius'], ['archive', 'Архив'], ['radio', 'Радио'],
   ['files', 'Мои файлы'],
 ];
 const FLOW_HINTS: Record<MusicSource, string> = {
