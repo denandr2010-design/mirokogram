@@ -14,6 +14,8 @@ import { parseAudioMetadata } from '../../util/audio';
 import * as playbackController from '../../util/audioPlayback/playbackController';
 import { callApi } from '../../api/gramjs';
 import { buildExternalTrack, EXTERNAL_MARK, registerExternalMedia } from './externalMedia';
+import { getIsSong } from './junk';
+import { rememberTrack } from './knownTracks';
 import { registerEmbeddedLyrics } from './lyrics';
 
 export type MusicSource = 'telegram' | 'audius' | 'archive' | 'radio' | 'files';
@@ -32,6 +34,9 @@ type StoredFile = {
 
 // A playlist of a peer that doesn't exist: the player takes the next and the previous tracks from it by itself
 export const QUEUE_PEER_ID = 'mirokogram-queue';
+
+const MIN_CHAT_TRACKS = 12;
+const MAX_CHAT_REQUESTS = 4;
 
 const FILES = createStore('mirokogram-music', 'files');
 
@@ -73,7 +78,7 @@ export function setQueue(tracks: ApiAudio[]) {
   setGlobal(global);
 }
 
-export function shuffleTracks(tracks: ApiAudio[]) {
+export function shuffleTracks<T>(tracks: T[]) {
   const shuffled = tracks.slice();
   for (let i = shuffled.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -84,7 +89,23 @@ export function shuffleTracks(tracks: ApiAudio[]) {
 
 // Telegram
 
-export async function loadChatMusic(query: string, offset?: SharedOffset) {
+/** Without a search ringtones, sounds and recordings are left out, unless they are asked for */
+export async function loadChatMusic(query: string, offset?: SharedOffset, withJunk = Boolean(query)) {
+  let nextOffset = offset;
+  let tracks: ApiAudio[] = [];
+  let hiddenCount = 0;
+  for (let request = 0; request < MAX_CHAT_REQUESTS && tracks.length < MIN_CHAT_TRACKS; request++) {
+    const page = await loadChatPage(query, nextOffset);
+    const shown = withJunk ? page.tracks : page.tracks.filter(getIsSong);
+    hiddenCount += page.tracks.length - shown.length;
+    tracks = getUniqueTracks([...tracks, ...shown]);
+    nextOffset = page.nextOffset;
+    if (!nextOffset) break;
+  }
+  return { tracks, hiddenCount, nextOffset };
+}
+
+async function loadChatPage(query: string, offset?: SharedOffset) {
   const offsetPeer = offset?.peerId ? selectPeer(getGlobal(), offset.peerId) : undefined;
   const result = await callApi('searchMessagesGlobal', {
     query,
@@ -104,7 +125,11 @@ export async function loadChatMusic(query: string, offset?: SharedOffset) {
   return {
     tracks: getUniqueTracks(result.messages
       .filter((message: ApiMessage) => !message.isProtected && !selectChat(global, message.chatId)?.isProtected)
-      .map((message: ApiMessage) => message.content.audio)),
+      .map((message: ApiMessage) => {
+        const { audio } = message.content;
+        if (audio) rememberTrack(audio, { chatId: message.chatId, messageId: message.id });
+        return audio;
+      })),
     nextOffset: result.messages.length && result.nextOffsetId ? {
       rate: result.nextOffsetRate, id: result.nextOffsetId, peerId: result.nextOffsetPeerId,
     } : undefined,
@@ -123,13 +148,17 @@ export async function searchTelegramMusic(query: string): Promise<ApiAudio[]> {
   if (!bot || !chat) return [];
 
   const result = await callApi('fetchInlineBotResults', { bot, chat, query });
-  return getUniqueTracks((result?.results || []).map(getInlineAudio));
+  const tracks = getUniqueTracks((result?.results || []).map(getInlineAudio));
+  tracks.forEach((track) => rememberTrack(track));
+  return tracks;
 }
 
 export function getProfileMusic() {
   const global = getGlobal();
   const music = global.currentUserId ? global.users.savedMusicByPeerId[global.currentUserId] : undefined;
-  return music ? music.ids.map((id) => music.byId[id]).filter(Boolean) : [];
+  const tracks = music ? music.ids.map((id) => music.byId[id]).filter(Boolean) : [];
+  tracks.forEach((track) => rememberTrack(track));
+  return tracks;
 }
 
 function getInlineAudio(result: ApiBotInlineResult | ApiBotInlineMediaResult) {

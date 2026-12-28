@@ -5,26 +5,36 @@ import {
 import { getActions, withGlobal } from '../../../global';
 
 import type { ApiAudio } from '../../../api/types';
-import type { IconName } from '../../../types/icons';
 
 import { requestMutation } from '../../../lib/fasterdom/fasterdom';
+import { selectCurrentMessageList, selectTabState } from '../../../global/selectors';
 import { selectPlaybackItem, selectPlaybackMedia, selectPlaybackSource } from '../../../global/selectors/audioPlayer';
 import * as playbackController from '../../../util/audioPlayback/playbackController';
+import { IS_TOUCH_ENV } from '../../../util/browser/windowEnvironment';
 import buildClassName from '../../../util/buildClassName';
+import { captureEvents, getIsBackSwipe, SwipeDirection } from '../../../util/captureEvents';
 import { validateFiles } from '../../../util/files';
 import { debounce } from '../../../util/schedulers';
 import { openSystemFilesDialog } from '../../../util/systemFilesDialog';
+import { getIsFeatureOn } from '../../../plugins/features';
 import { EXTERNAL_MARK, LIVE_MARK } from '../../../plugins/music/externalMedia';
 import {
-  addFiles, getProfileMusic, getUniqueTracks, loadChatMusic, loadFiles, type MusicSource, playTracks, QUEUE_PEER_ID,
-  removeFile, searchTelegramMusic, type SharedOffset, shuffleTracks,
+  addFiles, getUniqueTracks, loadChatMusic, loadFiles, type MusicSource, playTracks, QUEUE_PEER_ID, removeFile,
+  searchTelegramMusic, type SharedOffset, shuffleTracks,
 } from '../../../plugins/music/library';
 import {
-  countRadioPlay, getIsLiked, loadArchiveMusic, loadAudiusMusic, loadLikedMusic, loadRadio, toggleLike,
+  buildLikedAudio, getIsLiked, getLikes, loadLikes, toggleLike,
+} from '../../../plugins/music/likes';
+import { getMusicSection, openMusicSection, subscribeToMusicSection } from '../../../plugins/music/section';
+import {
+  countRadioPlay, loadArchiveMusic, loadAudiusMusic, loadRadio,
 } from '../../../plugins/music/services';
-import { getWaveState } from '../../../plugins/music/wave';
+import { getTrackKey } from '../../../plugins/music/taste';
+import { getWaveState, playLikes } from '../../../plugins/music/wave';
+import useMusicState from './useMusicState';
 import usePlayback from './usePlayback';
 
+import useAppLayout from '../../../hooks/useAppLayout';
 import useForceUpdate from '../../../hooks/useForceUpdate';
 import useHistoryBack from '../../../hooks/useHistoryBack';
 import useLastCallback from '../../../hooks/useLastCallback';
@@ -32,11 +42,11 @@ import useLastCallback from '../../../hooks/useLastCallback';
 import Icon from '../../common/icons/Icon';
 import Loading from '../../ui/Loading';
 import MusicImport from './MusicImport';
+import MusicLiked from './MusicLiked';
 import MusicLinks from './MusicLinks';
 import MusicMiniPlayer from './MusicMiniPlayer';
 import MusicTaste from './MusicTaste';
 import MusicWave from './MusicWave';
-import TrackCover from './TrackCover';
 import TrackItem from './TrackItem';
 
 import styles from './MusicPage.module.scss';
@@ -48,19 +58,20 @@ type OwnProps = {
 
 type StateProps = {
   currentUserId?: string;
-  currentAudioId?: string;
-  currentPerformer?: string;
+  currentAudio?: ApiAudio;
   isOwnQueue?: boolean;
   profileMusicCount?: number;
+  isCovered?: boolean;
 };
 
 type Section = { title?: string; tracks: ApiAudio[] };
 
-type Page = { sections: Section[]; nextOffset?: SharedOffset };
+type Page = { sections: Section[]; nextOffset?: SharedOffset; hiddenCount?: number };
 
-type Screen = MusicSource | 'yandex' | 'links' | 'taste';
+export type MusicScreen = MusicSource | 'liked' | 'yandex' | 'links' | 'taste';
 
-const TITLES: Record<Screen, string> = {
+const TITLES: Record<MusicScreen, string> = {
+  liked: 'Мне нравится',
   telegram: 'Из чатов',
   yandex: 'Яндекс Музыка',
   links: 'По ссылке',
@@ -70,16 +81,7 @@ const TITLES: Record<Screen, string> = {
   files: 'Мои файлы',
   taste: 'Мой вкус',
 };
-const SERVICES: [screen: Screen, icon: IconName, hint: string][] = [
-  ['yandex', 'heart-outline', 'Перенести свои треки'],
-  ['files', 'folder', 'Песни с телефона, играют без сети'],
-  ['radio', 'voice-chat', 'Станции со всего мира'],
-  ['audius', 'music-note', 'Новое от независимых музыкантов'],
-  ['archive', 'archive', 'Свободная музыка из Internet Archive'],
-  ['links', 'link', 'Плееры других сервисов'],
-];
-const SHELF_LIMIT = 20;
-const CHATS_LIMIT = 16;
+const LIKED_SLICE = 60;
 const SCROLL_THRESHOLD = 600;
 const SEARCH_DELAY = 450;
 const AUDIO_ACCEPT = 'audio/*,.mp3,.m4a,.flac,.wav,.ogg,.aac';
@@ -89,12 +91,16 @@ const pages = new Map<string, Page>();
 const runDebounced = debounce((callback: NoneToVoidFunction) => callback(), SEARCH_DELAY, false);
 
 const MusicPage = ({
-  isActive, currentUserId, currentAudioId, currentPerformer, isOwnQueue, profileMusicCount, onReset,
+  isActive, currentUserId, currentAudio, isOwnQueue, profileMusicCount, isCovered, onReset,
 }: OwnProps & StateProps) => {
   const { loadSavedMusic, showNotification } = getActions();
 
   const forceUpdate = useForceUpdate();
-  const [screen, setScreen] = useState<Screen>();
+  const { isMobile } = useAppLayout();
+  const [section, setSection] = useState(getMusicSection);
+  const [screen, setScreen] = useState<MusicScreen>();
+  const [isJunkShown, setIsJunkShown] = useState(false);
+  const [likedLimit, setLikedLimit] = useState(LIKED_SLICE);
   const [inputValue, setInputValue] = useState('');
   const [query, setQuery] = useState('');
   const [error, setError] = useState<string>();
@@ -103,14 +109,34 @@ const MusicPage = ({
   const requestRef = useRef('');
   const scrollRef = useRef<HTMLDivElement>();
   const inputRef = useRef<HTMLInputElement>();
+  const listRef = useRef<HTMLDivElement>();
+  useMusicState();
   const { isPlaying } = usePlayback(!isActive);
+  const currentAudioId = currentAudio?.id;
 
   const source = getSource(screen);
-  const pageKey = `${source}:${query}`;
+  const pageKey = `${source}:${query}${isJunkShown ? ':all' : ''}`;
   const page = pages.get(pageKey);
 
   useHistoryBack({ isActive, onBack: onReset });
   useHistoryBack({ isActive: isActive && Boolean(screen), onBack: () => setScreen(undefined) });
+
+  useEffect(() => subscribeToMusicSection(() => {
+    setSection(getMusicSection());
+    setScreen(undefined);
+  }), []);
+
+  // Lists of the music are closed by the swipe on their own, without leaving the music
+  useEffect(() => {
+    if (!screen || !IS_TOUCH_ENV) return undefined;
+    return captureEvents(listRef.current!, {
+      onSwipe: (e, direction, offsets) => {
+        if (direction !== SwipeDirection.Right || !getIsBackSwipe(e, offsets)) return false;
+        setScreen(undefined);
+        return true;
+      },
+    });
+  }, [screen]);
 
   useEffect(() => {
     if (isActive && currentUserId && profileMusicCount === undefined) loadSavedMusic({ userId: currentUserId });
@@ -122,7 +148,7 @@ const MusicPage = ({
     setError(undefined);
     if (!pages.has(pageKey)) setIsLoading(true);
     try {
-      pages.set(pageKey, await loadPage(source, query));
+      pages.set(pageKey, await loadPage(source, query, isJunkShown));
     } catch (err) {
       if (requestRef.current === pageKey) setError(err instanceof Error ? err.message : 'Не получилось загрузить');
     }
@@ -134,9 +160,11 @@ const MusicPage = ({
     if (isActive && source) void load();
   }, [isActive, source, pageKey, load]);
 
-  const open = useLastCallback((next?: Screen) => {
+  const open = useLastCallback((next?: MusicScreen) => {
     setInputValue('');
     setQuery('');
+    setIsJunkShown(false);
+    setLikedLimit(LIKED_SLICE);
     setScreen(next);
     requestMutation(() => {
       scrollRef.current?.scrollTo(0, 0);
@@ -163,17 +191,21 @@ const MusicPage = ({
   const handleScroll = useLastCallback(async (e: React.UIEvent<HTMLDivElement>) => {
     const { scrollHeight, scrollTop, clientHeight } = e.currentTarget;
     const current = pages.get(pageKey);
-    if (!screen || !current?.nextOffset || isLoadingMoreRef.current) return;
     if (scrollHeight - scrollTop - clientHeight > SCROLL_THRESHOLD) return;
+    if (screen === 'liked') setLikedLimit((limit) => (limit < getLikes().length ? limit + LIKED_SLICE : limit));
+    if (!screen || !current?.nextOffset || isLoadingMoreRef.current) return;
     isLoadingMoreRef.current = true;
     try {
-      const { tracks, nextOffset } = await loadChatMusic(query, current.nextOffset);
+      const { tracks, nextOffset, hiddenCount } = await loadChatMusic(
+        query, current.nextOffset, isJunkShown || undefined,
+      );
       const last = current.sections[current.sections.length - 1];
       pages.set(pageKey, {
         sections: [
           ...current.sections.slice(0, -1), { ...last, tracks: getUniqueTracks([...last.tracks, ...tracks]) },
         ],
         nextOffset,
+        hiddenCount: (current.hiddenCount || 0) + hiddenCount,
       });
       forceUpdate();
     } catch {
@@ -184,7 +216,7 @@ const MusicPage = ({
   });
 
   const sections = (page?.sections || []).filter(({ tracks }) => tracks.length);
-  const profileTracks = !screen && profileMusicCount ? getProfileMusic().slice(0, SHELF_LIMIT) : [];
+  const likes = getLikes();
   const isWave = getWaveState().isOn;
   const allTracks = getUniqueTracks(sections.flatMap(({ tracks }) => tracks));
 
@@ -198,7 +230,26 @@ const MusicPage = ({
   });
 
   const handlePlay = useLastCallback((id: string) => play(allTracks, id));
-  const handleProfilePlay = useLastCallback((id: string) => play(getProfileMusic(), id));
+
+  const handleLikedPlay = useLastCallback((id: string) => {
+    const index = likes.findIndex((track) => track.id === id);
+    if (currentAudio && getTrackKey(currentAudio) === getTrackKey(buildLikedAudio(likes[index]))) {
+      playbackController.togglePlayPause();
+      return;
+    }
+    void playLikes(likes.slice(index)).catch(() => false).then((isStarted) => {
+      if (!isStarted) showNotification({ message: 'Этот трек сейчас не находится' });
+    });
+  });
+
+  const handleLikedShuffle = useLastCallback(() => {
+    void playLikes(shuffleTracks(likes)).catch(() => undefined);
+  });
+
+  const handleUnlike = useLastCallback((id: string) => {
+    const track = likes.find((current) => current.id === id);
+    if (track) void toggleLike(buildLikedAudio(track));
+  });
 
   const handleShuffle = useLastCallback(() => {
     const tracks = shuffleTracks(allTracks);
@@ -211,9 +262,14 @@ const MusicPage = ({
       await removeFile(id);
       pages.set(pageKey, await loadPage(source, query));
     } else {
-      await toggleLike(id);
-      pages.delete(`${source}:`);
-      await load();
+      const track = allTracks.find((audio) => audio.id === id);
+      if (!track) return;
+      await toggleLike(track, getCoverUrl(id));
+      // Lists of the services begin with what is liked there
+      if (source !== 'telegram') {
+        pages.delete(`${source}:`);
+        await load();
+      }
     }
     forceUpdate();
   });
@@ -239,67 +295,46 @@ const MusicPage = ({
         audio={audio}
         isCurrent={audio.id === currentAudioId}
         isPlaying={isPlaying}
-        actionIcon={source && getActionIcon(source, audio.id)}
+        actionIcon={source && getActionIcon(source, audio)}
         actionTitle={source === 'files' ? 'Удалить' : 'Нравится'}
-        isActionActive={getIsLiked(audio.id)}
+        isActionActive={source !== 'files' && getIsLiked(audio)}
         onPlay={handlePlay}
         onAction={handleAction}
       />
     );
   }
 
-  function renderHome() {
+  function renderLikes() {
     return (
       <>
-        <header className={styles.header}>
-          <h1 className={styles.heading}>Музыка</h1>
-          <button type="button" className={styles.round} aria-label="Найти музыку" onClick={handleSearch}>
-            <Icon name="search" />
-          </button>
-        </header>
-        <MusicWave isPlaying={isPlaying} performer={currentPerformer} onTasteOpen={() => open('taste')} />
-
-        {Boolean(profileTracks.length) && (
-          <>
-            <h2 className={styles.sectionTitle}>В моём профиле</h2>
-            <div className={styles.shelf}>
-              {profileTracks.map((audio) => (
-                <button
-                  key={audio.id}
-                  type="button"
-                  className={styles.card}
-                  onClick={() => handleProfilePlay(audio.id)}
-                >
-                  <TrackCover audio={audio} className={styles.cardCover} />
-                  <span>{audio.title || audio.fileName}</span>
-                  <small>{audio.performer}</small>
-                </button>
-              ))}
-            </div>
-          </>
-        )}
-
-        {Boolean(allTracks.length) && (
-          <>
-            <button type="button" className={styles.sectionTitle} onClick={() => open('telegram')}>
-              Из чатов
-              <Icon name="next" />
+        {Boolean(likes.length) && (
+          <div className={styles.buttons}>
+            <button
+              type="button"
+              className={buildClassName(styles.button, styles.primary)}
+              onClick={handleLikedShuffle}
+            >
+              Вперемешку
             </button>
-            <div className={styles.columns}>{allTracks.slice(0, CHATS_LIMIT).map(renderTrack)}</div>
-          </>
+          </div>
         )}
-
-        <h2 className={styles.sectionTitle}>Ещё музыка</h2>
-        {SERVICES.map(([key, icon, hint]) => (
-          <button key={key} type="button" className={styles.row} onClick={() => open(key)}>
-            <Icon name={icon} />
-            <span className={styles.rowText}>
-              <span className={styles.rowTitle}>{TITLES[key]}</span>
-              <small>{hint}</small>
-            </span>
-            <Icon name="next" className={styles.chevron} />
-          </button>
-        ))}
+        {likes.slice(0, likedLimit).map((track) => {
+          const audio = buildLikedAudio(track);
+          return (
+            <TrackItem
+              key={track.id}
+              audio={audio}
+              isCurrent={Boolean(currentAudio) && getTrackKey(currentAudio) === getTrackKey(audio)}
+              isPlaying={isPlaying}
+              actionIcon="heart"
+              actionTitle="Нравится"
+              isActionActive
+              onPlay={handleLikedPlay}
+              onAction={handleUnlike}
+            />
+          );
+        })}
+        {!likes.length && <div className={styles.empty}>Поставь сердечко треку, и он появится здесь</div>}
       </>
     );
   }
@@ -323,6 +358,12 @@ const MusicPage = ({
             {tracks.map(renderTrack)}
           </div>
         ))}
+        {source === 'telegram' && !query && Boolean(page?.hiddenCount || isJunkShown) && (
+          <button type="button" className={styles.junk} onClick={() => setIsJunkShown(!isJunkShown)}>
+            {isJunkShown ? 'Спрятать рингтоны, звуки и обрывки'
+              : `Спрятано рингтонов, звуков и обрывков: ${page!.hiddenCount}. Показать`}
+          </button>
+        )}
         {isLoading && !sections.length && <div className={styles.loading}><Loading /></div>}
         {error && <div className={styles.empty}>{error}</div>}
         {!isLoading && !error && page && !allTracks.length && (
@@ -340,53 +381,93 @@ const MusicPage = ({
     );
   }
 
+  const isWaveShown = !screen && section === 'wave';
+  const isLikedShown = !screen && section === 'liked';
+
   return (
-    <div className={styles.root}>
-      <div ref={scrollRef} className={buildClassName(styles.scroll, 'custom-scroll')} onScroll={handleScroll}>
-        {screen ? (
-          <header className={styles.header}>
-            <button type="button" className={styles.round} aria-label="Назад" onClick={() => open()}>
-              <Icon name="previous" />
-            </button>
-            <h1 className={styles.screenTitle}>{query && screen === 'telegram' ? 'Поиск' : TITLES[screen]}</h1>
-          </header>
-        ) : renderHome()}
-        <div className={buildClassName(styles.search, !(screen && source) && styles.hidden)}>
-          <Icon name="search" />
-          <input
-            ref={inputRef}
-            value={inputValue}
-            placeholder={screen === 'radio' ? 'Станция или жанр' : 'Трек или исполнитель'}
-            enterKeyHint="search"
-            onChange={handleInput}
-          />
-          {inputValue && (
-            <button type="button" aria-label="Очистить" onClick={handleClear}><Icon name="close" /></button>
-          )}
-        </div>
-        {screen === 'yandex' && <MusicImport />}
-        {screen === 'links' && <MusicLinks />}
-        {screen === 'taste' && <MusicTaste />}
-        {screen && source && renderTracks()}
+    <div className={buildClassName(styles.root, Boolean(screen) && 'no-swipe-back')}>
+      <div className={buildClassName(styles.layer, styles.wave, !isWaveShown && styles.away)}>
+        <MusicWave
+          isActive={isActive && isWaveShown && !(isMobile && isCovered)}
+          onTasteOpen={() => open('taste')}
+          onSearch={handleSearch}
+        />
       </div>
-      <MusicMiniPlayer />
+      <div className={buildClassName(styles.layer, !isLikedShown && styles.away)}>
+        <MusicLiked
+          isPlaying={isPlaying}
+          currentAudio={currentAudio}
+          chatTracks={screen ? undefined : allTracks}
+          onOpen={open}
+          onSearch={handleSearch}
+          onPlay={play}
+          onLikedPlay={handleLikedPlay}
+        />
+      </div>
+      <div ref={listRef} className={buildClassName(styles.layer, styles.list, !screen && styles.closed)}>
+        <div ref={scrollRef} className={buildClassName(styles.scroll, 'custom-scroll')} onScroll={handleScroll}>
+          {screen && (
+            <header className={styles.header}>
+              <button type="button" className={styles.round} aria-label="Назад" onClick={() => open()}>
+                <Icon name="previous" />
+              </button>
+              <h1 className={styles.screenTitle}>{query && screen === 'telegram' ? 'Поиск' : TITLES[screen]}</h1>
+            </header>
+          )}
+          <div className={buildClassName(styles.search, !(screen && source) && styles.hidden)}>
+            <Icon name="search" />
+            <input
+              ref={inputRef}
+              value={inputValue}
+              placeholder={screen === 'radio' ? 'Станция или жанр' : 'Трек или исполнитель'}
+              enterKeyHint="search"
+              onChange={handleInput}
+            />
+            {inputValue && (
+              <button type="button" aria-label="Очистить" onClick={handleClear}><Icon name="close" /></button>
+            )}
+          </div>
+          {screen === 'liked' && renderLikes()}
+          {screen === 'yandex' && <MusicImport />}
+          {screen === 'links' && <MusicLinks />}
+          {screen === 'taste' && <MusicTaste />}
+          {screen && source && renderTracks()}
+        </div>
+      </div>
+      {!isWaveShown && <MusicMiniPlayer />}
+      {!getIsFeatureOn('iosUi') && (
+        <nav className={styles.sections}>
+          <button type="button" aria-pressed={isWaveShown} onClick={() => openMusicSection('wave')}>Волна</button>
+          <button type="button" aria-pressed={isLikedShown} onClick={() => openMusicSection('liked')}>
+            Понравившиеся
+          </button>
+          <button type="button" onClick={onReset}>Выход</button>
+        </nav>
+      )}
     </div>
   );
 };
 
 /** The home shows the music of the chats too */
-function getSource(screen?: Screen): MusicSource | undefined {
+function getSource(screen?: MusicScreen): MusicSource | undefined {
   if (!screen) return 'telegram';
-  return screen === 'yandex' || screen === 'links' || screen === 'taste' ? undefined : screen;
+  return screen === 'liked' || screen === 'yandex' || screen === 'links' || screen === 'taste' ? undefined : screen;
 }
 
-function getActionIcon(source: MusicSource, id: string) {
+function getActionIcon(source: MusicSource, audio: ApiAudio) {
   if (source === 'files') return 'delete' as const;
-  if (source !== 'telegram') return getIsLiked(id) ? 'heart' as const : 'heart-outline' as const;
-  return undefined;
+  return getIsLiked(audio) ? 'heart' as const : 'heart-outline' as const;
 }
 
-async function loadPage(source: MusicSource, query: string): Promise<Page> {
+function getCoverUrl(id: string) {
+  return document.querySelector<HTMLImageElement>(`[data-track-cover="${id}"] img`)?.src;
+}
+
+async function loadLikedMusic(prefix: string) {
+  return (await loadLikes()).filter(({ id }) => id.startsWith(prefix)).map(buildLikedAudio);
+}
+
+async function loadPage(source: MusicSource, query: string, withJunk?: boolean): Promise<Page> {
   if (source === 'files') {
     const needle = query.toLowerCase();
     const files = await loadFiles();
@@ -418,7 +499,7 @@ async function loadPage(source: MusicSource, query: string): Promise<Page> {
   }
 
   const [shared, everywhere] = await Promise.all([
-    loadChatMusic(query), query ? searchTelegramMusic(query).catch(() => []) : [],
+    loadChatMusic(query, undefined, withJunk || undefined), query ? searchTelegramMusic(query).catch(() => []) : [],
   ]);
   return {
     sections: [
@@ -426,6 +507,7 @@ async function loadPage(source: MusicSource, query: string): Promise<Page> {
       { title: query && 'Из чатов', tracks: shared.tracks },
     ],
     nextOffset: shared.nextOffset,
+    hiddenCount: shared.hiddenCount,
   };
 }
 
@@ -436,10 +518,10 @@ export default memo(withGlobal<OwnProps>(
     const media = selectPlaybackMedia(global, selectPlaybackItem(global));
     return {
       currentUserId,
-      currentAudioId: media?.id,
-      currentPerformer: media?.mediaType === 'audio' ? media.performer : undefined,
+      currentAudio: media?.mediaType === 'audio' ? media : undefined,
       isOwnQueue: source?.type === 'savedMusic' && source.peerId === QUEUE_PEER_ID,
       profileMusicCount: currentUserId ? global.users.savedMusicByPeerId[currentUserId]?.ids.length : undefined,
+      isCovered: Boolean(selectCurrentMessageList(global) || selectTabState(global).isAudioPlaylistModalOpen),
     };
   },
 )(MusicPage));

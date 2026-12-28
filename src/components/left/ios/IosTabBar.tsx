@@ -1,6 +1,7 @@
-import { memo } from '../../../lib/teact/teact';
+import { memo, useEffect, useMemo, useState } from '../../../lib/teact/teact';
 import { getActions, withGlobal } from '../../../global';
 
+import type { MusicSection } from '../../../plugins/music/section';
 import type { TabBarItem } from './tabBarTypes';
 import { LeftColumnContent, RightColumnContent, SettingsScreens } from '../../../types';
 
@@ -9,12 +10,16 @@ import { selectIsNewsFeedAvailable } from '../../../global/selectors/feed';
 import {
   getHasPillTab, getIsFeatureOn, getIsPillTabBar, getPillButton, getShownLayout,
 } from '../../../plugins/features';
+import { getMusicSection, openMusicSection, subscribeToMusicSection } from '../../../plugins/music/section';
 import useFeatures from './useFeatures';
 
 import useChatSelection from '../main/hooks/useChatSelection';
 
 import GlassTabBar from './GlassTabBar';
 import PillTabBar from './PillTabBar';
+
+// Wider than usual, as there are only three
+const MUSIC_TAB_WIDTH = 58;
 
 type TabState = [isActive: boolean, onClick: NoneToVoidFunction];
 
@@ -35,6 +40,7 @@ const IosTabBar = ({
 
   useFeatures();
   const isSelecting = Boolean(useChatSelection());
+  const musicTabs = useMusicTabs();
 
   if (!getIsFeatureOn('iosUi')) return undefined;
 
@@ -93,30 +99,74 @@ const IosTabBar = ({
       };
     });
 
-  const isMusic = button === 'music' && contentKey === LeftColumnContent.Music && !isChatOpen;
+  // The music has a bar of its own, which stands in the place of the usual one
+  const isMusic = contentKey === LeftColumnContent.Music;
 
   const isRootScreen = isPill
-    ? isMusic || (
+    ? (isMusic && !isProfile) || (
       tabs.some(({ isActive }) => isActive) && (isProfile || !isSettings || getIsMainSettings(settingsScreen))
     )
     : isChats || contentKey === LeftColumnContent.Calls || contentKey === LeftColumnContent.News
       || contentKey === LeftColumnContent.Music || (isSettings && getIsMainSettings(settingsScreen));
   const isShown = isRootScreen && (!isChatOpen || isProfile) && !isPanelOpen && !isSelecting;
 
-  if (!isPill) return <GlassTabBar tabs={tabs} isShown={isShown} />;
+  const isMusicBar = isMusic && !isProfile;
+
+  if (!isPill) {
+    return <GlassTabBar key={isMusicBar ? 'music' : 'main'} tabs={isMusicBar ? musicTabs : tabs} isShown={isShown} />;
+  }
 
   return (
-    <PillTabBar
-      tabs={tabs}
-      isShown={isShown}
-      isOverProfile={isProfile}
-      currentUserId={currentUserId}
-      button={button}
-      isButtonActive={isMusic}
-      onButtonClick={button === 'music' ? states.music[1] : states.contacts[1]}
-    />
+    <>
+      <PillTabBar
+        key="main"
+        tabs={tabs}
+        isShown={isShown}
+        isReplaced={isMusicBar}
+        isOverProfile={isProfile}
+        currentUserId={currentUserId}
+        button={button}
+        onButtonClick={button === 'music' ? states.music[1] : states.contacts[1]}
+      />
+      <PillTabBar
+        key="music"
+        tabs={musicTabs}
+        isShown={isShown}
+        isReplaced={!isMusicBar}
+        isFromButton
+        isDark={getMusicSection() === 'wave'}
+        maxTabWidth={MUSIC_TAB_WIDTH}
+      />
+    </>
   );
 };
+
+function useMusicTabs(): TabBarItem[] {
+  const { openLeftColumnContent } = getActions();
+  const [section, setSection] = useState<MusicSection>(getMusicSection);
+
+  useEffect(() => subscribeToMusicSection(() => setSection(getMusicSection())), []);
+
+  return useMemo(() => [
+    {
+      id: 'wave', icon: 'music', title: 'Волна', isActive: section === 'wave', onClick: () => openMusicSection('wave'),
+    },
+    {
+      id: 'liked',
+      icon: 'heart-outline',
+      title: 'Понравившиеся',
+      isActive: section === 'liked',
+      onClick: () => openMusicSection('liked'),
+    },
+    {
+      id: 'exit',
+      icon: 'logout',
+      title: 'Выход',
+      isActive: false,
+      onClick: () => openLeftColumnContent({ contentKey: undefined }),
+    },
+  ], [section]);
+}
 
 function getIsMainSettings(screen?: SettingsScreens) {
   return screen === undefined || screen === SettingsScreens.Main;

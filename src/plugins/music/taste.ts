@@ -98,7 +98,7 @@ export function removeArtist(name: string) {
 }
 
 export function blockTrack(audio: ApiAudio) {
-  taste.blocked = [getSongKey(audio.performer, audio.title || audio.fileName), ...taste.blocked].slice(0, MAX_RECENT);
+  taste.blocked = [getTrackKey(audio), ...taste.blocked].slice(0, MAX_RECENT);
   // A sample of it would count as one more skip
   sample = undefined;
   learn(audio.performer, TASTE_POINTS.disliked);
@@ -135,9 +135,11 @@ export function getTopArtists(limit = Infinity) {
     .slice(0, limit);
 }
 
-export function getIsFresh(performer: string | undefined, title: string) {
+/** With a depth only the last tracks count as heard */
+export function getIsFresh(performer: string | undefined, title: string, depth = MAX_RECENT) {
   const key = getSongKey(performer, title);
-  return !taste.recent.includes(key) && !taste.blocked.includes(key);
+  const index = taste.recent.indexOf(key);
+  return (index === -1 || index >= depth) && !taste.blocked.includes(key);
 }
 
 export function getIsBlocked(performer: string | undefined, title: string) {
@@ -149,7 +151,19 @@ export function splitArtists(performer = '') {
 }
 
 export function getSongKey(performer: string | undefined, title: string) {
-  return `${normalize(splitArtists(performer)[0] || '')}|${normalize(title.replace(EXTRA_REGEX, ''))}`;
+  return `${getMainArtist(performer)}|${normalize(title.replace(EXTRA_REGEX, ''))}`;
+}
+
+export function getTrackKey(audio: ApiAudio) {
+  return getSongKey(audio.performer, getTrackTitle(audio));
+}
+
+export function getMainArtist(performer?: string) {
+  return normalize(splitArtists(performer)[0] || '');
+}
+
+export function getTrackTitle({ title, fileName }: ApiAudio) {
+  return title || fileName;
 }
 
 export function normalize(text: string) {
@@ -176,7 +190,7 @@ function finishSample() {
   sample = undefined;
   // Leafing through the queue says nothing about the tracks passed by
   if (Date.now() - startedAt < MIN_HEARD_TIME) return;
-  const key = getSongKey(audio.performer, audio.title || audio.fileName);
+  const key = getTrackKey(audio);
   taste.recent = [key, ...taste.recent.filter((item) => item !== key)].slice(0, MAX_RECENT);
   if (share >= LISTENED_SHARE) learn(audio.performer, TASTE_POINTS.listened);
   else if (share <= SKIPPED_SHARE) learn(audio.performer, TASTE_POINTS.skipped);

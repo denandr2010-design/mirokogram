@@ -51,6 +51,23 @@
   opacity: 1;
 }
 
+// Stays where it is, `useBarSwitch` moves its parts
+.root.replaced {
+  pointer-events: none;
+  transform: translate(-50%, 0);
+  visibility: hidden;
+  opacity: 0;
+  transition: none;
+}
+
+// The wave is black in every theme
+.root.onDark,
+:global(html.theme-light) .root.onDark {
+  --color-text: #fff;
+  --pill-color: color-mix(in srgb, var(--color-primary) 32%, #96adbd);
+  --pill-glass: rgb(4 17 28);
+}
+
 .stage {
   will-change: transform;
   position: absolute;

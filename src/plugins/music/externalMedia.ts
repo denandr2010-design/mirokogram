@@ -14,6 +14,7 @@ const SERVICE_TITLES: Record<string, string> = {
   a: 'Audius', i: 'Архив свободной музыки', r: 'Радио', f: 'Мои файлы',
 };
 const mediaById = new Map<string, ExternalMedia>();
+const coverUrlsById = new Map<string, string>();
 
 export function isExternalAudio(id: string) {
   return id.startsWith(EXTERNAL_MARK);
@@ -21,6 +22,15 @@ export function isExternalAudio(id: string) {
 
 export function registerExternalMedia(id: string, media: ExternalMedia) {
   mediaById.set(id, media);
+}
+
+/** A picture kept on the device for a track of Telegram */
+export function registerCover(id: string, cover: Blob) {
+  if (!coverUrlsById.has(id)) coverUrlsById.set(id, URL.createObjectURL(cover));
+}
+
+export function getRegisteredCover(id: string) {
+  return coverUrlsById.get(id);
 }
 
 export function getExternalMediaUrl(mediaHash: string) {

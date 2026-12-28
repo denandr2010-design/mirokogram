@@ -8,18 +8,27 @@ import * as playbackController from '../../util/audioPlayback/playbackController
 import { createCallbackManager } from '../../util/callbacks';
 import { pause } from '../../util/schedulers';
 import { EXTERNAL_MARK, isLiveAudio } from './externalMedia';
+import { findByArtist, findSong, search } from './finder';
+import { getIsForWave } from './junk';
 import {
-  getProfileMusic, getQueue, loadChatMusic, playTracks, QUEUE_PEER_ID, searchTelegramMusic, setQueue, shuffleTracks,
+  getProfileMusic, getQueue, loadChatMusic, playTracks, QUEUE_PEER_ID, setQueue, type SharedOffset,
 } from './library';
-import { loadAudiusMusic, loadLikedMusic } from './services';
+import { getLikes, type LikedTrack, loadLikes, resolveLike } from './likes';
+import { loadArchiveMusic, loadAudiusMusic } from './services';
+import { getArtistTags, loadSimilarArtists } from './similar';
 import {
-  getIsBlocked, getIsFresh, getSongKey, getTaste, getTopArtists, initTaste, learn, loadTaste, markSeeded, normalize,
-  splitArtists, TASTE_POINTS,
+  getIsBlocked, getIsFresh, getMainArtist, getTaste, getTopArtists, getTrackKey, getTrackTitle, initTaste, learn,
+  loadTaste, markSeeded, normalize, splitArtists, TASTE_POINTS,
 } from './taste';
 
-// A queue that never ends: it is filled further while its last tracks play
+// A queue that never ends: it is filled further while its last tracks play. A station says where its tracks come from,
+// and the taste says which of them
 
-export type WaveMode = 'mixed' | 'favorite' | 'new';
+export type Station = { kind: 'mixed' | 'favorite' | 'new' | 'chats' | 'open' } | { kind: 'style'; artist: string };
+
+type SourceKey = 'loved' | 'liked' | 'imported' | 'similar' | 'nearby' | 'chats' | 'open';
+
+type Found = { tracks: ApiAudio[]; reason: string };
 
 type FeedKind = 'wave' | 'songs';
 
@@ -37,27 +46,59 @@ const AHEAD_COUNT = 4;
 const KEPT_BEHIND = 30;
 const RETRY_DELAY = 15000;
 const START_TIMEOUT = 25000;
-const BATCH_SIZE = 6;
-const MAX_ATTEMPTS = 14;
-const SONG_SHARE = 0.4;
-const NEW_SHARE = 0.3;
+// The first track plays as soon as it is found
+const FIRST_BATCH_SIZE = 1;
+const BATCH_SIZE = 5;
+const MAX_ATTEMPTS = 16;
 const KNOWN_SCORE = 1.5;
 const LOVED_SCORE = 0.5;
+const DISLIKED_SCORE = -1;
 const RECENT_ARTISTS = 3;
 const SONGS_BATCH = 3;
 const MAX_FAILED_SONGS = 6;
 const SEARCH_INTERVAL = 250;
 const UPCOMING_LIMIT = 12;
+const MAX_CHAT_PAGES = 12;
+const TAGGED_ARTISTS = 12;
+const ARCHIVE_SHARE = 0.25;
+// Loved songs come back sooner than all the others
+const LIKED_REST_SHARE = 0.6;
+const MAX_LIKED_REST = 150;
+// Artists at the top of the list are closer to the one it is made for
+const CLOSENESS = 1.6;
+
+const SOURCES: Record<SourceKey, (station: Station) => Promise<Found | undefined>> = {
+  loved: findLoved,
+  liked: findLiked,
+  imported: findImported,
+  similar: findSimilar,
+  nearby: findNearby,
+  chats: findInChats,
+  open: findOpen,
+};
+const WEIGHTS: Record<Station['kind'], Partial<Record<SourceKey, number>>> = {
+  mixed: {
+    loved: 32, liked: 14, imported: 10, similar: 26, nearby: 6, chats: 6, open: 6,
+  },
+  favorite: { liked: 50, loved: 32, imported: 18 },
+  new: { similar: 62, nearby: 18, open: 20 },
+  chats: { chats: 1 },
+  open: { open: 1 },
+  style: { loved: 40, similar: 60 },
+};
 
 const listeners = createCallbackManager();
-const searches = new Map<string, Promise<ApiAudio[]>>();
+const reasons = new Map<string, string>();
 
 let feed: Feed | undefined;
-let mode: WaveMode = 'mixed';
+let station: Station = { kind: 'mixed' };
 let startId = 0;
 let startingKind: FeedKind | undefined;
 let lastArtists: string[] = [];
 let retryTimer: number | undefined;
+let chatTracks: ApiAudio[] = [];
+let chatOffset: SharedOffset | undefined;
+let chatPagesCount = 0;
 
 export function initWave() {
   initTaste();
@@ -72,38 +113,48 @@ export function subscribeToWave(callback: NoneToVoidFunction) {
 }
 
 export function getWaveState() {
-  return { mode, isOn: getIsCurrent() && feed!.kind === 'wave', isStarting: startingKind === 'wave' };
+  return { station, isOn: getIsCurrent() && feed!.kind === 'wave', isStarting: startingKind === 'wave' };
 }
 
-export async function startWave() {
+export function getStationKey(current: Station) {
+  return current.kind === 'style' ? `style:${normalize(current.artist)}` : current.kind;
+}
+
+/** Why the wave has chosen the track */
+export function getWaveReason(id: string) {
+  return reasons.get(id);
+}
+
+export function startWave(next: Station = station) {
+  station = next;
   lastArtists = [];
-  return start('wave', loadWaveBatch);
-}
-
-/** The current track plays on, only what follows it changes */
-export function setWaveMode(nextMode: WaveMode) {
-  mode = nextMode;
-  if (feed?.kind === 'wave' && getIsCurrent()) {
-    const tracks = feed.tracks.slice(0, getPosition(feed) + 1);
-    // A new feed, so that a batch on its way for the previous mode is dropped
-    feed = { ...feed, tracks, isLoading: false };
-    setQueue(tracks);
-    void fill();
-  }
-  listeners.runCallbacks();
+  let limit = FIRST_BATCH_SIZE;
+  return start('wave', () => {
+    const size = limit;
+    limit = BATCH_SIZE;
+    return loadWaveBatch(next, size);
+  });
 }
 
 /** Plays the songs of a moved list one after another and looks each of them up shortly before its turn */
 export function playSongs(songs: ImportedSong[]) {
+  return playInOrder(songs, findSong);
+}
+
+export function playLikes(tracks: LikedTrack[]) {
+  return playInOrder(tracks, resolveLike);
+}
+
+function playInOrder<T>(items: T[], find: (item: T) => Promise<ApiAudio | undefined>) {
   let index = 0;
   return start('songs', async () => {
-    if (index >= songs.length) return undefined;
+    if (index >= items.length) return undefined;
     // The first one plays as soon as it is found
     const limit = index ? SONGS_BATCH : 1;
     const found: ApiAudio[] = [];
     let failedCount = 0;
-    while (index < songs.length && found.length < limit && failedCount < MAX_FAILED_SONGS) {
-      const track = await findSong(songs[index]);
+    while (index < items.length && found.length < limit && failedCount < MAX_FAILED_SONGS) {
+      const track = await find(items[index]);
       index += 1;
       if (track) found.push(track);
       else failedCount += 1;
@@ -193,25 +244,38 @@ function getIsCurrent() {
   return queue.length === feed.tracks.length && queue.every(({ id }, index) => id === feed!.tracks[index].id);
 }
 
-async function loadWaveBatch() {
+async function loadWaveBatch(current: Station, size: number) {
   await seed();
   const batch: ApiAudio[] = [];
   const queue = feed?.kind === 'wave' ? feed.tracks : [];
-  const keys = new Set(queue.map(getTrackKey));
+  const seenKeys = new Set(queue.map(getTrackKey));
   const closeKeys = new Set(queue.slice(-UPCOMING_LIMIT).map(getTrackKey));
+  // A source without anything new isn't asked again for this batch
+  const emptySources = new Set<SourceKey>();
   let failure: Error | undefined;
 
-  for (let attempt = 0; attempt < MAX_ATTEMPTS && batch.length < BATCH_SIZE; attempt++) {
+  for (let attempt = 0; attempt < MAX_ATTEMPTS && batch.length < size; attempt++) {
+    const keys = getSourceKeys(current).filter((key) => !emptySources.has(key));
     // A narrow taste runs out of unheard tracks, then heard ones come again
-    const canRepeat = attempt > MAX_ATTEMPTS / 2;
+    const canRepeat = attempt > MAX_ATTEMPTS / 2 || !keys.length;
+    const source = pickSource(current, keys.length ? keys : getSourceKeys(current));
+    if (!source) break;
     try {
-      const track = await pickTrack(canRepeat ? closeKeys : keys, canRepeat);
-      if (!track) continue;
+      const found = await SOURCES[source](current);
+      const track = found && pickRandom(found.tracks.filter((item) => (
+        getIsFine(item, canRepeat ? closeKeys : seenKeys, canRepeat, source)
+      )));
+      if (!track) {
+        if (!canRepeat) emptySources.add(source);
+        continue;
+      }
       batch.push(track);
-      keys.add(getTrackKey(track));
+      reasons.set(track.id, found.reason);
+      seenKeys.add(getTrackKey(track));
       closeKeys.add(getTrackKey(track));
-      lastArtists = [getMainArtist(track), ...lastArtists].slice(0, RECENT_ARTISTS);
+      lastArtists = [getMainArtist(track.performer), ...lastArtists].slice(0, RECENT_ARTISTS);
     } catch (err) {
+      emptySources.add(source);
       failure = err as Error;
     }
   }
@@ -219,50 +283,108 @@ async function loadWaveBatch() {
   return batch;
 }
 
-async function pickTrack(keys: Set<string>, canRepeat: boolean) {
-  const isNew = mode === 'new' || (mode === 'mixed' && Math.random() < NEW_SHARE);
-  const getIsFine = (track: ApiAudio) => {
-    const title = getTitle(track);
-    return !keys.has(getTrackKey(track)) && !isLiveAudio(track.id) && !getIsBlocked(track.performer, title)
-      && (canRepeat || getIsFresh(track.performer, title));
-  };
-  const getIsRested = (track: ApiAudio) => canRepeat || !lastArtists.includes(getMainArtist(track));
-
-  if (isNew) {
-    const tracks = (await loadUnknownTracks()).filter((track) => getIsFine(track) && getIsRested(track));
-    if (tracks.length) return pickRandom(tracks);
-    if (mode === 'new' && !canRepeat) return undefined;
-  }
-
-  const { songs } = getTaste();
-  if (songs.length && Math.random() < SONG_SHARE) {
-    const song = pickRandom(songs.filter(({ artist, title }) => getIsFresh(artist, title))) || pickRandom(songs);
-    const track = song && await findSong(song);
-    if (track && getIsFine(track) && getIsRested(track)) return track;
-  }
-
-  const artists = getTopArtists().filter(({ name }) => canRepeat || !lastArtists.includes(normalize(name)));
-  const loved = artists.filter(({ score }) => score >= LOVED_SCORE);
-  const artist = pickWeighted(loved.length ? loved : artists);
-  if (!artist) return pickRandom((await loadOwnTracks()).filter(getIsFine));
-  const found = await findByArtist(artist.name);
-  found.forEach(({ performer }) => learnFeatured(performer));
-  return pickRandom(found.filter(getIsFine));
+function getIsFine(track: ApiAudio, keys: Set<string>, canRepeat: boolean, source: SourceKey) {
+  const title = getTrackTitle(track);
+  if (keys.has(getTrackKey(track)) || isLiveAudio(track.id) || !getIsForWave(track)) return false;
+  if (getIsBlocked(track.performer, title)) return false;
+  if (canRepeat) return true;
+  const rested = station.kind === 'style' ? lastArtists.slice(0, 1) : lastArtists;
+  if (rested.includes(getMainArtist(track.performer))) return false;
+  return getIsFresh(track.performer, title, source === 'liked' ? getLikedRest() : undefined);
 }
 
-// Those who sing with the loved ones come first, then whatever the search finds next to them
-async function loadUnknownTracks() {
-  const { artists } = getTaste();
-  const unknown = Object.values(artists).filter(({ score }) => score > 0 && score < KNOWN_SCORE);
-  const guest = pickRandom(unknown);
-  if (guest && Math.random() < 0.6) return findByArtist(guest.name);
+function getSourceKeys(current: Station) {
+  return Object.keys(WEIGHTS[current.kind]) as SourceKey[];
+}
 
-  const known = pickWeighted(getTopArtists());
-  const nearby = known ? await search(known.name) : await loadOwnTracks();
-  return nearby.filter(({ performer }) => {
-    const score = artists[normalize(splitArtists(performer)[0] || '')]?.score || 0;
+function pickSource(current: Station, keys: SourceKey[]) {
+  return pickWeighted(keys.map((key) => ({ key, weight: WEIGHTS[current.kind][key]! })), ({ weight }) => weight)?.key;
+}
+
+async function findLoved(current: Station) {
+  const name = current.kind === 'style' ? current.artist : pickLoved();
+  if (!name) return undefined;
+  const tracks = await findByArtist(name);
+  tracks.forEach(({ performer }) => learnFeatured(performer));
+  return { tracks, reason: current.kind === 'style' ? `В стиле ${name}` : `Тебе нравится ${name}` };
+}
+
+async function findLiked() {
+  const likes = await loadLikes().then(getLikes);
+  const rest = getLikedRest();
+  const like = pickRandom(likes.filter(({ performer, title }) => getIsFresh(performer, title, rest)))
+    || pickRandom(likes);
+  const track = like && await resolveLike(like);
+  return track && { tracks: [track], reason: 'Из понравившихся' };
+}
+
+async function findImported() {
+  const { songs } = getTaste();
+  const song = pickRandom(songs.filter(({ artist, title }) => getIsFresh(artist, title))) || pickRandom(songs);
+  const track = song && await findSong(song);
+  return track && { tracks: [track], reason: 'Из твоей Яндекс Музыки' };
+}
+
+async function findSimilar(current: Station) {
+  const base = current.kind === 'style' ? current.artist : pickLoved();
+  if (!base) return undefined;
+  const { artists } = getTaste();
+  const maxScore = current.kind === 'new' ? KNOWN_SCORE : Infinity;
+  const names = (await loadSimilarArtists(base)).filter((name) => {
+    const score = artists[normalize(name)]?.score || 0;
+    return score > DISLIKED_SCORE && score < maxScore;
+  });
+  const name = names[Math.floor(Math.random() ** CLOSENESS * names.length)];
+  if (!name) return findNearby(current);
+  return { tracks: await findByArtist(name), reason: `Похоже на ${base}` };
+}
+
+// Those who sing with the loved ones, and whatever the search finds next to them
+async function findNearby(current: Station) {
+  const { artists } = getTaste();
+  const guest = current.kind === 'style' ? undefined
+    : pickRandom(Object.values(artists).filter(({ score }) => score > 0 && score < KNOWN_SCORE));
+  if (guest && Math.random() < 0.5) {
+    return { tracks: await findByArtist(guest.name), reason: 'Поёт вместе с теми, кого ты слушаешь' };
+  }
+
+  const known = current.kind === 'style' ? current.artist : pickLoved();
+  if (!known) return undefined;
+  const tracks = (await search(known)).filter(({ performer }) => {
+    const score = artists[getMainArtist(performer)]?.score || 0;
     return performer && score >= 0 && score < KNOWN_SCORE;
   });
+  return { tracks, reason: `Рядом с ${known}` };
+}
+
+async function findInChats() {
+  const hasFresh = chatTracks.some(({ performer, title, fileName }) => getIsFresh(performer, title || fileName));
+  if (!chatPagesCount || (!hasFresh && chatOffset && chatPagesCount < MAX_CHAT_PAGES)) {
+    const { tracks, nextOffset } = await loadChatMusic('', chatOffset);
+    chatTracks = [...chatTracks, ...tracks];
+    chatOffset = nextOffset;
+    chatPagesCount += 1;
+  }
+  const { artists } = getTaste();
+  const tracks = [...getProfileMusic(), ...chatTracks].filter(({ performer }) => (
+    (artists[getMainArtist(performer)]?.score || 0) > DISLIKED_SCORE
+  ));
+  return { tracks, reason: 'Из твоих чатов' };
+}
+
+// Independent music, by the genres of the loved artists as soon as they are known
+async function findOpen() {
+  const tag = pickRandom(getTopArtists(TAGGED_ARTISTS).flatMap(({ name }) => getArtistTags(name))) || '';
+  const isArchive = Math.random() < ARCHIVE_SHARE;
+  const tracks = await (isArchive ? loadArchiveMusic(tag) : loadAudiusMusic(tag));
+  return { tracks, reason: `Свободная музыка${tag && `: ${tag}`}` };
+}
+
+function pickLoved() {
+  const artists = getTopArtists().filter(({ name }) => !lastArtists.includes(normalize(name)));
+  const loved = artists.filter(({ score }) => score >= LOVED_SCORE);
+  // The root keeps a single favourite from filling the whole wave
+  return pickWeighted(loved.length ? loved : artists, ({ score }) => Math.sqrt(score))?.name;
 }
 
 function learnFeatured(performer?: string) {
@@ -274,57 +396,23 @@ function learnFeatured(performer?: string) {
 async function seed() {
   await loadTaste();
   if (getTaste().isSeeded) return;
-  const [chats, liked] = await Promise.all([
-    loadChatMusic('').then(({ tracks }) => tracks).catch(() => undefined),
-    loadLikedMusic(EXTERNAL_MARK).catch(() => []),
+  const [chats, likes] = await Promise.all([
+    loadChatMusic('').then(({ tracks }) => tracks).catch(() => undefined), loadLikes(),
   ]);
   getProfileMusic().forEach(({ performer }) => learn(performer, TASTE_POINTS.ownMusic));
-  liked.forEach(({ id, performer }) => !isLiveAudio(id) && learn(performer, TASTE_POINTS.liked));
+  likes.forEach(({ id, performer }) => (
+    id.startsWith(EXTERNAL_MARK) && !isLiveAudio(id) && learn(performer, TASTE_POINTS.liked)
+  ));
   chats?.forEach(({ performer }) => learn(performer, TASTE_POINTS.chatMusic));
   if (chats) markSeeded();
 }
 
-async function loadOwnTracks() {
-  const { tracks } = await loadChatMusic('');
-  return shuffleTracks([...getProfileMusic(), ...tracks]);
+function getLikedRest() {
+  return Math.min(MAX_LIKED_REST, Math.floor(getLikes().length * LIKED_REST_SHARE));
 }
 
-async function findByArtist(name: string) {
-  const key = normalize(name);
-  const isBy = ({ performer }: ApiAudio) => normalize(performer || '').includes(key);
-  const found = (await search(name)).filter(isBy);
-  if (found.length) return found;
-  return (await loadAudiusMusic(name).catch(() => [])).filter(isBy);
-}
-
-async function findSong({ artist, title }: ImportedSong) {
-  const [mainArtist] = splitArtists(artist);
-  const key = getSongKey(artist, title);
-  const found = await search(`${mainArtist || artist} ${title}`);
-  return found.find((track) => getTrackKey(track) === key)
-    || found.find((track) => {
-      const [performer, name] = [normalize(track.performer || ''), normalize(getTitle(track))];
-      const [, wantedTitle] = key.split('|');
-      return performer.includes(normalize(mainArtist || artist)) && Boolean(wantedTitle) && name.includes(wantedTitle);
-    });
-}
-
-// The chats of the user answer where the common search of Telegram is not available
-function search(query: string) {
-  let promise = searches.get(query);
-  if (!promise) {
-    promise = searchTelegramMusic(query).catch(() => []).then(async (found) => (
-      found.length ? found : (await loadChatMusic(query)).tracks
-    ));
-    searches.set(query, promise);
-    promise.catch(() => searches.delete(query));
-  }
-  return promise;
-}
-
-function pickWeighted<T extends { score: number }>(items: T[]) {
-  // The root keeps a single favourite from filling the whole wave
-  const weights = items.map(({ score }) => Math.sqrt(score));
+function pickWeighted<T>(items: T[], getWeight: (item: T) => number) {
+  const weights = items.map(getWeight);
   let left = Math.random() * weights.reduce((sum, weight) => sum + weight, 0);
   return items.find((_, index) => {
     left -= weights[index];
@@ -334,16 +422,4 @@ function pickWeighted<T extends { score: number }>(items: T[]) {
 
 function pickRandom<T>(items: T[]): T | undefined {
   return items[Math.floor(Math.random() * items.length)];
-}
-
-function getTrackKey(track: ApiAudio) {
-  return getSongKey(track.performer, getTitle(track));
-}
-
-function getMainArtist({ performer }: ApiAudio) {
-  return normalize(splitArtists(performer)[0] || '');
-}
-
-function getTitle({ title, fileName }: ApiAudio) {
-  return title || fileName;
 }

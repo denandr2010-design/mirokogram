@@ -3,7 +3,7 @@ import { useEffect, useState } from '../../lib/teact/teact';
 import type { ApiAudio } from '../../api/types';
 
 import { getMediaHash } from '../../global/helpers';
-import { getExternalMediaUrl, isExternalAudio } from './externalMedia';
+import { getExternalMediaUrl, getRegisteredCover, isExternalAudio } from './externalMedia';
 import { loadExternalCover } from './library';
 
 import useMedia from '../../hooks/useMedia';
@@ -11,7 +11,8 @@ import useMedia from '../../hooks/useMedia';
 export default function useTrackCover(audio?: ApiAudio) {
   const hash = audio && getMediaHash(audio, 'pictogram');
   const isExternal = Boolean(audio && isExternalAudio(audio.id));
-  const telegramCover = useMedia(!isExternal && hash);
+  const registeredCover = audio && getRegisteredCover(audio.id);
+  const telegramCover = useMedia(!isExternal && !registeredCover && hash);
   const [externalCover, setExternalCover] = useState<{ hash: string; url?: string }>();
 
   useEffect(() => {
@@ -26,6 +27,6 @@ export default function useTrackCover(audio?: ApiAudio) {
     };
   }, [isExternal, hash]);
 
-  if (!isExternal) return telegramCover;
+  if (!isExternal) return registeredCover || telegramCover;
   return externalCover?.hash === hash ? externalCover?.url : undefined;
 }

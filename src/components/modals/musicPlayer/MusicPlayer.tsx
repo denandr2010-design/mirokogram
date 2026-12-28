@@ -17,15 +17,16 @@ import buildClassName from '../../../util/buildClassName';
 import { formatMediaDuration } from '../../../util/dates/duration';
 import { getCoverColor } from '../../../plugins/music/coverColor';
 import { getServiceTitle, isExternalAudio, isLiveAudio } from '../../../plugins/music/externalMedia';
+import { rememberTrack } from '../../../plugins/music/knownTracks';
 import { QUEUE_PEER_ID } from '../../../plugins/music/library';
+import { getIsLiked, toggleLike } from '../../../plugins/music/likes';
 import { type PlaylistTrack, selectFollowingTracks, selectPlaylistTrack } from '../../../plugins/music/playlist';
-import { getIsLiked, toggleLike } from '../../../plugins/music/services';
-import { blockTrack, learn, splitArtists, TASTE_POINTS } from '../../../plugins/music/taste';
+import { blockTrack, splitArtists } from '../../../plugins/music/taste';
 import useTrackCover from '../../../plugins/music/useTrackCover';
 import { getWaveState } from '../../../plugins/music/wave';
+import useMusicState from '../../left/music/useMusicState';
 import usePlayback from '../../left/music/usePlayback';
 
-import useForceUpdate from '../../../hooks/useForceUpdate';
 import useHistoryBack from '../../../hooks/useHistoryBack';
 import useLastCallback from '../../../hooks/useLastCallback';
 import useShowTransitionDeprecated from '../../../hooks/useShowTransitionDeprecated';
@@ -78,7 +79,7 @@ const MusicPlayer = ({
   const sheetRef = useRef<HTMLDivElement>();
   const reelRef = useRef<HTMLDivElement>();
   const isSwitchingRef = useRef(false);
-  const forceUpdate = useForceUpdate();
+  useMusicState();
   const [isLyricsOpen, setIsLyricsOpen] = useState(false);
   const [isLyricsExpanded, setIsLyricsExpanded] = useState(false);
   const [color, setColor] = useState('#241b3a');
@@ -251,15 +252,14 @@ const MusicPlayer = ({
     setAudioPlayerOrderMode({ orderMode: orderMode === 'shuffle' ? 'default' : 'shuffle' });
   });
 
-  const handleLike = useLastCallback(async () => {
+  const handleLike = useLastCallback(() => {
     if (!isExternal) {
-      if (!isLiked) learn(audio!.performer, TASTE_POINTS.liked);
-      toggleMusicInProfile({ audio: audio! });
-      return;
+      rememberTrack(audio!, canShare && message ? { chatId: message.chatId, messageId: message.id } : undefined);
     }
-    await toggleLike(audio!.id);
-    forceUpdate();
+    void toggleLike(audio!, coverUrl);
   });
+
+  const handleProfile = useLastCallback(() => toggleMusicInProfile({ audio: audio! }));
 
   const handlePlayQueued = useLastCallback((id: string) => {
     const track = following.find((current: PlaylistTrack) => current.audio.id === id);
@@ -288,9 +288,9 @@ const MusicPlayer = ({
 
   if (!shouldRender || !audio) return undefined;
 
-  const isFile = isExternal && audio.id.startsWith('mgxf');
   const canShare = !isExternal && !message?.isProtected;
-  const isLiked = isExternal ? getIsLiked(audio.id) : Boolean(savedMusicById?.[audio.id]);
+  const isLiked = getIsLiked(audio);
+  const isInProfile = Boolean(savedMusicById?.[audio.id]);
 
   return (
     <Portal>
@@ -346,18 +346,15 @@ const MusicPlayer = ({
               <div className={styles.title}>{audio.title || audio.fileName}</div>
               <div className={styles.artist}>{audio.performer || 'Неизвестный исполнитель'}</div>
             </div>
-            {!isFile && (
-              <button
-                type="button"
-                className={buildClassName(styles.round, isLiked && styles.liked)}
-                aria-label={isExternal ? 'Нравится' : 'Музыка в профиле'}
-                aria-pressed={isLiked}
-                disabled={!isExternal && (!savedMusicById || message?.isProtected)}
-                onClick={handleLike}
-              >
-                <Icon name={isLiked ? 'heart' : 'heart-outline'} />
-              </button>
-            )}
+            <button
+              type="button"
+              className={buildClassName(styles.round, isLiked && styles.liked)}
+              aria-label="Нравится"
+              aria-pressed={isLiked}
+              onClick={handleLike}
+            >
+              <Icon name={isLiked ? 'heart' : 'heart-outline'} />
+            </button>
           </div>
 
           {isLiveAudio(audio.id) ? <div className={styles.live}>Прямой эфир</div> : (
@@ -456,6 +453,17 @@ const MusicPlayer = ({
                   <Icon name="download" />
                   Скачать
                 </button>
+                {savedMusicById && (
+                  <button
+                    type="button"
+                    className={buildClassName(styles.pill, isInProfile && styles.pressed)}
+                    aria-pressed={isInProfile}
+                    onClick={handleProfile}
+                  >
+                    <Icon name="profile-music" />
+                    {isInProfile ? 'В профиле' : 'В профиль'}
+                  </button>
+                )}
               </>
             )}
           </div>

@@ -1,13 +1,10 @@
-import { createStore, get, set } from 'idb-keyval';
-
 import type { ApiAudio } from '../../api/types';
 
 import { buildExternalTrack, EXTERNAL_MARK, LIVE_MARK, registerExternalMedia } from './externalMedia';
-import { learn, TASTE_POINTS } from './taste';
 
 // Open music services: free to listen, with no account and no key
 
-type ServiceTrack = {
+export type ServiceTrack = {
   id: string;
   title: string;
   performer?: string;
@@ -16,7 +13,7 @@ type ServiceTrack = {
   coverUrl?: string;
 };
 
-type AudiusTrack = {
+export type AudiusTrack = {
   id: string;
   title: string;
   duration: number;
@@ -53,10 +50,6 @@ type RadioStation = {
   hls?: number;
 };
 
-const LIKES = createStore('mirokogram-music-likes', 'likes');
-const AUDIUS_LIKES_KEY = 'liked';
-const LIKES_KEY = 'likedTracks';
-
 const AUDIUS_URL = 'https://api.audius.co/v1';
 const APP_NAME = 'Mirokogram';
 
@@ -72,7 +65,6 @@ const RADIO_LIMIT = 40;
 const RADIO_FORMATS = new Set(['MP3', 'AAC', 'AAC+']);
 
 const tracksById = new Map<string, ServiceTrack>();
-let likedTracks: ServiceTrack[] | undefined;
 let radioUrlPromise: Promise<string> | undefined;
 
 export async function loadAudiusMusic(query: string) {
@@ -114,38 +106,18 @@ export function countRadioPlay(id: string) {
   void getRadioUrl().then((url) => fetch(`${url}/json/url/${id.slice(LIVE_MARK.length)}`)).catch(() => undefined);
 }
 
-export async function loadLikedMusic(prefix: string) {
-  if (!likedTracks) {
-    const [saved, audius] = await Promise.all([
-      get<ServiceTrack[]>(LIKES_KEY, LIKES), get<AudiusTrack[]>(AUDIUS_LIKES_KEY, LIKES),
-    ]).catch(() => []);
-    likedTracks = saved || (audius || []).map(fromAudius);
-  }
-  return likedTracks.filter(({ id }) => id.startsWith(prefix)).map(buildTrack);
+export function getServiceTrack(id: string) {
+  return tracksById.get(id);
 }
 
-export function getIsLiked(id: string) {
-  return Boolean(likedTracks?.some((track) => track.id === id));
-}
-
-export async function toggleLike(id: string) {
-  await loadLikedMusic(id);
-  const track = tracksById.get(id);
-  if (!track) return;
-  const wasLiked = getIsLiked(id);
-  likedTracks = wasLiked ? likedTracks!.filter((current) => current.id !== id) : [track, ...likedTracks!];
-  if (!wasLiked && !id.startsWith(LIVE_MARK)) learn(track.performer, TASTE_POINTS.liked);
-  await set(LIKES_KEY, likedTracks, LIKES).catch(() => undefined);
-}
-
-function buildTrack(track: ServiceTrack): ApiAudio {
+export function buildTrack(track: ServiceTrack): ApiAudio {
   const { id, title, performer, duration, audioUrl, coverUrl } = track;
   tracksById.set(id, track);
   registerExternalMedia(id, { audioUrl, coverUrl });
   return buildExternalTrack(id, title, performer, duration, Boolean(coverUrl));
 }
 
-function fromAudius({ id, title, user, duration, artwork }: AudiusTrack): ServiceTrack {
+export function fromAudius({ id, title, user, duration, artwork }: AudiusTrack): ServiceTrack {
   return {
     id: `${EXTERNAL_MARK}a-${id}`,
     title,

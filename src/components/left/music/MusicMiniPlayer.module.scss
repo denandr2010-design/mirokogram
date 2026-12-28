@@ -1,6 +1,7 @@
 @use "../../../styles/ios-glass";
 
 .root {
+  color: var(--color-text);
   position: absolute;
   z-index: 2;
   right: 0.75rem;
@@ -17,9 +18,18 @@
   animation: mini-player-in 0.35s cubic-bezier(0.32, 0.72, 0, 1);
 
   @include ios-glass.surface;
+
+  // The glass takes the color of the cover
+  &[style] {
+    color: #fff;
+    background-color: color-mix(in srgb, var(--tint) 82%, transparent);
+    transition: background-color 0.5s;
+  }
 }
 
 .track {
+  touch-action: pan-y;
+
   display: flex;
   flex: 1;
   gap: 0.75rem;
@@ -31,7 +41,7 @@
   border: 0;
 
   font: inherit;
-  color: var(--color-text);
+  color: inherit;
   text-align: start;
 
   background: none;
@@ -65,7 +75,7 @@
 .subtitle {
   font-size: 0.8125rem;
   line-height: 1.0625rem;
-  color: var(--color-text-secondary);
+  opacity: 0.7;
 }
 
 .button {
@@ -79,7 +89,7 @@
   border: 0;
 
   font-size: 1.625rem;
-  color: var(--color-text);
+  color: inherit;
 
   background: none;
   outline: none;
@@ -89,6 +99,10 @@
   &:disabled {
     opacity: 0.35;
   }
+}
+
+.liked {
+  color: #ff5470;
 }
 
 @keyframes mini-player-in {

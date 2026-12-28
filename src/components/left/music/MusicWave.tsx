@@ -1,148 +1,302 @@
-import { memo, useEffect } from '../../../lib/teact/teact';
-import { getActions } from '../../../global';
+import { memo, useEffect, useRef } from '../../../lib/teact/teact';
+import { getActions, withGlobal } from '../../../global';
 
+import type { ApiAudio } from '../../../api/types';
+
+import { requestMutation } from '../../../lib/fasterdom/fasterdom';
+import {
+  selectCanGoNext, selectCanGoPrev, selectPlaybackItem, selectPlaybackMedia,
+} from '../../../global/selectors/audioPlayer';
 import * as playbackController from '../../../util/audioPlayback/playbackController';
 import buildClassName from '../../../util/buildClassName';
-import { getFallbackHue } from '../../../plugins/music/coverColor';
+import { clamp } from '../../../util/math';
+import { getCoverPalette, getFallbackHue } from '../../../plugins/music/coverColor';
+import { getServiceTitle, isLiveAudio } from '../../../plugins/music/externalMedia';
+import { getIsLiked, toggleLike } from '../../../plugins/music/likes';
+import { getTopArtists, getTrackTitle, splitArtists } from '../../../plugins/music/taste';
+import useTrackCover from '../../../plugins/music/useTrackCover';
 import {
-  getTopArtists, loadTaste, normalize, splitArtists, subscribeToTaste,
-} from '../../../plugins/music/taste';
-import { getWaveState, setWaveMode, startWave, subscribeToWave, type WaveMode } from '../../../plugins/music/wave';
+  getStationKey, getWaveReason, getWaveState, startWave, type Station,
+} from '../../../plugins/music/wave';
+import { createWaveBackdrop, type WaveBackdrop } from '../../../plugins/music/waveBackdrop';
+import { getIsPowerSaving } from '../../../plugins/powerSaving';
+import useMusicState from './useMusicState';
+import usePlayback from './usePlayback';
+import useTrackSwipe from './useTrackSwipe';
 
-import useForceUpdate from '../../../hooks/useForceUpdate';
 import useLastCallback from '../../../hooks/useLastCallback';
 
 import Icon from '../../common/icons/Icon';
+import ArtistFace from './ArtistFace';
+import TrackCover from './TrackCover';
 
 import styles from './MusicWave.module.scss';
 
 type OwnProps = {
-  isPlaying?: boolean;
-  performer?: string;
+  isActive?: boolean;
   onTasteOpen: NoneToVoidFunction;
+  onSearch: NoneToVoidFunction;
 };
 
-type Bar = { key: string; hue?: number; height: number };
+type StateProps = {
+  audio?: ApiAudio;
+  canGoNext: boolean;
+  canGoPrev: boolean;
+};
 
-const MODES: [mode: WaveMode, title: string][] = [
-  ['mixed', 'Всё'], ['favorite', 'Любимое'], ['new', 'Незнакомое'],
+const STATIONS: { station: Station; title: string; hint: string; hue: number }[] = [
+  { station: { kind: 'mixed' }, title: 'Моя волна', hint: 'На твой вкус', hue: 262 },
+  { station: { kind: 'favorite' }, title: 'Любимое', hint: 'По сердечкам', hue: 345 },
+  { station: { kind: 'new' }, title: 'Незнакомое', hint: 'Ещё не слышал', hue: 172 },
 ];
-const BARS_COUNT = 40;
-const MAX_ARTISTS = 9;
-const NAMES_COUNT = 3;
+const LAST_STATIONS: typeof STATIONS = [
+  { station: { kind: 'chats' }, title: 'Из чатов', hint: 'Что скидывали', hue: 208 },
+  { station: { kind: 'open' }, title: 'Свободная', hint: 'Независимые', hue: 28 },
+];
+const STYLE_STATIONS = 6;
+const IDLE_TITLE = 'Моя волна';
+const NAMES_IN_HINT = 3;
+const MIN_NAME_SIZE = 2.125;
+const MAX_NAME_SIZE = 4.25;
+// Widths are in the size of the letters, the room is in rems
+const LETTER_WIDTH = 0.57;
+const NAME_ROOM = 21.5;
+const NAME_LINES = 2.4;
 
-const MusicWave = ({ isPlaying, performer, onTasteOpen }: OwnProps) => {
-  const { showNotification } = getActions();
-  const forceUpdate = useForceUpdate();
-  const { mode, isOn, isStarting } = getWaveState();
-  const isActive = isOn && isPlaying;
+const MusicWave = ({
+  isActive, audio, canGoNext, canGoPrev, onTasteOpen, onSearch,
+}: OwnProps & StateProps) => {
+  const { openAudioPlaylistModal, showNotification } = getActions();
+
+  const rootRef = useRef<HTMLElement>();
+  const canvasRef = useRef<HTMLCanvasElement>();
+  const backdropRef = useRef<WaveBackdrop>();
+  const reelRef = useRef<HTMLDivElement>();
+  const fillRef = useRef<HTMLSpanElement>();
+  useMusicState();
+  const { isPlaying } = usePlayback(!isActive);
+  const { station, isOn, isStarting } = getWaveState();
+  const coverUrl = useTrackCover(audio);
+
+  const artists = getTopArtists(STYLE_STATIONS);
+  const artist = audio && (splitArtists(audio.performer)[0] || getTrackTitle(audio));
+  const seed = artist || artists[0]?.name || IDLE_TITLE;
+  const isLiked = Boolean(audio && getIsLiked(audio));
+
+  useTrackSwipe(reelRef, Boolean(audio), canGoNext, canGoPrev);
 
   useEffect(() => {
-    void loadTaste().then(forceUpdate);
-    const unsubscribers = [subscribeToWave(forceUpdate), subscribeToTaste(forceUpdate)];
-    return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
-  }, [forceUpdate]);
+    const canvas = canvasRef.current!;
+    const backdrop = createWaveBackdrop(canvas);
+    backdropRef.current = backdrop;
+    const observer = new ResizeObserver(([{ contentRect: { width, height } }]) => {
+      requestMutation(() => backdrop.resize(width, height));
+    });
+    observer.observe(canvas);
+    return () => {
+      observer.disconnect();
+      backdrop.destroy();
+      backdropRef.current = undefined;
+    };
+  }, []);
 
-  const artists = getTopArtists(MAX_ARTISTS);
-  const bars = buildBars(artists);
-  const currentKeys = isOn ? splitArtists(performer).map(normalize) : [];
-  const isCurrentShown = bars.some(({ key }) => currentKeys.includes(key));
+  useEffect(() => {
+    let isGone = false;
+    void getCoverPalette(coverUrl, seed).then((palette) => {
+      if (isGone) return;
+      backdropRef.current?.setPalette(palette);
+      requestMutation(() => {
+        rootRef.current?.style.setProperty('--wave-hue', String(palette.hue));
+      });
+    });
+    return () => {
+      isGone = true;
+    };
+  }, [coverUrl, seed]);
 
-  const handlePlay = useLastCallback(async () => {
-    if (isStarting) return;
-    if (isOn) {
-      playbackController.togglePlayPause();
-      return;
-    }
+  const isMoving = Boolean(isActive && (isPlaying || isStarting)) && !getIsPowerSaving();
+  useEffect(() => {
+    backdropRef.current?.setIsMoving(isMoving && !document.body.classList.contains('no-page-transitions'));
+  }, [isMoving]);
+
+  const getProgress = playbackController.getProgressSignal();
+  useEffect(() => {
+    const fill = fillRef.current;
+    if (!fill || !isActive) return;
+    const progress = clamp(getProgress(), 0, 1);
+    requestMutation(() => {
+      fill.style.transform = `scaleX(${progress})`;
+    });
+  }, [getProgress, isActive, audio]);
+
+  const handleStart = useLastCallback(async (next: Station) => {
     let message: string | undefined;
     try {
-      if (!await startWave()) {
-        message = 'Добавь пару любимых исполнителей, и волна заиграет';
-        onTasteOpen();
+      if (!await startWave(next)) {
+        if (next.kind === 'mixed' || next.kind === 'favorite') {
+          message = 'Добавь пару любимых исполнителей, и волна заиграет';
+          onTasteOpen();
+        } else {
+          message = 'Здесь пока ничего не нашлось, попробуй другую станцию';
+        }
       }
     } catch {
-      message = 'Волна не включилась: нет связи с Telegram';
+      message = 'Волна не включилась: нет связи';
     }
     if (message) showNotification({ message });
   });
 
+  const handlePlay = useLastCallback(() => {
+    if (isStarting) return;
+    if (audio) playbackController.togglePlayPause();
+    else void handleStart(station);
+  });
+
+  const handleLike = useLastCallback(() => void toggleLike(audio!, coverUrl));
+
+  const handleStationClick = useLastCallback((next: Station) => {
+    const isSame = getStationKey(next) === getStationKey(station);
+    if (isOn && isSame) playbackController.togglePlayPause();
+    else void handleStart(next);
+  });
+
+  const note = isStarting ? 'Подбираю треки…'
+    : audio ? (isOn && getWaveReason(audio.id)) || getServiceTitle(audio.id)
+      : describeTaste(artists.map(({ name }) => name));
+
+  function renderStation({ station: current, title, hint, hue }: typeof STATIONS[number]) {
+    const isCurrent = isOn && getStationKey(current) === getStationKey(station);
+    return (
+      <button
+        key={getStationKey(current)}
+        type="button"
+        className={buildClassName(styles.station, isCurrent && styles.current)}
+        style={`--hue: ${hue}`}
+        aria-pressed={isCurrent}
+        onClick={() => handleStationClick(current)}
+      >
+        <span className={styles.stationArt}>
+          {current.kind === 'style' ? <ArtistFace name={current.artist} /> : <StationArt kind={current.kind} />}
+        </span>
+        <span className={styles.stationTitle}>{title}</span>
+        <small>{hint}</small>
+      </button>
+    );
+  }
+
   return (
-    <section className={buildClassName(styles.root, isActive && styles.playing, isStarting && styles.starting)}>
-      <div className={buildClassName(styles.bars, isCurrentShown && styles.focused)} aria-hidden>
-        {bars.map(({ key, hue, height }, index) => (
-          <i
-            key={index}
-            className={buildClassName(currentKeys.includes(key) && styles.current)}
-            style={`--height: ${height}%;${hue === undefined ? '' : ` --hue: ${hue}`}`}
-            data-colored={hue === undefined ? undefined : true}
-          />
-        ))}
+    <section ref={rootRef} className={styles.root}>
+      <canvas ref={canvasRef} className={styles.backdrop} />
+      <header className={styles.header}>
+        <button type="button" className={styles.round} aria-label="Мой вкус" onClick={onTasteOpen}>
+          <Icon name="tools" />
+        </button>
+        <button type="button" className={styles.round} aria-label="Найти музыку" onClick={onSearch}>
+          <Icon name="search" />
+        </button>
+      </header>
+
+      <div ref={reelRef} className={buildClassName(styles.stage, isPlaying && styles.playing)}>
+        <h1 className={styles.name} style={`--name-size: ${getNameSize(artist || IDLE_TITLE)}rem`}>
+          {artist || IDLE_TITLE}
+        </h1>
+        {audio ? (
+          <button
+            type="button"
+            className={styles.coverButton}
+            aria-label="Открыть плеер"
+            onClick={() => openAudioPlaylistModal()}
+          >
+            <TrackCover audio={audio} className={styles.cover} />
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={buildClassName(styles.start, isStarting && styles.starting)}
+            aria-label="Включить волну"
+            onClick={handlePlay}
+          >
+            <Icon name="play" />
+          </button>
+        )}
       </div>
 
-      <button type="button" className={styles.main} onClick={handlePlay}>
-        <span className={styles.play}><Icon name={isActive ? 'pause' : 'play'} /></span>
-        <span className={styles.text}>
-          <span className={styles.title}>Моя волна</span>
-          <span className={styles.hint}>
-            {isStarting ? 'Подбираю треки…' : describeTaste(artists.map(({ name }) => name))}
-          </span>
-        </span>
-      </button>
-
-      <div className={styles.modes}>
-        {MODES.map(([key, title]) => (
+      {audio && (
+        <div className={styles.controls}>
           <button
-            key={key}
             type="button"
-            className={buildClassName(styles.mode, key === mode && styles.chosen)}
-            aria-pressed={key === mode}
-            onClick={() => setWaveMode(key)}
+            className={buildClassName(styles.round, styles.big)}
+            aria-label={isPlaying ? 'Пауза' : 'Играть'}
+            onClick={handlePlay}
           >
-            {title}
+            <Icon name={isPlaying ? 'pause' : 'play'} />
           </button>
-        ))}
-        <button type="button" className={buildClassName(styles.mode, styles.taste)} onClick={onTasteOpen}>
-          Мой вкус
-        </button>
+          <button type="button" className={styles.track} onClick={() => openAudioPlaylistModal()}>
+            {!isLiveAudio(audio.id) && <span ref={fillRef} className={styles.fill} />}
+            <span className={styles.trackTitle}>{getTrackTitle(audio)}</span>
+          </button>
+          <button
+            type="button"
+            className={buildClassName(styles.round, styles.big, isLiked && styles.liked)}
+            aria-label="Нравится"
+            aria-pressed={isLiked}
+            onClick={handleLike}
+          >
+            <Icon name={isLiked ? 'heart' : 'heart-outline'} />
+          </button>
+        </div>
+      )}
+      <p className={styles.note}>{note}</p>
+
+      <div className={styles.stations}>
+        {STATIONS.map(renderStation)}
+        {artists.map(({ name }) => renderStation({
+          station: { kind: 'style', artist: name }, title: name, hint: 'И похожие', hue: getFallbackHue(name),
+        }))}
+        {LAST_STATIONS.map(renderStation)}
       </div>
     </section>
   );
 };
 
-// Every loved artist gets a stretch of the wave: the more it is loved, the longer and the higher the stretch
-function buildBars(artists: { name: string; score: number }[]): Bar[] {
-  if (!artists.length) {
-    return Array.from({ length: BARS_COUNT }, (_, index) => ({ key: '', height: getHeight(index, 0.45) }));
+const StationArt = ({ kind }: { kind: Station['kind'] }) => {
+  if (kind === 'mixed') {
+    return (
+      <span className={styles.bars}>
+        <i />
+        <i />
+        <i />
+        <i />
+        <i />
+      </span>
+    );
   }
-  const weights = artists.map(({ score }) => Math.sqrt(score));
-  const total = weights.reduce((sum, weight) => sum + weight, 0);
-  const [top] = weights;
-  let end = 0;
-  const ends = weights.map((weight) => {
-    end += (weight / total) * BARS_COUNT;
-    return end;
-  });
-  return Array.from({ length: BARS_COUNT }, (_, index) => {
-    const position = ends.findIndex((value) => index + 0.5 <= value);
-    const artist = artists[position === -1 ? artists.length - 1 : position];
-    const weight = weights[artists.indexOf(artist)];
-    return {
-      key: normalize(artist.name),
-      hue: getFallbackHue(artist.name),
-      height: getHeight(index, 0.45 + 0.55 * (weight / top)),
-    };
-  });
-}
-
-// Uneven as a recorded voice, yet the same at every visit
-function getHeight(index: number, share: number) {
-  const noise = Math.abs(Math.sin(index * 12.9898) * 43758.5453) % 1;
-  return Math.round(100 * share * (0.3 + 0.7 * noise));
-}
+  if (kind === 'favorite') return <Icon name="heart" />;
+  if (kind === 'chats') return <Icon name="chats-badge" />;
+  if (kind === 'open') return <Icon name="web" />;
+  return <Icon name="star" />;
+};
 
 function describeTaste(names: string[]) {
   if (!names.length) return 'Без конца, под твой вкус';
-  return names.slice(0, NAMES_COUNT).join(', ') + (names.length > NAMES_COUNT ? ' и другие' : '');
+  return names.slice(0, NAMES_IN_HINT).join(', ') + (names.length > NAMES_IN_HINT ? ' и другие' : '');
 }
 
-export default memo(MusicWave);
+// As large as the longest word lets it be, in three lines at most
+function getNameSize(name: string) {
+  const longest = Math.max(...name.split(/\s+/).map((word) => word.length));
+  const byWord = NAME_ROOM / (longest * LETTER_WIDTH);
+  const byLines = (NAME_ROOM * NAME_LINES) / (name.length * LETTER_WIDTH);
+  return clamp(Math.min(byWord, byLines), MIN_NAME_SIZE, MAX_NAME_SIZE);
+}
+
+export default memo(withGlobal<OwnProps>(
+  (global): Complete<StateProps> => {
+    const media = selectPlaybackMedia(global, selectPlaybackItem(global));
+    return {
+      audio: media?.mediaType === 'audio' ? media : undefined,
+      canGoNext: selectCanGoNext(global),
+      canGoPrev: selectCanGoPrev(global),
+    };
+  },
+)(MusicWave));

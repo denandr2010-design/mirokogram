@@ -26,6 +26,7 @@ const TrackCover = ({ audio, className }: OwnProps) => {
     <div
       className={buildClassName(styles.root, className)}
       style={`--cover-hue: ${getFallbackHue(name)}`}
+      data-track-cover={audio?.id}
     >
       {coverUrl ? <img src={coverUrl} alt="" draggable={false} />
         : letters ? <svg viewBox="0 0 100 100" aria-hidden><text x="9" y="90">{letters}</text></svg>

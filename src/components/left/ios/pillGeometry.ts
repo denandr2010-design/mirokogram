@@ -22,8 +22,8 @@ const CURVE = 0.55;
 
 export type PillGeometry = { count: number; tabWidth: number; width: number };
 
-export function buildGeometry(count: number, available: number): PillGeometry {
-  const tabWidth = Math.min(TAB_WIDTH, (available - PILL_WIDTH - BAR_PADDING * 2) / Math.max(count - 1, 1));
+export function buildGeometry(count: number, available: number, maxTabWidth = TAB_WIDTH): PillGeometry {
+  const tabWidth = Math.min(maxTabWidth, (available - PILL_WIDTH - BAR_PADDING * 2) / Math.max(count - 1, 1));
   return { count, tabWidth, width: BAR_PADDING * 2 + PILL_WIDTH + tabWidth * (count - 1) };
 }
 

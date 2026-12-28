@@ -9,6 +9,7 @@ import buildStyle from '../../../util/buildStyle';
 import { getFeatureNumber, PILL_FILL_DEFAULT } from '../../../plugins/features';
 import { REM } from '../../common/helpers/mediaDimensions';
 import { buildGeometry, BUTTON_GAP, BUTTON_SIZE } from './pillGeometry';
+import useBarSwitch from './useBarSwitch';
 import usePillMotion from './usePillMotion';
 
 import useWindowSize from '../../../hooks/window/useWindowSize';
@@ -26,7 +27,13 @@ type OwnProps = {
   currentUserId?: string;
   button?: 'music' | 'compose';
   isButtonActive?: boolean;
-  onButtonClick: NoneToVoidFunction;
+  onButtonClick?: NoneToVoidFunction;
+  maxTabWidth?: number;
+  isDark?: boolean;
+  /** Another bar has taken the place of this one, or this one gives it back */
+  isReplaced?: boolean;
+  /** Which bar grows out of the button and flows back into it */
+  isFromButton?: boolean;
 };
 
 const UNIT = REM / 16;
@@ -35,7 +42,8 @@ const AVATAR_SIZE = 24;
 const SLIDE_DURATION = 600;
 
 const PillTabBar = ({
-  tabs, isShown, isOverProfile, currentUserId, button, isButtonActive, onButtonClick,
+  tabs, isShown, isOverProfile, currentUserId, button, isButtonActive, maxTabWidth, isDark, isReplaced, isFromButton,
+  onButtonClick,
 }: OwnProps) => {
   const rootRef = useRef<HTMLElement>();
   const { width: windowWidth } = useWindowSize();
@@ -43,11 +51,11 @@ const PillTabBar = ({
   const count = tabs.length;
   const hasButton = Boolean(button);
   const geometry = useMemo(() => (
-    buildGeometry(count, windowWidth / UNIT - SIDE_MARGIN - (hasButton ? BUTTON_SIZE + BUTTON_GAP : 0))
-  ), [count, hasButton, windowWidth]);
+    buildGeometry(count, windowWidth / UNIT - SIDE_MARGIN - (hasButton ? BUTTON_SIZE + BUTTON_GAP : 0), maxTabWidth)
+  ), [count, hasButton, windowWidth, maxTabWidth]);
 
   const activeIndex = tabs.findIndex(({ isActive }) => isActive);
-  const isButtonShown = hasButton && (isButtonActive || tabs[activeIndex]?.id === 'chats');
+  const isButtonShown = hasButton && (isButtonActive || isReplaced || tabs[activeIndex]?.id === 'chats');
 
   usePillMotion({
     rootRef,
@@ -58,6 +66,8 @@ const PillTabBar = ({
     withButton: isButtonShown,
     onSelect: (index) => tabs[index].onClick(),
   });
+
+  useBarSwitch(rootRef, geometry.width, UNIT, Boolean(isReplaced), isFromButton);
 
   // The profile slides away under the bar
   const [isRaised, setIsRaised] = useState(false);
@@ -75,16 +85,19 @@ const PillTabBar = ({
   return (
     <nav
       ref={rootRef}
-      className={buildClassName('ios-tab-bar', styles.root, isShown && styles.shown)}
+      className={buildClassName(
+        'ios-tab-bar', styles.root, isShown && !isReplaced && styles.shown, isReplaced && styles.replaced,
+        isDark && styles.onDark,
+      )}
       style={buildStyle(
         `width: ${geometry.width * UNIT}px`,
         `--pill-fill: ${getFeatureNumber('pillFill', PILL_FILL_DEFAULT)}%`,
       )}
       data-over-profile={isOverProfile || isRaised || undefined}
-      aria-hidden={!isShown}
+      aria-hidden={!isShown || isReplaced}
     >
       <div className={styles.stage} data-stage>
-        <div className={styles.glass} />
+        <div className={styles.glass} data-glass />
         <div className={styles.drop} data-drop />
         <div className={styles.pill} data-pill />
         {tabs.map((tab) => (
@@ -93,7 +106,7 @@ const PillTabBar = ({
             type="button"
             className={styles.tab}
             data-tab
-            tabIndex={isShown ? 0 : -1}
+            tabIndex={isShown && !isReplaced ? 0 : -1}
             aria-label={tab.title}
             aria-current={tab.isActive ? 'page' : undefined}
             // Fingers and the mouse are served by the pill, this is for the keyboard and screen readers
