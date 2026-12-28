@@ -26,6 +26,7 @@ type OwnProps = {
   isBig?: boolean;
   noPlay?: boolean;
   noVideoOnMobile?: boolean;
+  shouldDrawVideo?: boolean;
   loopLimit?: number;
   shouldNotLoop?: boolean;
   isSelectable?: boolean;
@@ -64,6 +65,7 @@ const CustomEmoji = ({
   isBig,
   noPlay,
   noVideoOnMobile,
+  shouldDrawVideo,
   loopLimit,
   shouldNotLoop,
   isSelectable,
@@ -156,6 +158,7 @@ const CustomEmoji = ({
           size={size}
           noPlay={noPlay || !(shouldPlay && canPlay)}
           noVideoOnMobile={noVideoOnMobile}
+          shouldDrawVideo={shouldDrawVideo}
           thumbClassName={styles.thumb}
           fullMediaClassName={styles.media}
           shouldLoop={!shouldNotLoop}

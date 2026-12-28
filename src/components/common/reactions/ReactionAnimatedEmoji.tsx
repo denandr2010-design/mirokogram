@@ -10,6 +10,8 @@ import { getStickerHashById, isSameReaction } from '../../../global/helpers';
 import { selectActiveReactions, selectReactionsInfo } from '../../../global/selectors';
 import buildClassName from '../../../util/buildClassName';
 import { roundToNearestEven } from '../../../util/math';
+import { CAN_DRAW_SMALL_VIDEOS } from '../../../plugins/alphaVideo/player';
+import useReactionTurn from '../../../plugins/liveReactions';
 import { REM } from '../helpers/mediaDimensions';
 
 import { useSelectorSignal, useShallowSelector } from '../../../hooks/data/useSelector';
@@ -37,6 +39,8 @@ type OwnProps = {
   withEffectOnly?: boolean;
   shouldPause?: boolean;
   shouldLoop?: boolean;
+  // Plays by itself once it is seen
+  isLive?: boolean;
   loopLimit?: number;
   observeIntersection?: ObserveFn;
 };
@@ -56,6 +60,7 @@ const ReactionAnimatedEmoji = ({
   withEffectOnly,
   shouldPause,
   shouldLoop,
+  isLive,
   loopLimit,
   observeIntersection,
 }: OwnProps) => {
@@ -118,7 +123,10 @@ const ReactionAnimatedEmoji = ({
   const shouldPlayEffect = Boolean(
     withEffects && activeReaction && (isCustom || mediaDataCenterIcon) && mediaDataEffect,
   );
-  const shouldPlayCenter = isIntersecting && ((shouldPlayEffect && !withEffectOnly) || shouldLoop);
+  const { isPlaying: isTurn, finish: finishTurn } = useReactionTurn(
+    Boolean(isLive && !isCustom && isIntersecting && mediaDataCenterIcon),
+  );
+  const shouldPlayCenter = isIntersecting && ((shouldPlayEffect && !withEffectOnly) || shouldLoop || isTurn);
   const {
     shouldRender: shouldRenderEffect,
     transitionClassNames: animationClassNames,
@@ -133,6 +141,10 @@ const ReactionAnimatedEmoji = ({
   });
 
   const [isAnimationLoaded, markAnimationLoaded, unmarkAnimationLoaded] = useFlag();
+  const handleCenterEnded = useLastCallback(() => {
+    unmarkAnimationLoaded();
+    finishTurn();
+  });
   const shouldShowStatic = !isCustom && (!shouldPlayCenter || !isAnimationLoaded);
   const {
     shouldRender: shouldRenderStatic,
@@ -163,7 +175,8 @@ const ReactionAnimatedEmoji = ({
           className={styles.customEmoji}
           size={size}
           noPlay={shouldPause}
-          noVideoOnMobile
+          noVideoOnMobile={!CAN_DRAW_SMALL_VIDEOS}
+          shouldDrawVideo
           loopLimit={loopLimit}
           observeIntersectionForPlaying={observeIntersection}
           forceAlways
@@ -178,7 +191,7 @@ const ReactionAnimatedEmoji = ({
           play={isIntersecting && !shouldPause}
           noLoop={!shouldLoop}
           onLoad={markAnimationLoaded}
-          onEnded={unmarkAnimationLoaded}
+          onEnded={handleCenterEnded}
           forceAlways
         />
       )}

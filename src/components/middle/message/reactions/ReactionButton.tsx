@@ -8,6 +8,7 @@ import type { ObserveFn } from '../../../../hooks/useIntersectionObserver';
 import { isReactionChosen } from '../../../../global/helpers';
 import buildClassName from '../../../../util/buildClassName';
 import { formatIntegerCompact } from '../../../../util/text/textFormat';
+import { getAreReactionsLive } from '../../../../plugins/liveReactions';
 import { REM } from '../../../common/helpers/mediaDimensions';
 
 import useCurrentOrPrev from '../../../../hooks/useCurrentOrPrev';
@@ -56,7 +57,8 @@ function ReactionButton({
   const apiReaction = reaction.reaction as ApiReaction;
   // The animated stack stays mounted once shown so its closing transitions finish.
   // Custom emoji reactions always render it, since a swap would remount and restart `CustomEmoji`.
-  const shouldRenderAnimatedEmoji = useCurrentOrPrev(withAnimatedEmoji || undefined, true)
+  const isLive = getAreReactionsLive();
+  const shouldRenderAnimatedEmoji = useCurrentOrPrev(withAnimatedEmoji || isLive || undefined, true)
     || apiReaction.type === 'custom';
 
   const handleClick = useLastCallback(() => {
@@ -83,6 +85,7 @@ function ReactionButton({
           containerId={containerId}
           reaction={apiReaction}
           size={REACTION_SIZE}
+          isLive={isLive}
           observeIntersection={observeIntersection}
         />
       ) : (

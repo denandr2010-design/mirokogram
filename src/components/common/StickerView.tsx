@@ -10,6 +10,7 @@ import { selectIsAlwaysHighPriorityEmoji } from '../../global/selectors';
 import { IS_ANDROID, IS_IOS, IS_WEBM_SUPPORTED } from '../../util/browser/windowEnvironment';
 import buildClassName from '../../util/buildClassName';
 import * as mediaLoader from '../../util/mediaLoader';
+import { CAN_DRAW_SMALL_VIDEOS, CAN_PLAY_ALPHA_VIDEO, HAS_OPAQUE_WEBM } from '../../plugins/alphaVideo/player';
 
 import useThumbnail from '../../hooks/media/useThumbnail';
 import useColorFilter from '../../hooks/stickers/useColorFilter';
@@ -23,6 +24,7 @@ import useMountAfterHeavyAnimation from '../../hooks/useMountAfterHeavyAnimation
 import useUniqueId from '../../hooks/useUniqueId';
 import useDevicePixelRatio from '../../hooks/window/useDevicePixelRatio';
 
+import AlphaVideo from '../../plugins/alphaVideo/AlphaVideo';
 import OptimizedVideo from '../ui/OptimizedVideo';
 import AnimatedSticker from './AnimatedSticker';
 
@@ -49,6 +51,8 @@ type OwnProps = {
   noPlay?: boolean;
   forceAnimatedStickerOnEnd?: boolean;
   noVideoOnMobile?: boolean;
+  // Puts a small video on a canvas where many of them are shown
+  shouldDrawVideo?: boolean;
   withSharedAnimation?: boolean;
   withTranslucentThumb?: boolean; // With shared canvas thumbs are opaque by default to provide better transition effect
   onVideoEnded?: AnyToVoidFunction;
@@ -57,6 +61,7 @@ type OwnProps = {
   onAnimatedStickerLoad?: AnyToVoidFunction;
 };
 
+const MAX_VIDEO_STICKER_SIDE = 512;
 const SHARED_PREFIX = 'shared';
 const STICKER_SIZE = 24;
 
@@ -80,6 +85,7 @@ const StickerView = ({
   noLoad,
   noPlay,
   noVideoOnMobile,
+  shouldDrawVideo,
   forceAnimatedStickerOnEnd,
   withSharedAnimation,
   withTranslucentThumb,
@@ -93,9 +99,10 @@ const StickerView = ({
   } = sticker;
   const [isVideoBroken, markVideoBroken] = useFlag();
   const isUnsupportedVideo = sticker.isVideo && (
-    !IS_WEBM_SUPPORTED
+    !IS_WEBM_SUPPORTED || (HAS_OPAQUE_WEBM && !CAN_PLAY_ALPHA_VIDEO)
     || (noVideoOnMobile && (IS_IOS || IS_ANDROID))
   );
+  const isDrawnVideo = sticker.isVideo && (CAN_PLAY_ALPHA_VIDEO || (shouldDrawVideo && CAN_DRAW_SMALL_VIDEOS));
   const isVideo = sticker.isVideo;
   const isStatic = !isLottie && !isVideo;
   const previewMediaHash = getStickerMediaHash(sticker, 'preview');
@@ -211,6 +218,20 @@ const StickerView = ({
           onEnded={onAnimatedStickerLoop}
           onFrame={onAnimatedStickerFrame}
           color={customColor}
+        />
+      ) : isDrawnVideo ? (
+        <AlphaVideo
+          key={fullMediaData}
+          ref={fullMediaRef as ElementRef<HTMLCanvasElement>}
+          url={fullMediaData}
+          side={Math.min(Math.ceil(size * dpr), MAX_VIDEO_STICKER_SIDE)}
+          loopLimit={shouldLoop ? loopLimit : 1}
+          canPlay={shouldPlay}
+          className={buildClassName(styles.media, fullMediaClassName, 'sticker-media')}
+          style={filterStyle}
+          onReady={markPlayerReady}
+          onBroken={markVideoBroken}
+          onEnded={loopLimit ? undefined : onVideoEnded}
         />
       ) : isVideo ? (
         <OptimizedVideo

@@ -156,7 +156,7 @@ const FullNameTitle = ({
         )}
         onClick={handleTitleClick}
       >
-        {isScrolling ? <Marquee paused={isScrollingPaused}>{renderedTitle}</Marquee> : renderedTitle}
+        {isScrolling ? <Marquee paused={isScrollingPaused} isRepeating>{renderedTitle}</Marquee> : renderedTitle}
       </h3>
       {!iconElement && peer && (
         <>

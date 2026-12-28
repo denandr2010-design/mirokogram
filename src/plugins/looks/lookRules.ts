@@ -176,7 +176,9 @@ function buildNameRules({ color, font, glow }: Look, name: string) {
   const rules: string[] = [];
   const colors = getGradientColors(color);
   if (colors) {
-    rules.push(`${name} { background: linear-gradient(90deg, ${colors}); background-clip: text;
+    // A name that scrolls moves in a layer of its own, which the background of the whole name doesn't reach
+    rules.push(`${name}:not(:has(.marquee-content)), ${name} .marquee-content {
+      background: linear-gradient(90deg, ${colors}); background-clip: text;
       -webkit-background-clip: text; -webkit-text-fill-color: transparent; text-shadow: none !important; }`);
   }
   if (NAME_FONTS[font]) {

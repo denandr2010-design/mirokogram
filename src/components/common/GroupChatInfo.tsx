@@ -56,6 +56,7 @@ type OwnProps = {
   withChatType?: boolean;
   noEmojiStatus?: boolean;
   emojiStatusSize?: number;
+  withScrollingTitle?: boolean;
   noRtl?: boolean;
   noAvatar?: boolean;
   forceRoundAvatar?: boolean;
@@ -103,6 +104,7 @@ const GroupChatInfo = ({
   storyViewerOrigin,
   noEmojiStatus,
   emojiStatusSize,
+  withScrollingTitle,
   isSavedDialog,
   self,
   withMonoforumStatus,
@@ -279,6 +281,7 @@ const GroupChatInfo = ({
               peer={chat}
               isMonoforum={!withMonoforumStatus && Boolean(monoforumChannel)}
               emojiStatusSize={emojiStatusSize}
+              isScrolling={withScrollingTitle}
               withEmojiStatus={!noEmojiStatus}
               isSavedDialog={isSavedDialog}
               onEmojiStatusClick={onEmojiStatusClick}

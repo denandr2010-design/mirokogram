@@ -876,6 +876,12 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
     { key: 'hideMessageTime', type: 'switch', title: 'Скрыть время сообщений' },
     { key: 'hideDates', type: 'switch', title: 'Скрыть даты между сообщениями' },
     { key: 'hideRanks', type: 'switch', title: 'Скрыть звания в группах' },
+    {
+      key: 'reactionsMotion',
+      type: 'select',
+      title: 'Реакции под сообщениями',
+      options: [['', 'Играют при появлении'], ['always', 'Играют постоянно'], ['off', 'Стоят на месте']],
+    },
     { key: 'hideReactions', type: 'switch', title: 'Скрыть реакции' },
     { key: 'hideShareButton', type: 'switch', title: 'Скрыть кнопку пересылки у постов' },
     { key: 'hideComments', type: 'switch', title: 'Скрыть кнопку комментариев' },

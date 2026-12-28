@@ -12,6 +12,7 @@ import useResizeObserver from '../../hooks/useResizeObserver';
 import styles from './Marquee.module.scss';
 
 const DEFAULT_SPEED = 40;
+const REPEAT_DELAY = 5000;
 
 type AnimationState = {
   isAnimating: boolean;
@@ -33,6 +34,7 @@ type OwnProps = {
   className?: string;
   contentClassName?: string;
   paused?: boolean;
+  isRepeating?: boolean;
   style?: string;
   speed?: number;
 };
@@ -52,6 +54,7 @@ const Marquee = ({
   className,
   contentClassName,
   paused,
+  isRepeating,
   style,
   speed = DEFAULT_SPEED,
 }: OwnProps) => {
@@ -62,6 +65,7 @@ const Marquee = ({
   const [animationState, setAnimationState] = useState(INITIAL_ANIMATION_STATE);
   const restartAnimationFrameRef = useRef<number>();
   const hasAutoStartedRef = useRef(false);
+  const repeatTimerRef = useRef<number>();
 
   const { isOverflowing, distance } = marqueeSize;
   const { isAnimating, hasAnimationDelay } = animationState;
@@ -157,6 +161,7 @@ const Marquee = ({
 
   useEffect(() => {
     return () => {
+      window.clearTimeout(repeatTimerRef.current);
       if (restartAnimationFrameRef.current) {
         cancelAnimationFrame(restartAnimationFrameRef.current);
       }
@@ -167,9 +172,11 @@ const Marquee = ({
   useResizeObserver(contentRef, measureOverflow);
 
   const handleAnimationEnd = useLastCallback((e: React.AnimationEvent<HTMLElement>) => {
-    if (e.animationName === styles.marqueeScroll) {
-      setAnimationState(INITIAL_ANIMATION_STATE);
-    }
+    if (e.animationName !== styles.marqueeScroll) return;
+    setAnimationState(INITIAL_ANIMATION_STATE);
+    if (!isRepeating) return;
+    window.clearTimeout(repeatTimerRef.current);
+    repeatTimerRef.current = window.setTimeout(startAnimation, REPEAT_DELAY);
   });
 
   const handleMouseEnter = useLastCallback(() => {
@@ -204,7 +211,7 @@ const Marquee = ({
     >
       <span
         ref={contentRef}
-        className={buildClassName(styles.content, contentClassName)}
+        className={buildClassName(styles.content, 'marquee-content', contentClassName)}
         onAnimationEnd={handleAnimationEnd}
       >
         {children}
@@ -212,7 +219,7 @@ const Marquee = ({
       {isOverflowing && (
         <span
           ref={copyRef}
-          className={buildClassName(styles.content, styles.copy, contentClassName)}
+          className={buildClassName(styles.content, 'marquee-content', styles.copy, contentClassName)}
           aria-hidden
         >
           {children}

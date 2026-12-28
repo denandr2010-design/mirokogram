@@ -9,6 +9,7 @@ import { getStickerMediaHash } from '../../../global/helpers';
 import { selectIsAlwaysHighPriorityEmoji } from '../../../global/selectors';
 import { IS_WEBM_SUPPORTED } from '../../../util/browser/windowEnvironment';
 import buildClassName from '../../../util/buildClassName';
+import { HAS_OPAQUE_WEBM } from '../../../plugins/alphaVideo/player';
 
 import useColorFilter from '../../../hooks/stickers/useColorFilter';
 import useDynamicColorListener from '../../../hooks/stickers/useDynamicColorListener';
@@ -56,7 +57,7 @@ const StickerSetCover = ({
   const shouldPlay = isIntersecting && !noPlay;
 
   const shouldFallbackToSticker = !hasThumbnail
-    || (hasVideoThumb && !IS_WEBM_SUPPORTED && !hasAnimatedThumb && !hasStaticThumb);
+    || (hasVideoThumb && (!IS_WEBM_SUPPORTED || HAS_OPAQUE_WEBM) && !hasAnimatedThumb && !hasStaticThumb);
   const fallbackSticker = shouldFallbackToSticker ? stickerSet.stickers?.[0] : undefined;
 
   const mediaHash = ((hasThumbnail && !fallbackSticker) || hasAnimatedThumb) && `stickerSet${stickerSet.id}`;

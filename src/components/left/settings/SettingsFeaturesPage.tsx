@@ -15,7 +15,7 @@ import {
 } from '../../../plugins/features';
 import { showInAppBanner } from '../../../plugins/inAppBanners';
 import {
-  cleanStore, createStore, getShareState, getTesterIds, shareOwnLook, subscribeToLooks, unshareOwnLook,
+  cleanStore, createStore, getShareState, getTesterIds, shareMark, shareOwnLook, subscribeToLooks, unshareOwnLook,
 } from '../../../plugins/looks/sharedLooks';
 import { askForTester, getTesterName, toggleTester } from '../../../plugins/looks/testers';
 import { askInDialog, showPluginDialog } from '../../../plugins/pluginHost';
@@ -196,7 +196,21 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
     await runShare(shareOwnLook, 'Готово. Другие увидят это в течение 10 минут');
   });
 
-  const handleUnshare = useLastCallback(() => runShare(unshareOwnLook, 'Оформление убрано'));
+  const handleUnshare = useLastCallback(() => runShare(shareMark, 'Оформление убрано, галка осталась'));
+
+  const handleMarkToggle = useLastCallback(async () => {
+    if (share.isMarked) {
+      const question = share.isPublished ? 'Вместе с галкой другие перестанут видеть и твоё оформление.'
+        : 'Другие больше не увидят, что ты пользуешься Mirokogram.';
+      if (await askInDialog(question, 'Убрать')) await runShare(unshareOwnLook, 'Галка убрана');
+      return;
+    }
+    const question = 'Для этого от твоего имени уйдёт короткое сообщение в открытую группу @mirokogram_looks. Её может '
+      + 'открыть кто угодно, и там видно, что ты пользуешься Mirokogram.';
+    if (await askInDialog(question, 'Показать галку')) {
+      await runShare(shareMark, 'Готово. Другие увидят галку в течение 10 минут');
+    }
+  });
 
   const handleCreateStore = useLastCallback(async () => {
     const question = 'На твоём аккаунте появится открытая группа «Mirokogram Looks» с именем @mirokogram_looks. '
@@ -350,6 +364,14 @@ const SettingsFeaturesPage = ({ isActive, onReset }: OwnProps) => {
                   title="Убрать у всех"
                   dividerInset={RowDividerInset.IconCompact}
                   onClick={handleUnshare}
+                />
+              )}
+              {!share.canCreateStore && !share.isOwner && (
+                <SwitchField
+                  label="Галка у моего имени"
+                  description="Её видят другие в Mirokogram"
+                  checked={share.isMarked}
+                  onChange={handleMarkToggle}
                 />
               )}
             </Island>

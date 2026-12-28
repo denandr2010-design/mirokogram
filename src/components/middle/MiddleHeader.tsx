@@ -329,6 +329,7 @@ const MiddleHeader = ({
               isSavedDialog={isSavedDialog}
               storyViewerOrigin={StoryViewerOrigin.MiddleHeaderAvatar}
               emojiStatusSize={EMOJI_STATUS_SIZE}
+              withScrollingTitle
               noRtl
               onEmojiStatusClick={handleUserStatusClick}
             />
@@ -348,6 +349,7 @@ const MiddleHeader = ({
               isSavedDialog={isSavedDialog}
               storyViewerOrigin={StoryViewerOrigin.MiddleHeaderAvatar}
               emojiStatusSize={EMOJI_STATUS_SIZE}
+              withScrollingTitle
               onEmojiStatusClick={handleChannelStatusClick}
               forceRoundAvatar
               noRtl

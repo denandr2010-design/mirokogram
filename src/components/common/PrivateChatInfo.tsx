@@ -57,6 +57,7 @@ type BaseOwnProps = {
   noFake?: boolean;
   noVerified?: boolean;
   emojiStatusSize?: number;
+  withScrollingTitle?: boolean;
   noStatusOrTyping?: boolean;
   noUserStatus?: boolean;
   noRtl?: boolean;
@@ -108,6 +109,7 @@ const PrivateChatInfo = ({
   withFullInfo,
   withUpdatingStatus,
   emojiStatusSize,
+  withScrollingTitle,
   noStatusOrTyping,
   noUserStatus,
   noEmojiStatus,
@@ -258,6 +260,7 @@ const PrivateChatInfo = ({
             noVerified={noVerified}
             withEmojiStatus={!noEmojiStatus}
             emojiStatusSize={emojiStatusSize}
+            isScrolling={withScrollingTitle}
             isSavedMessages={isSavedMessages}
             isSavedDialog={isSavedDialog}
             iconElement={iconElement}
@@ -281,6 +284,7 @@ const PrivateChatInfo = ({
         noVerified={noVerified}
         withEmojiStatus={!noEmojiStatus}
         emojiStatusSize={emojiStatusSize}
+        isScrolling={withScrollingTitle}
         isSavedMessages={isSavedMessages}
         isSavedDialog={isSavedDialog}
         onEmojiStatusClick={onEmojiStatusClick}

@@ -8,6 +8,10 @@ import {
   getIsAppUpdateReady, initAppUpdate, installAppUpdate, skipAppUpdate, subscribeToAppUpdate,
 } from '../../plugins/appUpdate';
 import {
+  acceptBadgeOffer, closeBadgeOffer, getIsBadgeOffered, subscribeToBadgeOffer,
+} from '../../plugins/looks/badgeOffer';
+import { subscribeToLooks } from '../../plugins/looks/sharedLooks';
+import {
   acceptBackgroundOffer, answerBackgroundOffer, getIsBackgroundOffered, subscribeToBackground,
 } from '../../plugins/nativeApp/background';
 import { IS_NATIVE_APP } from '../../plugins/nativeApp/bridge';
@@ -40,6 +44,8 @@ const AppNotice = ({ isSynced }: OwnProps) => {
   useEffect(() => subscribeToAndroidOffer(forceUpdate), [forceUpdate]);
   useEffect(() => subscribeToBackground(forceUpdate), [forceUpdate]);
   useEffect(() => subscribeToNewAddress(forceUpdate), [forceUpdate]);
+  useEffect(() => subscribeToBadgeOffer(forceUpdate), [forceUpdate]);
+  useEffect(() => subscribeToLooks(forceUpdate), [forceUpdate]);
 
   const handleAcceptPush = useLastCallback(async () => {
     const isRegistered = await acceptPushOffer().catch(() => false);
@@ -78,6 +84,10 @@ const AppNotice = ({ isSynced }: OwnProps) => {
 
   if (isSynced && getIsPushOffered()) {
     return renderNotice('Присылать сообщения, когда приложение закрыто?', 'Да', handleAcceptPush, answerPushOffer);
+  }
+
+  if (isSynced && getIsBadgeOffered()) {
+    return renderNotice('Показать другим галку Mirokogram у твоего имени?', 'Да', acceptBadgeOffer, closeBadgeOffer);
   }
 
   return undefined;

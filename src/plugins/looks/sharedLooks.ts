@@ -28,7 +28,8 @@ import { buildLookRules } from './lookRules';
 export type BadgeType = 'user' | 'tester' | 'owner';
 
 type SharedMedia = { documentId: string; mimeType: string; size: number; isOverlay?: boolean };
-type SharedLook = { look: Look } & Partial<Record<OwnMediaKind, SharedMedia>>;
+// A mark is an empty look, which only tells that its owner uses Mirokogram
+type SharedLook = { look: Look; isMark?: boolean } & Partial<Record<OwnMediaKind, SharedMedia>>;
 
 const STORE_USERNAME = 'mirokogram_looks';
 // Only these accounts are offered to create the group: whoever creates it gets the badge of the owner
@@ -36,6 +37,7 @@ const OWNER_USERNAMES = new Set(['ksoneq', 'kskiil']);
 const TAG = '#mglook';
 const LOOK_PREFIX = `${TAG} look `;
 const MEDIA_PREFIX = `${TAG} `;
+const MARK_TEXT = `${LOOK_PREFIX}{}`;
 // The mark at the end tells one file from another, so that what is already in the group isn't sent again
 const MEDIA_TEXT = new RegExp(`^${MEDIA_PREFIX}([a-z]+\\d?)( over)?(?: =[\\da-f]{16})?$`);
 const MEDIA_TITLES: Partial<Record<OwnMediaKind, string>> = {
@@ -182,7 +184,8 @@ export function getShareState() {
   const { currentUserId } = getGlobal();
   const usernames = currentUserId ? selectUser(getGlobal(), currentUserId)?.usernames : undefined;
   return {
-    isPublished: Boolean(currentUserId && looks.has(currentUserId)),
+    isPublished: Boolean(currentUserId && getHasLook(currentUserId)),
+    isMarked: Boolean(currentUserId && looks.has(currentUserId)),
     canCreateStore: isStoreMissing && Boolean(usernames?.some(({ username }) => (
       OWNER_USERNAMES.has(username.toLowerCase())))),
     isStoreMissing,
@@ -216,6 +219,17 @@ export async function shareOwnLook() {
   noteShare();
 }
 
+/** Shows others the badge of a user who hasn't shared a look */
+export async function shareMark() {
+  await publish([{ text: MARK_TEXT }]);
+}
+
+export function getIsMarkMissing() {
+  const { currentUserId } = getGlobal();
+  return Boolean(isFetched && currentUserId && currentUserId !== ownerId && !looks.has(currentUserId)
+    && getIsFeatureOn('mgBadges'));
+}
+
 export async function unshareOwnLook() {
   await publish([]);
 }
@@ -232,7 +246,7 @@ export async function createStore() {
 }
 
 export function getHasLook(userId: string) {
-  return looks.has(userId);
+  return Boolean(looks.has(userId) && !looks.get(userId)!.isMark);
 }
 
 export function getIsTester(userId: string) {
@@ -356,7 +370,7 @@ async function buildFileMark(file: Blob) {
 }
 
 function getIsLookShown(userId: string) {
-  return getIsFeatureOn('othersLooks') && !getIsLookHidden(userId);
+  return getIsFeatureOn('othersLooks') && !getIsLookHidden(userId) && !looks.get(userId)?.isMark;
 }
 
 async function publish(parts: ApiLookPart[]) {
@@ -431,7 +445,10 @@ function collectLooks(messages: ApiLookMessage[]) {
     const current = found.get(userId) || {};
     found.set(userId, current);
     if (text.startsWith(LOOK_PREFIX)) {
-      current.look ||= parseLook(text.slice(LOOK_PREFIX.length));
+      if (!current.look) {
+        current.look = parseLook(text.slice(LOOK_PREFIX.length));
+        current.isMark = text === MARK_TEXT;
+      }
       return;
     }
     const kind = getMediaKind(text);
