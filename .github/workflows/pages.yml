@@ -59,6 +59,12 @@ jobs:
       - name: List files
         run: node android/tools/listFiles.mjs dist
 
+      # Pages opened before the update still need the scripts of their version
+      - name: Keep old files
+        run: |
+          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          node deploy/pages/keepOldFiles.mjs dist "https://${OWNER}.github.io/${{ github.event.repository.name }}/"
+
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist

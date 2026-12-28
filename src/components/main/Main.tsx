@@ -184,6 +184,7 @@ type StateProps = {
 };
 
 const APP_OUTDATED_TIMEOUT_MS = 5 * 60 * 1000; // 5 min
+const EXTRA_BUNDLE_LOADING_DELAY_MS = 2000;
 const CALL_BUNDLE_LOADING_DELAY_MS = 5000; // 5 sec
 // Early enough to be ready before the first chat opens: parsing it during the slide makes the slide stutter
 const EDITOR_BUNDLE_LOADING_DELAY_MS = 1500;
@@ -337,6 +338,13 @@ const Main = ({
     handleNativeMain();
     followSystemLanguage();
   }, []);
+
+  // A profile or the settings open at once then, even when the network is gone by that time
+  useTimeout(() => {
+    onFullyIdle(() => {
+      void loadBundle(Bundles.Extra);
+    });
+  }, EXTRA_BUNDLE_LOADING_DELAY_MS);
 
   // Preload Calls bundle to initialize sounds for iOS
   useTimeout(() => {

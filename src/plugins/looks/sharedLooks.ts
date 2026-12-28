@@ -1,6 +1,8 @@
+import { addCallback } from '../../lib/teact/teactn';
 import { getGlobal } from '../../global';
 
-import type { ApiLookMessage, ApiLookPart } from '../../api/gramjs/methods/looks';
+import type { ApiLookMessage, ApiLookPart, ApiStoreReference } from '../../api/gramjs/methods/looks';
+import type { GlobalState } from '../../global/types';
 import type { Block } from './blocks';
 import { ApiMediaFormat } from '../../api/types';
 
@@ -48,7 +50,11 @@ const OWN_LIST_DELAY = 60 * 1000;
 const OVERLAY_MARK = ' over';
 const CACHE_KEY = 'mirokogram-looks';
 const REFRESH_INTERVAL = 10 * 60 * 1000;
-const START_DELAY = 5000;
+const START_DELAY = 2000;
+// Telegram may not answer at once after a start or a change of the network
+const RETRY_DELAYS = [5, 15, 30, 60, 120, 300].map((seconds) => seconds * 1000);
+const REQUEST_TIMEOUT = 60 * 1000;
+const MAX_MEDIA_RETRIES = 4;
 const MB = 1024 * 1024;
 const MAX_MEDIA_SIZE = 10 * MB;
 // What the pictures of others may take from the user's traffic until the app is closed
@@ -71,6 +77,13 @@ let isStoreMissing = false;
 let isFetched = false;
 let styleElement: HTMLStyleElement | undefined;
 let refreshedAt = 0;
+let requestedAt = 0;
+let retryCount = 0;
+let retryTimer: number | undefined;
+let mediaRetryCount = 0;
+let mediaRetryTimer: number | undefined;
+let isConnected = false;
+let reference: ApiStoreReference & { userId: string } | undefined;
 let isStarted = false;
 let applyTimer: number | undefined;
 
@@ -89,7 +102,7 @@ export function initSharedLooks() {
     loadShownMedia();
   });
   void MAIN_IDB_STORE.get<{
-    looks: [string, SharedLook][]; ownerId?: string; testerIds?: string[];
+    looks: [string, SharedLook][]; ownerId?: string; testerIds?: string[]; reference?: typeof reference;
   }>(CACHE_KEY).then((cached) => {
     if (!cached || isFetched) return;
     // What an older version has saved is read as a message would be
@@ -97,12 +110,21 @@ export function initSharedLooks() {
       [userId, { ...shared, look: parseLook(JSON.stringify(shared.look))! }])));
     ownerId = cached.ownerId;
     testerIds = new Set(cached.testerIds);
+    reference = cached.reference;
     update();
   }).catch(() => undefined);
 
   window.setTimeout(refreshIfNeeded, START_DELAY);
   document.addEventListener('visibilitychange', refreshIfNeeded);
   window.setInterval(refreshIfNeeded, REFRESH_INTERVAL);
+  addCallback(watchConnection);
+}
+
+function watchConnection({ connectionState }: GlobalState) {
+  const isNowConnected = connectionState === 'connectionStateReady';
+  if (isNowConnected === isConnected) return;
+  isConnected = isNowConnected;
+  if (isConnected && retryCount) refreshIfNeeded();
 }
 
 export function subscribeToLooks(listener: NoneToVoidFunction) {
@@ -347,15 +369,33 @@ async function publish(parts: ApiLookPart[]) {
 
 function refreshIfNeeded() {
   if (document.hidden || Date.now() - refreshedAt < REFRESH_INTERVAL) return;
-  void refresh().catch(() => undefined);
+  // An answer that is on its way, unless it has got lost together with the connection
+  if (Date.now() - requestedAt < (retryTimer ? RETRY_DELAYS[0] : REQUEST_TIMEOUT)) return;
+  window.clearTimeout(retryTimer);
+  retryTimer = undefined;
+  requestedAt = Date.now();
+  refresh().catch(() => {
+    window.clearTimeout(retryTimer);
+    retryTimer = window.setTimeout(refreshIfNeeded, RETRY_DELAYS[Math.min(retryCount, RETRY_DELAYS.length - 1)]);
+    retryCount++;
+  });
 }
 
 async function refresh() {
+  const { currentUserId } = getGlobal();
+  const result = await callApi('fetchLooks', {
+    username: STORE_USERNAME,
+    tag: TAG,
+    // The access is given to one account
+    reference: reference && reference.userId === currentUserId ? reference : undefined,
+  });
+  if (!result) throw new Error('Telegram не ответил');
   refreshedAt = Date.now();
-  const result = await callApi('fetchLooks', { username: STORE_USERNAME, tag: TAG });
-  isStoreMissing = !result;
-  if (result) {
+  retryCount = 0;
+  isStoreMissing = 'isMissing' in result;
+  if (!('isMissing' in result)) {
     isFetched = true;
+    reference = currentUserId ? { ...result.reference, userId: currentUserId } : undefined;
     lastMessages = result.messages;
     const found = collectLooks(dropFlooders(result.messages));
     // A flood can push the looks of others out of reach, and then the known ones stay
@@ -379,7 +419,9 @@ function readTesters(messages: ApiLookMessage[], isComplete: boolean) {
 }
 
 function saveCache() {
-  void MAIN_IDB_STORE.set(CACHE_KEY, { looks: [...looks], ownerId, testerIds: [...testerIds] }).catch(() => undefined);
+  void MAIN_IDB_STORE.set(CACHE_KEY, {
+    looks: [...looks], ownerId, testerIds: [...testerIds], reference,
+  }).catch(() => undefined);
 }
 
 // The newest message of each kind counts
@@ -440,8 +482,19 @@ async function loadMedia(userId: string) {
       update();
     } catch {
       requestedMedia.delete(source.documentId);
+      downloadedSize -= source.size;
+      scheduleMediaRetry();
     }
   }));
+}
+
+function scheduleMediaRetry() {
+  if (mediaRetryTimer || mediaRetryCount === MAX_MEDIA_RETRIES) return;
+  mediaRetryTimer = window.setTimeout(() => {
+    mediaRetryTimer = undefined;
+    loadShownMedia();
+  }, RETRY_DELAYS[mediaRetryCount]);
+  mediaRetryCount++;
 }
 
 function update() {

@@ -1,5 +1,6 @@
 import { DEBUG } from '../config';
 import { createCallbackManager } from './callbacks';
+import { pause } from './schedulers';
 
 export enum Bundles {
   Auth,
@@ -23,56 +24,45 @@ interface ImportedBundles {
   [Bundles.Stories]: typeof import('../bundles/stories');
 }
 
-type BundlePromises = {
-  [K in keyof ImportedBundles]: Promise<ImportedBundles[K]>
+type BundleLoaders = {
+  [K in keyof ImportedBundles]: () => Promise<ImportedBundles[K]>
 };
 
 export type BundleModules<B extends keyof ImportedBundles> = keyof ImportedBundles[B];
 
-const LOAD_PROMISES: Partial<BundlePromises> = {};
+const RETRY_DELAYS = [500, 2000, 6000, 15000];
+const IMPORTED_PATH = /\bimport\(\s*["'`]([^"'`]+\.js)["'`]/;
+const LOADERS: BundleLoaders = {
+  [Bundles.Auth]: () => import('../bundles/auth'),
+  [Bundles.Main]: () => import('../bundles/main'),
+  [Bundles.Extra]: () => import('../bundles/extra'),
+  [Bundles.Calls]: () => import('../bundles/calls'),
+  [Bundles.Stars]: () => import('../bundles/stars'),
+  [Bundles.Editor]: () => import('../bundles/editor'),
+  [Bundles.Wallet]: () => import('../bundles/wallet'),
+  [Bundles.Stories]: () => import('../bundles/stories'),
+};
+const LOAD_PROMISES = new Map<Bundles, Promise<unknown>>();
 const MEMORY_CACHE: Partial<ImportedBundles> = {};
 
 const { addCallback, runCallbacks } = createCallbackManager();
 
-export async function loadBundle<B extends Bundles>(bundleName: B) {
-  if (!LOAD_PROMISES[bundleName]) {
-    switch (bundleName) {
-      case Bundles.Auth:
-        LOAD_PROMISES[Bundles.Auth] = import('../bundles/auth');
-        break;
-      case Bundles.Main:
-        if (DEBUG) {
-          // eslint-disable-next-line no-console
-          console.log('>>> START LOAD MAIN BUNDLE');
-        }
-
-        LOAD_PROMISES[Bundles.Main] = import('../bundles/main').catch((err) => {
-          delete LOAD_PROMISES[Bundles.Main];
-          throw err;
-        });
-        break;
-      case Bundles.Extra:
-        LOAD_PROMISES[Bundles.Extra] = import('../bundles/extra');
-        break;
-      case Bundles.Calls:
-        LOAD_PROMISES[Bundles.Calls] = import('../bundles/calls');
-        break;
-      case Bundles.Stars:
-        LOAD_PROMISES[Bundles.Stars] = import('../bundles/stars');
-        break;
-      case Bundles.Editor:
-        LOAD_PROMISES[Bundles.Editor] = import('../bundles/editor');
-        break;
-      case Bundles.Wallet:
-        LOAD_PROMISES[Bundles.Wallet] = import('../bundles/wallet');
-        break;
-      case Bundles.Stories:
-        LOAD_PROMISES[Bundles.Stories] = import('../bundles/stories');
-        break;
+export async function loadBundle<B extends Bundles>(bundleName: B): Promise<ImportedBundles[B]> {
+  let promise = LOAD_PROMISES.get(bundleName) as Promise<ImportedBundles[B]> | undefined;
+  if (!promise) {
+    if (DEBUG && bundleName === Bundles.Main) {
+      // eslint-disable-next-line no-console
+      console.log('>>> START LOAD MAIN BUNDLE');
     }
+
+    promise = loadWithRetries<ImportedBundles[B]>(LOADERS[bundleName]);
+    LOAD_PROMISES.set(bundleName, promise);
+    promise.catch(() => {
+      LOAD_PROMISES.delete(bundleName);
+    });
   }
 
-  const bundle = (await LOAD_PROMISES[bundleName]) as unknown as ImportedBundles[B];
+  const bundle = await promise;
 
   if (!MEMORY_CACHE[bundleName]) {
     MEMORY_CACHE[bundleName] = bundle;
@@ -80,6 +70,19 @@ export async function loadBundle<B extends Bundles>(bundleName: B) {
   }
 
   return bundle;
+}
+
+// Safari remembers a module that has failed to load and never asks for it again, unless its address is different
+async function loadWithRetries<T>(load: () => Promise<T>) {
+  const path = String(load).match(IMPORTED_PATH)?.[1];
+  for (let i = 0; ; i++) {
+    try {
+      return await (i && path ? import(/* @vite-ignore */ `${path}?retry=${i}`) as Promise<T> : load());
+    } catch (err) {
+      if (i === RETRY_DELAYS.length) throw err;
+      await pause(RETRY_DELAYS[i]);
+    }
+  }
 }
 
 export async function loadModule<B extends Bundles>(bundleName: B) {

@@ -35,6 +35,7 @@ interface StateProps {
   currentUserId: string;
   orderedPeerIds: string[];
   isShown: boolean;
+  isLoaded: boolean;
   isForumPanelOpen?: boolean;
   withAnimation?: boolean;
   usersById: Record<string, ApiUser>;
@@ -57,6 +58,7 @@ function StoryToggler({
   chatsById,
   canShow,
   isShown,
+  isLoaded,
   isForumPanelOpen,
   isArchived,
   withAnimation,
@@ -84,7 +86,7 @@ function StoryToggler({
   const isVisible = canShow && isShown && !getIsFeatureOn('hideStories');
   // For some reason, setting 'slow' here also fixes scroll freezes on iOS when collapsing Story Ribbon
   const { ref, shouldRender } = useShowTransition<HTMLButtonElement>({
-    isOpen: isVisible,
+    isOpen: isVisible && isLoaded,
     className: 'slow',
     withShouldRender: true,
   });
@@ -188,7 +190,9 @@ function StoryToggler({
 }
 
 export default memo(withGlobal<OwnProps>((global, { isArchived }): Complete<StateProps> => {
-  const { orderedPeerIds: { archived, active }, byPeerId } = global.stories;
+  const { orderedPeerIds: { archived, active }, byPeerId, stateHash, archiveStateHash } = global.stories;
+  // Updates can bring a story before it is known that its author is hidden, and it would flash and go
+  const isLoaded = stateHash !== undefined && archiveStateHash !== undefined;
   const { storyViewer: { isRibbonShown, isArchivedRibbonShown } } = selectTabState(global);
   const isForumPanelOpen = selectIsForumPanelOpen(global);
   const withAnimation = selectPerformanceSettingsValue(global, 'storyRibbonAnimations');
@@ -197,6 +201,7 @@ export default memo(withGlobal<OwnProps>((global, { isArchived }): Complete<Stat
     currentUserId: global.currentUserId!,
     orderedPeerIds: isArchived ? archived : active,
     isShown: isArchived ? !isArchivedRibbonShown : !isRibbonShown,
+    isLoaded,
     isForumPanelOpen,
     withAnimation,
     usersById: global.users.byId,

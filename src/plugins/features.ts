@@ -28,6 +28,7 @@ export const BANNER_FILL_DEFAULT = 25;
 export const PILL_FILL_DEFAULT = 60;
 export const WALLPAPER_DIM_DEFAULT = 20;
 export const OWN_FONT = 'MirokogramFont';
+export const OWN_FONTS = [OWN_FONT, ...Array.from({ length: 9 }, (_, index) => `${OWN_FONT}${index + 2}`)];
 
 export type FeatureValue = boolean | number | string;
 
@@ -663,7 +664,6 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
         ['', 'Обычный'], ['ui-rounded, "Nunito"', 'Круглый'], ['ui-serif, Georgia', 'С засечками'],
         ['ui-monospace, Menlo', 'Моноширинный'], ['"Avenir Next", "Segoe UI"', 'Avenir'],
         ['"Comic Sans MS", "Chalkboard SE"', 'Рукописный'],
-        [OWN_FONT, 'Свой шрифт'],
       ],
     },
   ],
@@ -1344,7 +1344,7 @@ function buildStyles() {
   if (getIsKnownOption('accent', accent)) {
     rules.push(buildAccentRule(accent === 'system' ? SYSTEM_ACCENT! : accent));
   }
-  if (getIsKnownOption('font', font)) {
+  if (getIsKnownOption('font', font) || OWN_FONTS.includes(font)) {
     // Has to win over the `body.is-ios` rule
     rules.push(`html[lang] body { --font-family: ${font}, system-ui, sans-serif !important;
       --font-family-rounded: var(--font-family) !important; }`);

@@ -147,6 +147,10 @@ addActionHandler('loadAllHiddenStories', async (global): Promise<void> => {
     });
 
     if (!result) {
+      global = getGlobal();
+      // The list of stories waits for this answer, and it should be shown anyway
+      global.stories.archiveStateHash ??= '';
+      setGlobal(global);
       return;
     }
 

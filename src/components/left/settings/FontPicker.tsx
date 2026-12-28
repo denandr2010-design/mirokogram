@@ -1,13 +1,16 @@
 import type { ChangeEvent } from 'react';
+import { useEffect } from '../../../lib/teact/teact';
 import { getActions } from '../../../global';
 
-import { getFeatureText, OWN_FONT, setFeature } from '../../../plugins/features';
-import { addOwnFont, getOwnFontName, removeOwnFont } from '../../../plugins/ownFont';
+import { getFeatureText, setFeature } from '../../../plugins/features';
+import { addOwnFont, getOwnFonts, loadOwnFonts, removeOwnFont } from '../../../plugins/ownFont';
 
+import useForceUpdate from '../../../hooks/useForceUpdate';
 import useLastCallback from '../../../hooks/useLastCallback';
 
 import Icon from '../../common/icons/Icon';
 import Row, { RowDividerInset, RowIcon } from '../../gili/layout/Row';
+import Button from '../../ui/Button';
 
 import styles from './FontPicker.module.scss';
 
@@ -16,58 +19,89 @@ type OwnProps = {
 };
 
 const FontPicker = ({ options }: OwnProps) => {
+  const forceUpdate = useForceUpdate();
   const selected = getFeatureText('font');
-  const ownName = getOwnFontName();
+  const ownFonts = getOwnFonts();
+
+  useEffect(() => {
+    void loadOwnFonts().then(forceUpdate);
+  }, [forceUpdate]);
 
   const handleFileChange = useLastCallback(async (e: ChangeEvent<HTMLInputElement>) => {
     const input = e.currentTarget;
-    const file = input.files?.[0];
-    if (!file) return;
+    const files = [...(input.files || [])];
     try {
-      await addOwnFont(file);
+      for (const file of files) await addOwnFont(file);
     } catch (err) {
       getActions().showNotification({ message: err instanceof Error ? err.message : String(err) });
     }
     input.value = '';
+    forceUpdate();
   });
+
+  const handleRemove = useLastCallback(async (family: string) => {
+    await removeOwnFont(family);
+    forceUpdate();
+  });
+
+  function renderFont(value: string, label: string, isOwn?: boolean) {
+    const isSelected = value === selected;
+
+    return (
+      <Row
+        key={value}
+        before={(
+          <span
+            className={styles.sample}
+            style={value ? `font-family: ${value.replace(/"/g, '\'')}, system-ui` : undefined}
+          >
+            Aa
+          </span>
+        )}
+        title={label}
+        after={(isSelected || isOwn) && (
+          <span className={styles.after}>
+            {isSelected && <Icon name="check" className={styles.check} />}
+            {isOwn && (
+              <Button
+                round
+                size="smaller"
+                color="translucent"
+                iconName="delete"
+                ariaLabel={`Удалить шрифт ${label}`}
+                onClick={(e: React.MouseEvent) => {
+                  e.stopPropagation();
+                  void handleRemove(value);
+                }}
+              />
+            )}
+          </span>
+        )}
+        dividerInset={RowDividerInset.IconRegular}
+        onClick={() => setFeature('font', value)}
+      />
+    );
+  }
 
   return (
     <>
-      {options.filter(([value]) => value !== OWN_FONT || ownName).map(([value, label]) => (
-        <Row
-          key={value}
-          before={(
-            <span
-              className={styles.sample}
-              style={value ? `font-family: ${value.replace(/"/g, '\'')}, system-ui` : undefined}
-            >
-              Aa
-            </span>
-          )}
-          title={value === OWN_FONT ? ownName : label}
-          after={value === selected ? <Icon name="check" className={styles.check} /> : undefined}
-          dividerInset={RowDividerInset.IconRegular}
-          onClick={() => setFeature('font', value)}
-        />
-      ))}
+      {options.map(([value, label]) => renderFont(value, label))}
+      {ownFonts.map(([family, name]) => renderFont(family, name, true))}
       <div className={styles.fileRow}>
         <Row
           before={<RowIcon name="add" />}
-          title={ownName ? 'Заменить свой шрифт' : 'Добавить свой шрифт'}
-          subtitle="Файл TTF, OTF или WOFF2"
+          title="Добавить свой шрифт"
+          subtitle="Файлы TTF, OTF или WOFF2, можно сразу несколько"
           dividerInset={RowDividerInset.IconRegular}
         />
-        <input type="file" className={styles.file} aria-label="Добавить свой шрифт" onChange={handleFileChange} />
+        <input
+          type="file"
+          multiple
+          className={styles.file}
+          aria-label="Добавить свой шрифт"
+          onChange={handleFileChange}
+        />
       </div>
-      {ownName && (
-        <Row
-          before={<RowIcon name="delete" />}
-          title="Удалить свой шрифт"
-          tone="destructive"
-          dividerInset={RowDividerInset.IconRegular}
-          onClick={removeOwnFont}
-        />
-      )}
     </>
   );
 };

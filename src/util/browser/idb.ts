@@ -13,11 +13,31 @@ import {
   values as getValues,
 } from 'idb-keyval';
 
+type Store = ReturnType<typeof createStore>;
+
+// iOS drops connections without a word, usually while the application is in the background. Until the page is reloaded
+// everything would fail then
+const LOST_CONNECTION_ERRORS = new Set(['InvalidStateError', 'UnknownError', 'AbortError']);
+
+function createLastingStore(name: string): Store {
+  let store = createStore(name, 'store');
+  return async (mode, callback) => {
+    const current = store;
+    try {
+      return await current(mode, callback);
+    } catch (err) {
+      if (!LOST_CONNECTION_ERRORS.has((err as Error | undefined)?.name || '')) throw err;
+      if (store === current) store = createStore(name, 'store');
+      return store(mode, callback);
+    }
+  };
+}
+
 class IdbStore {
-  public store: ReturnType<typeof createStore>;
+  public store: Store;
 
   constructor(name: string) {
-    this.store = createStore(name, 'store');
+    this.store = createLastingStore(name);
   }
 
   public set(key: string, value: any) {

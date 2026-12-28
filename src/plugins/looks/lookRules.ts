@@ -5,6 +5,11 @@ import {
 
 const SMALL_FONTS = new Set(['unbounded', 'pixel']);
 const BLOCKS_BY_TEXT: Record<string, string> = { light: '#1c1c1e', dark: '#ffffff' };
+// Shares of the size of the picture
+const MAX_OUTER_FRAME = 12;
+const OWN_FRAME_RATIO = 1.75;
+const OVERLAY_MARGIN = 11.5;
+const MIN_FRAME = 1.5;
 const AVATAR_PLACES: AvatarPlace[] = ['profile', 'list', 'chat'];
 
 export function buildLookRules(
@@ -105,10 +110,11 @@ function buildAvatarRules(
   const colors = getGradientColors(ring);
   const ownFrame = ring === OWN_PICTURE ? frame : undefined;
   if (ownFrame && !ownFrame.isOverlay) {
-    rules.push(`${avatar} > .inner { scale: 0.86; }
-      ${avatar}::before { content: ""; position: absolute; z-index: -1; inset: 0; ${clip}
+    rules.push(...buildFrameSize(avatar, ringWidth * OWN_FRAME_RATIO), `
+      ${avatar}::before { content: ""; position: absolute; z-index: -1; inset: calc(-1 * var(--mg-frame)); ${clip}
         background: ${getMediaImage(ownFrame)} center / cover; }
-      ${avatar} > .mg-ownVideo { ${clip} }`);
+      ${avatar} > .mg-ownVideo { ${clip} inset: calc(-1 * var(--mg-frame));
+        width: calc(100% + 2 * var(--mg-frame)); height: calc(100% + 2 * var(--mg-frame)); }`);
   } else if (colors) {
     const list = colors.split(/, ?/);
     const isTurning = !isStill && !polygon && shape !== 'squircle';
@@ -118,24 +124,38 @@ function buildAvatarRules(
       isTurning && 'mg-ring 4s linear infinite',
       !isStill && ringStyle === 'pulse' && 'mg-pulse 1.4s ease-in-out infinite alternate',
     ].filter(Boolean);
-    rules.push(`${avatar} > .inner { scale: ${1 - width / 50}; }
-      ${avatar}::before { content: ""; position: absolute; z-index: -1; inset: 0; ${clip}
+    rules.push(...buildFrameSize(avatar, width), `
+      ${avatar}::before { content: ""; position: absolute; z-index: -1; inset: calc(-1 * var(--mg-frame)); ${clip}
         background: conic-gradient(${colors}, ${list[0]}); ${buildRingStyle(ringStyle, width, list)}
         ${animations.length ? `animation: ${animations.join(', ')};` : ''} }`);
   }
 
   if (ownFrame?.isOverlay) {
-    rules.push(`${avatar} > .inner { scale: 0.84; }
-      ${avatar}::before { content: ""; position: absolute; z-index: 1; inset: -5%; pointer-events: none;
-        background: url("${ownFrame.url}") center / contain no-repeat; }`);
+    rules.push(...buildFrameSize(avatar, ringWidth + OVERLAY_MARGIN), `
+      ${avatar}::before { content: ""; position: absolute; z-index: 1; inset: calc(-1 * var(--mg-frame));
+        pointer-events: none; background: url("${ownFrame.url}") center / contain no-repeat; }`);
   }
 
   if (rules.length || decors.length) rules.push(`${avatar} { isolation: isolate; }`);
   return rules;
 }
 
-function buildRingStyle(style: string, width: number, colors: string[]) {
+// A frame grows around the picture, which keeps its size. Only next to the ring of stories it has to fit inside
+function buildFrameSize(avatar: string, width: number) {
+  const outer = Math.min(width, MAX_OUTER_FRAME);
+  const withStory = `${avatar}:is(.with-story-circle, .with-story-solid)`;
+  return [
+    `${avatar} { --mg-frame: max(${MIN_FRAME}px, ${outer}%); }`,
+    outer < width ? `${avatar} > .inner { scale: ${1 - (width - outer) / 50}; }` : '',
+    `${withStory} { --mg-frame: 0px; }
+    ${withStory} > .inner { scale: ${1 - width / 50}; }`,
+  ];
+}
+
+function buildRingStyle(style: string, frameWidth: number, colors: string[]) {
   const setMask = (mask: string) => `-webkit-mask: ${mask}; mask: ${mask};`;
+  // The mask is measured by the whole frame, not by the picture
+  const width = 50 * frameWidth / (50 + frameWidth);
   switch (style) {
     case 'neon':
     case 'pulse':

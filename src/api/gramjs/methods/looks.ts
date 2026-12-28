@@ -33,16 +33,24 @@ export type ApiLookPart = {
   canReuse?: true;
 };
 
+export type ApiStoreReference = { id: string; accessHash: string };
+
 const PAGE_SIZE = 100;
 const MAX_PAGES = 15;
 const MAX_HISTORY_PAGES = 10;
 const IGNORED = { shouldIgnoreUpdates: true };
 
+// Telegram limits how often a name may be looked up, and the application is started many times a day
+const NO_STORE_ERRORS = new Set(['USERNAME_NOT_OCCUPIED', 'USERNAME_INVALID']);
+
 let store: GramJs.Channel | undefined;
 
-export async function fetchLooks({ username, tag }: { username: string; tag: string }) {
+export async function fetchLooks({ username, tag, reference }: {
+  username: string; tag: string; reference?: ApiStoreReference;
+}) {
+  if (!store && reference) store = await fetchStore(reference);
   const channel = await resolveStore(username);
-  if (!channel) return undefined;
+  if (!channel) return { isMissing: true as const };
 
   const messages: ApiLookMessage[] = [];
   let offsetId = 0;
@@ -60,7 +68,13 @@ export async function fetchLooks({ username, tag }: { username: string; tag: str
     }
     offsetId = page[page.length - 1].id;
   }
-  return { messages, isComplete, ownerId: await fetchOwnerId(channel), isOwner: Boolean(channel.creator) };
+  return {
+    messages,
+    isComplete,
+    ownerId: await fetchOwnerId(channel),
+    isOwner: Boolean(channel.creator),
+    reference: { id: String(channel.id), accessHash: String(channel.accessHash) },
+  };
 }
 
 // Everything in the group since the given message, for its owner to clean
@@ -206,10 +220,24 @@ export async function createLooksStore({ username, title, about }: {
 
 async function resolveStore(username: string) {
   if (store) return store;
-  const result = await invokeRequest(new GramJs.contacts.ResolveUsername({ username }), { shouldIgnoreErrors: true });
-  store = result?.chats.find((chat): chat is GramJs.Channel => (
-    chat instanceof GramJs.Channel && Boolean(chat.megagroup)));
-  return store;
+  try {
+    const result = await invokeRequest(new GramJs.contacts.ResolveUsername({ username }), { shouldThrow: true });
+    if (!result) throw new Error('Not connected');
+    store = result.chats.find((chat): chat is GramJs.Channel => (
+      chat instanceof GramJs.Channel && Boolean(chat.megagroup)));
+    return store;
+  } catch (err) {
+    if (NO_STORE_ERRORS.has((err as { errorMessage?: string }).errorMessage || '')) return undefined;
+    throw err;
+  }
+}
+
+async function fetchStore({ id, accessHash }: ApiStoreReference) {
+  const result = await invokeRequest(new GramJs.channels.GetChannels({
+    id: [new GramJs.InputChannel({ channelId: BigInt(id), accessHash: BigInt(accessHash) })],
+  }), { shouldIgnoreErrors: true });
+  return result?.chats.find((chat): chat is GramJs.Channel => (
+    chat instanceof GramJs.Channel && Boolean(chat.accessHash)));
 }
 
 async function searchStore(channel: GramJs.Channel, tag: string, offsetId: number, fromId?: GramJs.TypeInputPeer) {
