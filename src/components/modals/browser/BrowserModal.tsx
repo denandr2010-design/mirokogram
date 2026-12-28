@@ -842,6 +842,7 @@ const BrowserModal = ({
         styles.root,
         supportMultiTabMode && styles.multiTab,
         isMinimizedState && styles.minimized,
+        isMinimizedState && 'browser-minimized',
         isFullScreen && styles.fullScreen,
       )}
       dialogClassName="browser-modal-dialog"

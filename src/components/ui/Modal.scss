@@ -69,8 +69,7 @@
       // Clear of the clock, of the bottom edge and of the keyboard. See `src/plugins/iosViewport.ts`
       @media (max-width: 600px) {
         top: calc(env(safe-area-inset-top) + var(--ios-page-shift, 0px));
-        bottom:
-          calc(max(env(safe-area-inset-bottom), var(--ios-keyboard-height, 0px)) - var(--ios-page-shift, 0px));
+        bottom: calc(max(env(safe-area-inset-bottom), var(--ios-keyboard-height, 0px)) - var(--ios-page-shift, 0px));
       }
     }
 
@@ -180,6 +179,13 @@
           // The strips beyond the safe area
           box-shadow: 0 -4rem var(--modal-surface-color), 0 4rem var(--modal-surface-color);
         }
+      }
+    }
+
+    &.browser-minimized .modal-dialog.browser-modal-dialog {
+      @media (max-width: 450px) {
+        width: calc(100% - 2rem) !important;
+        margin-bottom: 5rem !important;
       }
     }
 

@@ -209,6 +209,18 @@
       max-width: 300px;
       max-height: 2.5rem;
     }
+
+    // Over the field of a chat and over the bar with tabs
+    @media (max-width: 600px) {
+      .modal-container {
+        align-items: flex-end;
+      }
+
+      .modal-dialog {
+        border-radius: 1.25rem;
+        box-shadow: 0 0 0 0.0625rem rgb(127 127 127 / 30%), 0 0.25rem 1.5rem rgb(0 0 0 / 45%);
+      }
+    }
   }
 }
 
