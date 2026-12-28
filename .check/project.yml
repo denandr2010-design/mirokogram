@@ -1,0 +1,35 @@
+name: Check
+options:
+  bundleIdPrefix: app.mirokogram.check
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  CODE_SIGNING_ALLOWED: "NO"
+  SWIFT_VERSION: "5.0"
+  GENERATE_INFOPLIST_FILE: "YES"
+targets:
+  Host:
+    type: application
+    platform: iOS
+    sources: [App]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: app.mirokogram.check.host
+      INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
+      INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsLocalNetworking: "YES"
+  UITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: Host
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: app.mirokogram.check.uitests
+      TEST_TARGET_NAME: Host
+schemes:
+  Check:
+    build:
+      targets:
+        Host: all
+        UITests: [test]
+    test:
+      targets: [UITests]
