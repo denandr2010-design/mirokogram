@@ -130,6 +130,9 @@
         max-width: 100% !important;
         height: 100%;
         border-radius: 0;
+
+        // The strips beyond the safe area
+        box-shadow: 0 -4rem var(--color-background), 0 4rem var(--color-background);
       }
 
       .modal-content {
@@ -524,7 +527,8 @@
     height: 0.125rem;
     border-radius: 0.125rem;
 
-    background-color: var(--color-header-text);
+    // Many apps don't give a color for the header
+    background-color: var(--color-header-text, currentColor);
 
     transition: var(--slide-transition) transform, var(--color-transition) background-color;
   }

@@ -19,6 +19,8 @@ import {
   selectCanOpenMessageList, selectChat, selectCurrentMessageList, selectTabState,
 } from '../../selectors';
 
+import { getIsMobile } from '../../../hooks/useAppLayout';
+
 addActionHandler('openDeleteMemberModal', (global, actions, payload): ActionReturnType => {
   const { chatId, peerId, tabId = getCurrentTabId() } = payload;
 
@@ -93,9 +95,9 @@ addActionHandler('processOpenChatOrThread', (global, actions, payload): ActionRe
         forwardMessages: {},
         isShareMessageModalShown: false,
       }),
-      // Reset chat info state for new chat
+      // Reset chat info state for new chat. On a phone it takes the whole screen, so it would hide the chat
       chatInfo: {
-        isOpen: tabState.chatInfo.isOpen,
+        isOpen: tabState.chatInfo.isOpen && !getIsMobile(),
       },
     }, tabId);
   }

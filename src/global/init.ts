@@ -23,6 +23,8 @@ import {
 import { INITIAL_TAB_STATE } from './initialState';
 import { selectTabState } from './selectors';
 
+import { getIsMobile } from '../hooks/useAppLayout';
+
 initCache();
 
 addActionHandler('initShared', async (prevGlobal, actions, payload): Promise<void> => {
@@ -38,7 +40,7 @@ addActionHandler('init', (global, actions, payload): ActionReturnType => {
   initialTabState.audioPlayer.playbackRate = global.audioPlayer.lastPlaybackRate;
   initialTabState.audioPlayer.isPlaybackRateActive = global.audioPlayer.isLastPlaybackRateActive;
   initialTabState.mediaViewer.playbackRate = global.mediaViewer.lastPlaybackRate;
-  if (global.lastIsChatInfoShown) {
+  if (global.lastIsChatInfoShown && !getIsMobile()) {
     initialTabState.chatInfo = {
       isOpen: true,
     };
