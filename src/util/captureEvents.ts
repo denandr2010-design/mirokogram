@@ -73,6 +73,8 @@ type TSwipeAxis =
   | undefined;
 
 export const IOS_SCREEN_EDGE_THRESHOLD = 20;
+// The system itself goes back from the first pixels on iOS, so the strip is wider than them
+const BACK_SWIPE_EDGE = 44;
 export const SWIPE_DIRECTION_THRESHOLD = 10;
 export const SWIPE_DIRECTION_TOLERANCE = 1.5;
 
@@ -91,6 +93,12 @@ function getTouchCenter(a: Touch, b: Touch) {
     x: (a.pageX + b.pageX) / 2,
     y: (a.pageY + b.pageY) / 2,
   };
+}
+
+/** Going back starts at the side of the screen, elsewhere the same move scrolls and drags */
+export function getIsBackSwipe(e: Event, { dragOffsetX }: MoveOffsets, isRtl?: boolean) {
+  const startX = (e as RealTouchEvent).pageX! - dragOffsetX;
+  return (isRtl ? window.innerWidth - startX : startX) <= BACK_SWIPE_EDGE;
 }
 
 let lastClickTime = 0;
@@ -127,6 +135,7 @@ export function captureEvents(element: HTMLElement, options: CaptureOptions) {
   const maxZoom = options.maxZoom ?? 4;
 
   let isNearEdge = false;
+  let isInRow: boolean | undefined;
 
   function onCapture(e: MouseEvent | RealTouchEvent) {
     const target = e.target as HTMLElement;
@@ -261,6 +270,7 @@ export function captureEvents(element: HTMLElement, options: CaptureOptions) {
     captureEvent = undefined;
     captureDocument = undefined;
     isNearEdge = false;
+    isInRow = undefined;
   }
 
   function onMove(e: MouseEvent | RealTouchEvent) {
@@ -349,6 +359,11 @@ export function captureEvents(element: HTMLElement, options: CaptureOptions) {
     } else if (initialSwipeAxis !== axis) {
       // Prevent horizontal swipe after vertical to prioritize scroll
       return false;
+    }
+
+    if (axis === 'x') {
+      isInRow ??= getIsInRow(captureEvent!.target as HTMLElement, element);
+      if (isInRow) return false;
     }
 
     return processSwipe(e, axis, dragOffsetX, dragOffsetY, options.onSwipe!);
@@ -449,6 +464,18 @@ export function captureEvents(element: HTMLElement, options: CaptureOptions) {
     element.removeEventListener('mousedown', onCapture);
     element.removeEventListener('wheel', onWheel);
   };
+}
+
+/** Whether the finger is on something that scrolls sideways itself */
+function getIsInRow(target: HTMLElement, container: HTMLElement) {
+  let element: HTMLElement | null = target;
+  while (element && element !== container) {
+    if (element.scrollWidth > element.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(element).overflowX)) {
+      return true;
+    }
+    element = element.parentElement;
+  }
+  return false;
 }
 
 function processSwipe(

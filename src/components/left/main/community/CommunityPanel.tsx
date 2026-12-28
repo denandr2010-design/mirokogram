@@ -19,7 +19,7 @@ import {
 import { IS_TOUCH_ENV } from '../../../../util/browser/windowEnvironment';
 import buildClassName from '../../../../util/buildClassName';
 import captureEscKeyListener from '../../../../util/captureEscKeyListener';
-import { captureEvents, SwipeDirection } from '../../../../util/captureEvents';
+import { captureEvents, getIsBackSwipe, SwipeDirection } from '../../../../util/captureEvents';
 import { waitForTransitionEnd } from '../../../../util/cssAnimationEndListeners';
 import { isUserId } from '../../../../util/entities/ids';
 import { ChatAnimationTypes } from '../hooks';
@@ -304,9 +304,9 @@ const CommunityPanel = ({
 
     return captureEvents(ref.current!, {
       selectorToPreventScroll: '.custom-scroll',
-      onSwipe: (e, direction) => {
+      onSwipe: (e, direction, offsets) => {
         const closeDirection = lang.isRtl ? SwipeDirection.Left : SwipeDirection.Right;
-        if (direction === closeDirection) {
+        if (direction === closeDirection && getIsBackSwipe(e, offsets, lang.isRtl)) {
           navigateBack();
           return true;
         }

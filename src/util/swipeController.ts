@@ -3,7 +3,7 @@ import type { MoveOffsets } from './captureEvents';
 import { requestMeasure, requestMutation } from '../lib/fasterdom/fasterdom';
 import { IS_IOS } from './browser/windowEnvironment';
 import { animateNumber, timingFunctions } from './animation';
-import { captureEvents, SwipeDirection } from './captureEvents';
+import { captureEvents, getIsBackSwipe, SwipeDirection } from './captureEvents';
 import { waitForAnimationEnd } from './cssAnimationEndListeners';
 import { clamp } from './math';
 
@@ -33,7 +33,7 @@ export function captureControlledSwipe(
     onSwipe(e, direction, offsets) {
       if (direction === SwipeDirection.Left) {
         options.onSwipeLeftStart?.();
-      } else if (direction === SwipeDirection.Right) {
+      } else if (direction === SwipeDirection.Right && getIsBackSwipe(e, offsets)) {
         options.onSwipeRightStart?.();
       } else {
         return false;

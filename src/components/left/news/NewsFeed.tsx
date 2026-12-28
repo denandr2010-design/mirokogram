@@ -18,7 +18,7 @@ import { VTT_NEWS_COLLAPSE, VTT_NEWS_EXPAND, VTT_NEWS_HIDE_POST } from '../../..
 import { IS_TOUCH_ENV } from '../../../util/browser/windowEnvironment';
 import buildClassName from '../../../util/buildClassName';
 import captureEscKeyListener from '../../../util/captureEscKeyListener';
-import { captureEvents, SwipeDirection } from '../../../util/captureEvents';
+import { captureEvents, getIsBackSwipe, SwipeDirection } from '../../../util/captureEvents';
 import { MEMO_EMPTY_ARRAY } from '../../../util/memo';
 import { resolveTransitionName } from '../../../util/resolveTransitionName';
 import composeDisplayModeTransition, { measureMediaParts } from './helpers/composeDisplayModeTransition';
@@ -162,9 +162,9 @@ const NewsFeed = ({
 
     return captureEvents(bodyRef.current!, {
       selectorToPreventScroll: `.${styles.list}`,
-      onSwipe: (e, direction) => {
+      onSwipe: (e, direction, offsets) => {
         if (isSearchOpen) {
-          if (direction !== SwipeDirection.Right) return false;
+          if (direction !== SwipeDirection.Right || !getIsBackSwipe(e, offsets)) return false;
 
           handleCloseSearch();
           return true;
