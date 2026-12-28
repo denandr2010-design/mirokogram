@@ -38,6 +38,7 @@ import PlayerSeekLine from '../../middle/panes/PlayerSeekLine';
 import PlayerTime from '../../middle/panes/PlayerTime';
 import Portal from '../../ui/Portal';
 import LyricsView from './LyricsView';
+import PlayerMore from './PlayerMore';
 
 import styles from './MusicPlayer.module.scss';
 
@@ -467,6 +468,8 @@ const MusicPlayer = ({
               </>
             )}
           </div>
+
+          {!isLiveAudio(audio.id) && <PlayerMore audio={audio} isOpen={isOpen} />}
 
           {Boolean(following.length) && (
             <div className={styles.queue}>

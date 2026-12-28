@@ -13,7 +13,7 @@ import { clamp } from '../../../util/math';
 import { getCoverPalette, getFallbackHue } from '../../../plugins/music/coverColor';
 import { getServiceTitle, isLiveAudio } from '../../../plugins/music/externalMedia';
 import { getIsLiked, toggleLike } from '../../../plugins/music/likes';
-import { getTopArtists, getTrackTitle, splitArtists } from '../../../plugins/music/taste';
+import { getTopArtists, getTrackTitle, normalize, splitArtists } from '../../../plugins/music/taste';
 import useTrackCover from '../../../plugins/music/useTrackCover';
 import {
   getStationKey, getWaveReason, getWaveState, startWave, type Station,
@@ -79,6 +79,11 @@ const MusicWave = ({
   const coverUrl = useTrackCover(audio);
 
   const artists = getTopArtists(STYLE_STATIONS);
+  // A wave by an artist from elsewhere takes its place among the stations
+  const styleNames = artists.map(({ name }) => name);
+  if (isOn && station.kind === 'style' && !styleNames.some((name) => normalize(name) === normalize(station.artist))) {
+    styleNames.unshift(station.artist);
+  }
   const artist = audio && (splitArtists(audio.performer)[0] || getTrackTitle(audio));
   const seed = artist || artists[0]?.name || IDLE_TITLE;
   const isLiked = Boolean(audio && getIsLiked(audio));
@@ -250,7 +255,7 @@ const MusicWave = ({
 
       <div className={styles.stations}>
         {STATIONS.map(renderStation)}
-        {artists.map(({ name }) => renderStation({
+        {styleNames.map((name) => renderStation({
           station: { kind: 'style', artist: name }, title: name, hint: 'И похожие', hue: getFallbackHue(name),
         }))}
         {LAST_STATIONS.map(renderStation)}
