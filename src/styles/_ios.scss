@@ -188,11 +188,7 @@ html.ios-gap {
     }
 
     #LeftColumn,
-    #RightColumn {
-      top: var(--ios-page-shift, 0);
-      bottom: calc(-1 * var(--ios-page-shift, 0px));
-    }
-
+    #RightColumn,
     #MiddleColumn {
       top: var(--ios-page-shift, 0);
       bottom: calc(var(--ios-keyboard-height, 0px) - var(--ios-page-shift, 0px));

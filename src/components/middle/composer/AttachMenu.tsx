@@ -24,6 +24,7 @@ import buildClassName from '../../../util/buildClassName';
 import { getDebugLogs } from '../../../util/debugConsole';
 import { validateFiles } from '../../../util/files';
 import { openSystemFilesDialog } from '../../../util/systemFilesDialog';
+import { closeKeyboard } from '../../../plugins/iosViewport';
 
 import useSelector from '../../../hooks/data/useSelector';
 import useFlag from '../../../hooks/useFlag';
@@ -157,6 +158,7 @@ const AttachMenu = ({
     if (isAttachMenuOpen) {
       closeAttachMenu();
     } else {
+      if (IS_TOUCH_ENV) closeKeyboard();
       openAttachMenu();
     }
   });

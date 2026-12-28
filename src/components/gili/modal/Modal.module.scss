@@ -32,6 +32,14 @@
     background: transparent;
     outline: none;
 
+    // Clear of the clock, of the bottom edge and of the keyboard. See `src/plugins/iosViewport.ts`
+    @media (max-width: 600px) {
+      top: var(--ios-page-shift, 0);
+      bottom: calc(-1 * var(--ios-page-shift, 0px));
+      padding-top: max(1rem, env(safe-area-inset-top));
+      padding-bottom: max(1rem, env(safe-area-inset-bottom), var(--ios-keyboard-height, 0px));
+    }
+
     &::backdrop {
       background-color: rgb(0 0 0 / 30%);
     }
@@ -74,6 +82,10 @@
   .fullscreen {
     --_dialog-padding: 0;
     --modal-glass-tint: 100%;
+
+    @media (max-width: 600px) {
+      background-color: var(--modal-background-color);
+    }
 
     .panel {
       border-radius: 0;

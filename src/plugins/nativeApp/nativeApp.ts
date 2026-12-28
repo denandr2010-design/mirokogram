@@ -23,8 +23,6 @@ const MAX_SCREEN_CHECKS = 400;
 const SYNC_CHECK_INTERVAL = 200;
 const DARK_LIMIT = 0.5;
 const COMPOSER_SELECTOR = '#MiddleColumn .Composer';
-const KEYBOARD_DURATION = 260;
-const KEYBOARD_EASING = 'cubic-bezier(0.2, 0, 0, 1)';
 
 const { addCallback: subscribeToNativeKeyboard, runCallbacks: runKeyboardCallbacks } = createCallbackManager();
 export { subscribeToNativeKeyboard };
@@ -145,19 +143,6 @@ function applyInsets(newInsets: NativeInsets) {
   if ((newInsets.overlay || 0) === (oldInsets.overlay || 0) && newInsets.hasKeyboard === oldInsets.hasKeyboard) return;
 
   runKeyboardCallbacks();
-  slideChat((newInsets.overlay || 0) - (oldInsets.overlay || 0));
-}
-
-// The chat takes its new height at once, and then only looks as if it moved together with the keyboard
-function slideChat(distance: number) {
-  if (!distance || document.body.classList.contains('no-page-transitions')) return;
-  requestMutation(() => {
-    document.querySelectorAll('#MiddleColumn .middle-column-footer, #MiddleColumn .MessageList').forEach((element) => {
-      element.animate([{ translate: `0 ${distance}px` }, { translate: '0 0' }], {
-        duration: KEYBOARD_DURATION, easing: KEYBOARD_EASING,
-      });
-    });
-  });
 }
 
 // Under a chat the keyboard lies over the wallpaper, which stays still. Forms and mini apps need a shorter page

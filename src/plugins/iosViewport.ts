@@ -3,24 +3,34 @@ import { addCallback } from '../lib/teact/teactn';
 import type { GlobalState } from '../global/types';
 
 import { MOBILE_SCREEN_MAX_WIDTH } from '../config';
-import { requestMutation } from '../lib/fasterdom/fasterdom';
+import { requestMeasure, requestMutation } from '../lib/fasterdom/fasterdom';
 import { selectCurrentMessageList, selectIsMediaViewerOpen, selectTabState } from '../global/selectors';
 import { IS_ANDROID, IS_IOS, IS_PWA } from '../util/browser/windowEnvironment';
 import { createCallbackManager } from '../util/callbacks';
 import { IS_NATIVE_APP } from './nativeApp/bridge';
 import { getIsNativeKeyboardShown, getNativeKeyboardHeight, subscribeToNativeKeyboard } from './nativeApp/nativeApp';
+import {
+  chooseHolder, findKeyboardArea, getIsRaised, holdNearTop, LIFT_DURATION, lower, putBack, raise, revealField, settle,
+} from './keyboardLift';
 import { showPluginDialog } from './pluginHost';
 import { initSwipeScroll } from './swipeScroll';
 
 // iOS does not resize the page for its keyboard: it moves the whole page up, header included, and shows bare background
 // below. Here the page is moved back, and the chat alone gives way to the keyboard over a full-height wallpaper.
+// The size of the page changes only when the keyboard has stopped, so its height is remembered from the last time, and
+// the chat sets off at once. See `keyboardLift.ts`
 
 const KEYBOARD_MIN_HEIGHT = 150;
 const KEYBOARD_CHECK_INTERVAL = 400;
 const FOCUS_CHECK_DELAY = 900;
 // A busy phone takes long to bring the keyboard after a tap
 const TAP_FOCUS_WINDOW = 1500;
-const BLUR_CHECK_DELAY = 50;
+const LIFT_LIMIT = 4000;
+const HEIGHT_KEY = 'mirokogram-keyboard-height';
+const COMPOSER_SELECTOR = '#MiddleColumn .Composer';
+const FIELD_SELECTOR = 'input:not([type="range"], [type="checkbox"], [type="radio"], [type="file"]), textarea, '
+  + '[contenteditable="true"]';
+const DEFAULT_HEIGHTS = { tall: 403, small: 305, landscape: 230 };
 // How far a finger pulls the messages down before the keyboard goes
 const CLOSE_DISTANCE = 32;
 const ICON_CHECK_DELAY = 4000;
@@ -34,10 +44,14 @@ const HOLD_DELAY = 350;
 
 let wasKeyboardOpen = false;
 let lastStyle = '';
+let lastOffsetTop = 0;
 let screenGap = 0;
 let lastTouchAt = -TAP_FOCUS_WINDOW;
 let focusTimer: number | undefined;
 let blurTimer: number | undefined;
+let liftTimer: number | undefined;
+let liftEndsAt = 0;
+let isLiftUseless = false;
 let watchTimer: number | undefined;
 let lastScreen = '';
 let zoomTimer: number | undefined;
@@ -62,7 +76,9 @@ export function initIosViewport() {
   document.addEventListener('touchend', () => {
     lastTouchAt = performance.now();
   }, { passive: true, capture: true });
+  document.addEventListener('mousedown', handleMouseDown, { passive: true, capture: true });
   document.addEventListener('focusin', () => {
+    if (wasKeyboardOpen) chooseHolder(document.activeElement);
     update();
     // The keyboard comes only after a tap, a field that was chosen by a script would stay without it
     if (performance.now() - lastTouchAt > TAP_FOCUS_WINDOW) scheduleFocusCheck();
@@ -71,7 +87,12 @@ export function initIosViewport() {
   // The size of the page changes only after the keyboard has gone, and sometimes doesn't change at all
   document.addEventListener('focusout', () => {
     window.clearTimeout(blurTimer);
-    blurTimer = window.setTimeout(update, BLUR_CHECK_DELAY);
+    blurTimer = window.setTimeout(update);
+  });
+  // Otherwise the field would hang in the middle of the screen when the user comes back
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) closeKeyboard();
+    else update();
   });
   window.addEventListener('scroll', update);
   document.addEventListener('gesturestart', preventZoom, { passive: false });
@@ -100,8 +121,12 @@ function checkIcon() {
 }
 
 function measureTopInset() {
+  return measureHeight('env(safe-area-inset-top)');
+}
+
+function measureHeight(height: string) {
   const probe = document.createElement('div');
-  probe.style.cssText = 'position:fixed;visibility:hidden;height:env(safe-area-inset-top)';
+  probe.style.cssText = `position:fixed;visibility:hidden;height:${height}`;
   document.body.appendChild(probe);
   const inset = probe.offsetHeight;
   probe.remove();
@@ -191,6 +216,57 @@ function getKeyboardHeight() {
   return Math.max(0, Math.round(document.documentElement.clientHeight + screenGap - visualViewport.height));
 }
 
+// The bottom edge of the screen needs no room of its own over the keyboard
+function getLiftDistance(keyboardHeight: number) {
+  return keyboardHeight - measureHeight('var(--native-area-bottom,env(safe-area-inset-bottom))');
+}
+
+function getIsInComposer() {
+  return Boolean(document.activeElement?.closest(COMPOSER_SELECTOR));
+}
+
+function handleMouseDown(e: MouseEvent) {
+  const target = e.target as HTMLElement;
+  if (target.closest('button') || window.innerWidth > MOBILE_SCREEN_MAX_WIDTH) return;
+  // Taps around the text of a message focus it as well
+  const field = target.closest<HTMLElement>(FIELD_SELECTOR)
+    || target.closest(COMPOSER_SELECTOR)?.querySelector<HTMLElement>(FIELD_SELECTOR);
+  if (!field || document.activeElement === field) return;
+  const area = findKeyboardArea(field);
+  if (!area) return;
+
+  const release = holdNearTop(area, field);
+  requestAnimationFrame(() => {
+    release();
+    // The panel of emoji holds the field up already
+    if (document.activeElement !== field || wasKeyboardOpen || isLiftUseless
+      || document.body.classList.contains('is-symbol-menu-open') || !chooseHolder(field)) return;
+    raise(getLiftDistance(recallHeight()));
+    window.clearTimeout(liftTimer);
+    liftTimer = window.setTimeout(() => {
+      // A keyboard on a cable or on the air
+      isLiftUseless = true;
+      putBack();
+    }, LIFT_LIMIT);
+  });
+}
+
+function getHeightKey() {
+  return window.innerWidth > window.innerHeight ? 'landscape' : 'portrait';
+}
+
+function recallHeight() {
+  const known = Number(localStorage.getItem(`${HEIGHT_KEY}-${getHeightKey()}`));
+  if (known) return known;
+  if (getHeightKey() === 'landscape') return DEFAULT_HEIGHTS.landscape;
+  return window.screen.height >= NOTCH_MIN_SCREEN_HEIGHT ? DEFAULT_HEIGHTS.tall : DEFAULT_HEIGHTS.small;
+}
+
+function rememberHeight(height: number) {
+  isLiftUseless = false;
+  if (recallHeight() !== height) localStorage.setItem(`${HEIGHT_KEY}-${getHeightKey()}`, String(height));
+}
+
 // iOS shows its keyboard only for a field, and reports a closed one late or never. A field inside of a frame can't be
 // seen from here
 function getHasField() {
@@ -200,7 +276,7 @@ function getHasField() {
 
 function getIsField(element: Element | null): element is HTMLElement {
   return element instanceof HTMLElement
-    && (element.isContentEditable || element.matches('input:not([type="range"]), textarea'));
+    && (element.isContentEditable || element.matches(FIELD_SELECTOR));
 }
 
 function update() {
@@ -218,19 +294,49 @@ function update() {
   // Fixed layers inside a taller `body` move with the document
   const offsetTop = isKeyboardOpen ? Math.max(0, Math.round(screenGap ? pageTop : viewOffsetTop)) : 0;
 
+  const isOpening = isKeyboardOpen && !wasKeyboardOpen;
+  if (isOpening) {
+    if (!getIsRaised()) chooseHolder(document.activeElement);
+    if (IS_NATIVE_APP) {
+      // Android tells the height at the start of the way
+      if (!getIsRaised()) {
+        raise(getLiftDistance(keyboardHeight));
+        liftEndsAt = performance.now() + LIFT_DURATION;
+        liftTimer = window.setTimeout(update, LIFT_DURATION);
+      }
+      if (getIsRaised() && performance.now() < liftEndsAt) return;
+    } else if (getIsInComposer()) {
+      rememberHeight(keyboardHeight);
+    }
+  }
+  const isGivenUp = !isKeyboardOpen && getIsRaised() && (IS_NATIVE_APP || !getHasField());
+  if (isGivenUp) putBack();
+  if (isKeyboardOpen || isGivenUp) window.clearTimeout(liftTimer);
+
   // Every write makes the browser restyle the whole page, and these events come in bursts
   const newStyle = `${offsetTop} ${isKeyboardOpen ? keyboardHeight : 0} ${screenGap} ${isShown}`;
   if (newStyle !== lastStyle) {
     lastStyle = newStyle;
     runKeyboardCallbacks();
-    requestMutation(() => {
+    const applyLayout = () => {
       const { style } = document.documentElement;
       style.setProperty('--ios-screen-height', `${window.screen.height}px`);
       document.documentElement.classList.toggle('ios-gap', Boolean(screenGap));
       document.body.classList.toggle('keyboard-visible', isShown);
       style.setProperty('--ios-page-shift', `${offsetTop}px`);
       style.setProperty('--ios-keyboard-height', `${isKeyboardOpen ? keyboardHeight : 0}px`);
+    };
+    const isLowering = wasKeyboardOpen && !isKeyboardOpen && !lastOffsetTop;
+    requestMutation(() => {
+      if (isLowering) lower(applyLayout);
+      else if (isKeyboardOpen) settle(applyLayout);
+      else applyLayout();
     });
+    if (isOpening && getIsField(document.activeElement)) {
+      const field = document.activeElement;
+      requestMutation(() => requestMeasure(() => revealField(field)));
+    }
+    lastOffsetTop = offsetTop;
   }
 
   // The keyboard leaves a taller document scrolled

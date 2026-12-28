@@ -209,6 +209,7 @@ export type OwnProps = {
   initialVideoTime?: number;
   initialEditState?: MediaEditState;
   initialQualityLevel?: VideoQualityLevel;
+  initialTabId?: EditorTabId;
   canSetCover?: boolean;
   canSendGifs?: boolean;
   isAsFile?: boolean;
@@ -320,6 +321,7 @@ const MediaEditor = ({
   initialVideoTime,
   initialEditState,
   initialQualityLevel,
+  initialTabId,
   canSetCover,
   canSendGifs,
   isAsFile,
@@ -371,7 +373,7 @@ const MediaEditor = ({
     setCaptionBarHeight(entry.borderBoxSize[0].blockSize);
   }, !shouldRender || !isStory);
   const fixedAspectRatio = isAvatar ? 1 : isStory ? STORY_FRAME_WIDTH / STORY_FRAME_HEIGHT : lockedAspectRatio;
-  const defaultTabId: EditorTabId = fixedAspectRatio && !isVideo ? 'crop' : 'adjust';
+  const defaultTabId: EditorTabId = initialTabId || (fixedAspectRatio && !isVideo ? 'crop' : 'adjust');
   const [activeTabId, setActiveTabId] = useState<EditorTabId>(defaultTabId);
 
   const [ghostPhase, setGhostPhase] = useState<GhostPhase | undefined>();

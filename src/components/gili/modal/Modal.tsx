@@ -11,13 +11,14 @@ import {
 } from '../../../lib/teact/teact';
 
 import { requestMutation } from '../../../lib/fasterdom/fasterdom';
-import { IS_DOCUMENT_PICTURE_IN_PICTURE_SUPPORTED } from '../../../util/browser/windowEnvironment';
+import { IS_DOCUMENT_PICTURE_IN_PICTURE_SUPPORTED, IS_TOUCH_ENV } from '../../../util/browser/windowEnvironment';
 import buildClassName from '../../../util/buildClassName';
 import captureKeyboardListeners from '../../../util/captureKeyboardListeners';
 import { waitForAnimationEnd } from '../../../util/cssAnimationEndListeners';
 import Deferred from '../../../util/Deferred';
 import { disableDirectTextInput, enableDirectTextInput } from '../../../util/directInputManager';
 import { countOpenModal } from '../../../util/openModals';
+import { closeKeyboard } from '../../../plugins/iosViewport';
 import animateToPictureInPicture from './animateToPictureInPicture';
 
 import useContext from '../../../hooks/data/useContext';
@@ -129,6 +130,8 @@ function addBodyDialogClass() {
   openModalCount += 1;
 
   const stopCounting = countOpenModal();
+  // A keyboard that belongs to the page below would lie over the dialog
+  if (IS_TOUCH_ENV && !document.activeElement?.closest('dialog')) closeKeyboard();
 
   requestMutation(() => {
     document.body.classList.add('has-open-dialog');

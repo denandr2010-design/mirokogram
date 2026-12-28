@@ -5,11 +5,13 @@ import {
 
 import type { TextPart } from '../../types';
 
+import { IS_TOUCH_ENV } from '../../util/browser/windowEnvironment';
 import buildClassName from '../../util/buildClassName';
 import captureKeyboardListeners from '../../util/captureKeyboardListeners';
 import { disableDirectTextInput, enableDirectTextInput } from '../../util/directInputManager';
 import { countOpenModal } from '../../util/openModals';
 import trapFocus from '../../util/trapFocus';
+import { closeKeyboard } from '../../plugins/iosViewport';
 
 import useContextMenuHandlers from '../../hooks/useContextMenuHandlers';
 import useFrozenProps from '../../hooks/useFrozenProps';
@@ -216,6 +218,8 @@ const Modal = (props: OwnProps) => {
 
   useLayoutEffectWithPrevDeps(([prevIsOpen]) => {
     document.body.classList.toggle('has-open-dialog', Boolean(isOpen));
+    // A keyboard that belongs to the page below would lie over the dialog
+    if (isOpen && IS_TOUCH_ENV && !document.activeElement?.closest('.Modal')) closeKeyboard();
 
     const stopCounting = isOpen ? countOpenModal() : undefined;
 
