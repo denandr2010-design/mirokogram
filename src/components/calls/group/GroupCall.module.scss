@@ -34,6 +34,11 @@
 
       background: var(--group-call-background-color);
 
+      // The strips beyond the safe area
+      @media (max-width: 600px) {
+        box-shadow: 0 -4rem var(--group-call-background-color), 0 4rem var(--group-call-background-color);
+      }
+
       // The opaque call surface replaces the dialog glass
       &::before {
         content: none;

@@ -8,6 +8,7 @@
   transition: opacity 0.15s;
 
   &.mobile {
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
     background: linear-gradient(to top, #000 0%, rgba(0, 0, 0, 0) 100%);
 
     &.is-for-video {

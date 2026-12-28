@@ -3,10 +3,6 @@
   flex-direction: column;
   align-items: center;
   width: 5rem;
-
-  &:not(:first-child) {
-    margin-left: 1rem;
-  }
 }
 
 .button {
@@ -32,6 +28,6 @@
 
   font-size: 0.75rem;
   color: #fff;
+  text-align: center;
   text-transform: lowercase;
-  white-space: nowrap;
 }

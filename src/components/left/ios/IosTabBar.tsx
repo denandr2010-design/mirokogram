@@ -42,6 +42,10 @@ const IosTabBar = ({
   const isProfile = Boolean(isOwnProfileOpen) && getHasPillTab('profile');
   const isSettings = contentKey === LeftColumnContent.Settings;
   const isChats = contentKey === LeftColumnContent.ChatList || contentKey === undefined;
+  const button = getPillButton();
+  // Pages without a tab of their own are opened from the settings, and only the bar leads out of them
+  const isUnderSettings = isPill && ((contentKey === LeftColumnContent.Calls && !getHasPillTab('calls'))
+    || (contentKey === LeftColumnContent.Music && !getHasPillTab('music') && button !== 'music'));
 
   function handleChatsClick() {
     if (isChats) {
@@ -62,7 +66,7 @@ const IosTabBar = ({
     music: openContent(LeftColumnContent.Music),
     contacts: openContent(LeftColumnContent.Contacts),
     chats: [isChats, handleChatsClick],
-    settings: [isSettings, () => openSettingsScreen({ screen: SettingsScreens.Main })],
+    settings: [isSettings || isUnderSettings, () => openSettingsScreen({ screen: SettingsScreens.Main })],
     profile: [isProfile, () => {
       if (isProfile) {
         document.querySelector('#RightColumn .mg-ownPage')?.scrollTo({ top: 0, behavior: 'smooth' });
@@ -89,7 +93,6 @@ const IosTabBar = ({
       };
     });
 
-  const button = getPillButton();
   const isMusic = button === 'music' && contentKey === LeftColumnContent.Music && !isChatOpen;
 
   const isRootScreen = isPill

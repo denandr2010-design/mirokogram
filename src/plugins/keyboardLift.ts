@@ -58,18 +58,23 @@ export function findKeyboardArea(field: Element) {
  * Nothing of it gets painted: the returned function is to be called before the next frame
  */
 export function holdNearTop(area: HTMLElement, field: HTMLElement) {
-  const { translate } = area.style;
+  const { translate, transition } = area.style;
   const shift = HELD_BOTTOM - field.getBoundingClientRect().bottom;
-  if (shift < 0) {
+  if (shift >= 0) return () => undefined;
+
+  const place = (newTranslate: string) => {
     forceMutation(() => {
-      area.style.translate = `0 ${shift}px`;
+      // With a transition it would only start to move
+      area.style.transition = 'none';
+      area.style.translate = newTranslate;
     }, area);
-  }
-  return () => {
+    area.getBoundingClientRect();
     forceMutation(() => {
-      area.style.translate = translate;
+      area.style.transition = transition;
     }, area);
   };
+  place(`0 ${shift}px`);
+  return () => place(translate);
 }
 
 export function raise(distance: number) {

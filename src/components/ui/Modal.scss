@@ -151,12 +151,17 @@
       }
 
       @media (max-width: 450px) {
-        &.browser-modal-dialog {
+        &.browser-modal-dialog,
+        &.phone-call-dialog {
           width: 100vw !important;
           max-width: 100vw !important;
           max-height: none;
           margin: 0 !important;
           border-radius: 0;
+        }
+
+        &.phone-call-dialog {
+          height: 100%;
         }
       }
 

@@ -253,7 +253,7 @@ const PhoneCall = ({
         styles.root,
         isMobile && styles.singleColumn,
       )}
-      dialogClassName={buildClassName(isFullscreen && styles.fullscreenDialog)}
+      dialogClassName={buildClassName('phone-call-dialog', isFullscreen && styles.fullscreenDialog)}
       dialogRef={containerRef}
     >
       <Avatar

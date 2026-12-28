@@ -36,16 +36,40 @@
   }
 }
 
+// The call takes the whole screen of a phone, and only its buttons keep clear of the edges
 .single-column {
-  :global(.modal-dialog) {
-    max-width: 100% !important;
-    margin: 0;
-    border-radius: 0;
+  :global(.modal-container) {
+    top: 0;
+    bottom: 0;
   }
 
   :global(.modal-content) {
-    height: calc(var(--vh) * 100);
-    max-height: calc(var(--vh) * 100);
+    height: 100%;
+    max-height: none;
+  }
+
+  .header {
+    padding-top: calc(0.5rem + env(safe-area-inset-top));
+  }
+
+  .emojis {
+    margin-top: calc(1rem + env(safe-area-inset-top));
+  }
+
+  .user-info {
+    padding-top: calc(4rem + env(safe-area-inset-top));
+  }
+
+  .buttons {
+    bottom: calc(1.5rem + env(safe-area-inset-bottom));
+    gap: 0;
+    justify-content: center;
+    width: 100%;
+    padding-inline: 0.5rem;
+  }
+
+  .second-video {
+    bottom: calc(1rem + env(safe-area-inset-bottom));
   }
 }
 
@@ -163,6 +187,7 @@
   position: absolute;
   bottom: 1rem;
   display: flex;
+  gap: 1rem;
 }
 
 .leave {
