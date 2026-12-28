@@ -308,7 +308,8 @@ const MessageInput = ({
             return;
           }
 
-          const transitionDuration = Math.round(
+          // iOS draws the caret where the text was before the transition
+          const transitionDuration = IS_IOS ? 0 : Math.round(
             TRANSITION_DURATION_FACTOR * Math.log(Math.abs(newHeight - currentHeight)),
           );
           currentScroller.style.height = `${newHeight}px`;

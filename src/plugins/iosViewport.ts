@@ -18,6 +18,8 @@ import { initSwipeScroll } from './swipeScroll';
 const KEYBOARD_MIN_HEIGHT = 150;
 const KEYBOARD_CHECK_INTERVAL = 400;
 const FOCUS_CHECK_DELAY = 900;
+// A busy phone takes long to bring the keyboard after a tap
+const TAP_FOCUS_WINDOW = 1500;
 const BLUR_CHECK_DELAY = 50;
 // How far a finger pulls the messages down before the keyboard goes
 const CLOSE_DISTANCE = 32;
@@ -33,6 +35,7 @@ const HOLD_DELAY = 350;
 let wasKeyboardOpen = false;
 let lastStyle = '';
 let screenGap = 0;
+let lastTouchAt = -TAP_FOCUS_WINDOW;
 let focusTimer: number | undefined;
 let blurTimer: number | undefined;
 let watchTimer: number | undefined;
@@ -56,10 +59,14 @@ export function initIosViewport() {
   if (!IS_IOS) return;
 
   if (IS_PWA) document.documentElement.classList.add('ios-app');
+  document.addEventListener('touchend', () => {
+    lastTouchAt = performance.now();
+  }, { passive: true, capture: true });
   document.addEventListener('focusin', () => {
-    window.clearTimeout(focusTimer);
-    focusTimer = window.setTimeout(dropIdleFocus, FOCUS_CHECK_DELAY);
     update();
+    // The keyboard comes only after a tap, a field that was chosen by a script would stay without it
+    if (performance.now() - lastTouchAt > TAP_FOCUS_WINDOW) scheduleFocusCheck();
+    else window.clearTimeout(focusTimer);
   });
   // The size of the page changes only after the keyboard has gone, and sometimes doesn't change at all
   document.addEventListener('focusout', () => {
@@ -228,7 +235,8 @@ function update() {
 
   // The keyboard leaves a taller document scrolled
   if (!isKeyboardOpen && window.scrollY) window.scrollTo(0, 0);
-  if (IS_IOS && wasKeyboardOpen && !isKeyboardOpen) dropIdleFocus();
+  // Between two fields the keyboard may go for a moment
+  if (IS_IOS && wasKeyboardOpen && !isKeyboardOpen) scheduleFocusCheck();
   if (isKeyboardOpen && IS_IOS) {
     watchTimer ||= window.setInterval(update, KEYBOARD_CHECK_INTERVAL);
   } else {
@@ -239,8 +247,11 @@ function update() {
 }
 
 // A field that keeps the focus after the keyboard has gone leaves the bar with arrows and a check mark on the screen
-function dropIdleFocus() {
-  if (getKeyboardHeight() < KEYBOARD_MIN_HEIGHT) closeKeyboard();
+function scheduleFocusCheck() {
+  window.clearTimeout(focusTimer);
+  focusTimer = window.setTimeout(() => {
+    if (getKeyboardHeight() < KEYBOARD_MIN_HEIGHT) closeKeyboard();
+  }, FOCUS_CHECK_DELAY);
 }
 
 export function closeKeyboard() {
