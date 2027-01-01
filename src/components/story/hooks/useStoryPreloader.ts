@@ -117,10 +117,11 @@ function getPreloadMediaHashes(peerId: string, storyId: number) {
 function preloadProgressive(url: string) {
   const head = document.head;
   const video = document.createElement('video');
+  // An iPhone plays a video over the whole screen unless told otherwise
+  video.playsInline = true;
   video.preload = 'auto';
-  video.src = url;
   video.muted = true;
-  video.autoplay = true;
+  video.src = url;
   video.disableRemotePlayback = true;
   video.style.display = 'none';
   head.appendChild(video);
