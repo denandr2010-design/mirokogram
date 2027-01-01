@@ -26,7 +26,9 @@ import {
 import { updatePeer } from './peers';
 import { updateTabState } from './tabs';
 
-export function addStories<T extends GlobalState>(global: T, newStoriesByPeerId: Record<string, ApiPeerStories>): T {
+export function addStories<T extends GlobalState>(
+  global: T, newStoriesByPeerId: Record<string, ApiPeerStories>, areHidden: boolean,
+): T {
   const updatedByPeerId = Object.entries(newStoriesByPeerId).reduce((acc, [peerId, newPeerStories]) => {
     if (!acc[peerId]) {
       acc[peerId] = newPeerStories;
@@ -49,7 +51,13 @@ export function addStories<T extends GlobalState>(global: T, newStoriesByPeerId:
     },
   };
 
-  return updateOrderedStoriesPeerIds(global, Object.keys(newStoriesByPeerId));
+  // Profiles of the authors arrive later than their stories
+  const peerIds = Object.keys(newStoriesByPeerId);
+  peerIds.forEach((peerId) => {
+    if (selectPeer(global, peerId)) global = updatePeer(global, peerId, { areStoriesHidden: areHidden });
+  });
+
+  return updateOrderedStoriesPeerIds(global, peerIds, areHidden);
 }
 
 export function addStoriesForPeer<T extends GlobalState>(
@@ -522,8 +530,10 @@ export function updatePeerStoriesHidden<T extends GlobalState>(global: T, peerId
   const peer = selectPeer(global, peerId);
   if (!peer) return global;
 
-  const currentState = peer.areStoriesHidden;
-  if (currentState === areHidden) return global; // `updateOrderedStoriesPeerIds` is computationally expensive
+  const { active, archived } = global.stories.orderedPeerIds;
+  const isInPlace = !(areHidden ? active : archived).includes(peerId);
+  // `updateOrderedStoriesPeerIds` is computationally expensive
+  if (Boolean(peer.areStoriesHidden) === areHidden && isInPlace) return global;
 
   global = updatePeer(global, peerId, {
     areStoriesHidden: areHidden,
@@ -532,7 +542,9 @@ export function updatePeerStoriesHidden<T extends GlobalState>(global: T, peerId
   return updateOrderedStoriesPeerIds(global, [peerId]);
 }
 
-function updateOrderedStoriesPeerIds<T extends GlobalState>(global: T, updatePeerIds: string[]): T {
+function updateOrderedStoriesPeerIds<T extends GlobalState>(
+  global: T, updatePeerIds: string[], areHidden?: boolean,
+): T {
   const { currentUserId, stories: { byPeerId, orderedPeerIds } } = global;
 
   const allPeerIds = orderedPeerIds.active.concat(orderedPeerIds.archived).concat(updatePeerIds);
@@ -540,7 +552,9 @@ function updateOrderedStoriesPeerIds<T extends GlobalState>(global: T, updatePee
     if (!byPeerId[peerId]?.orderedIds?.length) return acc;
     const peer = selectPeer(global, peerId);
 
-    if (peer?.areStoriesHidden) {
+    const isHidden = peer ? peer.areStoriesHidden
+      : orderedPeerIds.archived.includes(peerId) || (areHidden && updatePeerIds.includes(peerId));
+    if (isHidden) {
       acc.archived.push(peerId);
     } else {
       acc.active.push(peerId);
@@ -550,8 +564,8 @@ function updateOrderedStoriesPeerIds<T extends GlobalState>(global: T, updatePee
   }, { active: [], archived: [] });
 
   function compare(peerIdA: string, peerIdB: string) {
-    const peerA = selectPeer(global, peerIdA)!;
-    const peerB = selectPeer(global, peerIdB)!;
+    const peerA = selectPeer(global, peerIdA);
+    const peerB = selectPeer(global, peerIdB);
 
     const diffCurrentUser = compareFields(currentUserId === peerIdA, currentUserId === peerIdB);
     if (diffCurrentUser) return diffCurrentUser;
@@ -564,7 +578,9 @@ function updateOrderedStoriesPeerIds<T extends GlobalState>(global: T, updatePee
     const diffUnread = compareFields(hasUnreadA, hasUnreadB);
     if (diffUnread) return diffUnread;
 
-    const diffPremium = compareFields('isPremium' in peerA, 'isPremium' in peerB);
+    const diffPremium = compareFields(
+      Boolean(peerA && 'isPremium' in peerA), Boolean(peerB && 'isPremium' in peerB),
+    );
     if (diffPremium) return diffPremium;
 
     const diffType = compareFields(isUserId(peerIdA), isUserId(peerIdB));
