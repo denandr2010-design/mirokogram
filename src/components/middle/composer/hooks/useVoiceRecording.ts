@@ -4,6 +4,7 @@ import { getActions } from '../../../../global';
 import { IS_SAFARI, IS_VOICE_RECORDING_SUPPORTED } from '../../../../util/browser/windowEnvironment';
 import { createCallbackManager } from '../../../../util/callbacks';
 import captureEscKeyListener from '../../../../util/captureEscKeyListener';
+import { restoreAudioSession } from '../../../../util/mediaSession';
 import * as voiceRecording from '../../../../util/voiceRecording';
 
 import useLastCallback from '../../../../hooks/useLastCallback';
@@ -27,6 +28,7 @@ const useVoiceRecording = () => {
 
   const startRecordingVoice = useLastCallback(async () => {
     try {
+      restoreAudioSession();
       const recording = await voiceRecording.start(peakCallbacks.runCallbacks);
 
       liveRecordingRef.current = recording;

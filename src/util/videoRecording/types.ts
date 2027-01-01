@@ -25,6 +25,8 @@ export type VideoRecorderEngine = {
   cancel: () => void;
   pause: () => void;
   resume: () => void;
+  addFrame?: (elapsedMs: number) => void;
+  addSound?: (buffer: AudioBuffer, elapsedMs: number) => void;
 };
 
 export type SnapshotRecorder = {

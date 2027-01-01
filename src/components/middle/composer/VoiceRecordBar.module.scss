@@ -117,6 +117,41 @@
   }
 }
 
+// The finger is on the main button, so the other buttons wait until the recording is locked
+.held {
+  pointer-events: none;
+
+  .sideButton {
+    display: none;
+  }
+
+  .waveform {
+    opacity: 0;
+  }
+}
+
+.hint {
+  --_shift: var(--record-hold-shift, 0px);
+
+  position: absolute;
+  inset-inline: 2.5rem 4.5rem;
+  transform: translateX(var(--_shift));
+
+  overflow: hidden;
+
+  font-size: 0.9375rem;
+  color: var(--color-text-secondary);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  opacity: calc(1 - var(--record-hold-progress, 0));
+}
+
+.hintToLeft {
+  transform: translateX(calc(-1 * var(--_shift)));
+}
+
 .swapIcon {
   position: absolute;
   animation: hide-control 0.4s forwards ease-out;

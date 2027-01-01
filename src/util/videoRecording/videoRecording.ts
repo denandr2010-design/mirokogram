@@ -1,9 +1,11 @@
 import type { ActiveVideoRecording, Result, VideoRecorderEngine } from './types';
 
 import { ROUND_VIDEO_RECORDING_SIZE } from '../../config';
+import { IS_VIDEO_RECORDED_BY_FRAMES } from '../browser/windowEnvironment';
 import { createTimekeeper } from '../voiceRecording';
 import WaveformAnalyser from '../voiceRecording/waveformAnalyser';
 import { createSnapshotRecorder, recordWithMediaRecorder } from './mediaRecorderEngine';
+import { recordWithWebCodecs } from './webCodecsEngine';
 
 export type { ActiveVideoRecording, Result } from './types';
 
@@ -67,7 +69,7 @@ export async function start(
   canvas.width = ROUND_VIDEO_RECORDING_SIZE;
   canvas.height = ROUND_VIDEO_RECORDING_SIZE;
   const ctx = canvas.getContext('2d')!;
-  const canvasStream = canvas.captureStream(FPS);
+  const canvasStream = IS_VIDEO_RECORDED_BY_FRAMES ? undefined : canvas.captureStream(FPS);
 
   const watermarkCanvas = await createWatermarkCanvas();
 
@@ -77,7 +79,7 @@ export async function start(
     releaseAudioTap?.();
     void audioContext?.close().catch(() => undefined);
     previewStream.getTracks().forEach((track) => track.stop());
-    canvasStream.getTracks().forEach((track) => track.stop());
+    canvasStream?.getTracks().forEach((track) => track.stop());
     videoEl.pause();
     // eslint-disable-next-line no-null/no-null
     videoEl.srcObject = null;
@@ -95,10 +97,19 @@ export async function start(
     await waitForVisibleFrame(videoEl);
     if (isStopped) return;
 
+    if (!canvasStream) {
+      engine = await recordWithWebCodecs(canvas, FPS, Boolean(previewStream.getAudioTracks().length));
+      if (isStopped) {
+        engine.cancel();
+        return;
+      }
+    }
+
     timekeeper = createTimekeeper();
 
     setupAudioTap();
     startDrawing();
+    if (!canvasStream) return;
 
     const canvasVideoTrack = canvasStream.getVideoTracks()[0];
     const audioTrack = previewStream.getAudioTracks()[0];
@@ -130,6 +141,7 @@ export async function start(
       tap.onaudioprocess = (e) => {
         if (isStopped || timekeeper?.getIsPaused()) return;
         analyser.pushSamples(e.inputBuffer.getChannelData(0));
+        engine?.addSound?.(e.inputBuffer, timekeeper!.getElapsedMs());
       };
       tapSource.connect(tap);
       tap.connect(audioContext.destination);
@@ -196,6 +208,7 @@ export async function start(
     }
 
     const elapsedMs = timekeeper!.getElapsedMs();
+    if (!timekeeper!.getIsPaused()) engine?.addFrame?.(elapsedMs);
     const second = Math.floor(elapsedMs / 1000);
     if (second !== lastTickSecond) {
       lastTickSecond = second;
@@ -323,7 +336,7 @@ export async function start(
     getElapsedMs: () => timekeeper?.getElapsedMs() ?? 0,
     getProfilePeaks: () => analyser.getCurrentPeaks(),
     get getPlaybackMedia() {
-      return engine ? getPlaybackMedia : undefined;
+      return snapshot ? getPlaybackMedia : undefined;
     },
     getPlaybackEl: () => playbackVideo,
     destroyPlayback,

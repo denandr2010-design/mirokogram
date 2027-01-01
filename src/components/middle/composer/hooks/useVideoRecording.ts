@@ -4,6 +4,7 @@ import { getActions } from '../../../../global';
 import { MAX_ROUND_VIDEO_RECORDING_DURATION } from '../../../../config';
 import { createCallbackManager } from '../../../../util/callbacks';
 import captureEscKeyListener from '../../../../util/captureEscKeyListener';
+import { restoreAudioSession } from '../../../../util/mediaSession';
 import * as videoRecording from '../../../../util/videoRecording/videoRecording';
 
 import useLastCallback from '../../../../hooks/useLastCallback';
@@ -55,6 +56,7 @@ const useVideoRecording = () => {
     setIsVideoRecordingStarting(true);
 
     try {
+      restoreAudioSession();
       const recording = await videoRecording.start((elapsedMs) => {
         if (startTokenRef.current !== token) {
           return;

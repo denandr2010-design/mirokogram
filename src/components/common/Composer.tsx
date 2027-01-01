@@ -169,6 +169,7 @@ import stopEvent from '../../util/stopEvent';
 import { getUtf8Length } from '../../util/text/textFormat';
 import { EMPTY_RICH_MEDIA_CAPTION } from '../../util/tiptap/richMedia';
 import windowSize from '../../util/windowSize';
+import { getIsFeatureOn } from '../../plugins/features';
 import { confirmFeature } from '../../plugins/messageFeatures';
 import applyIosAutoCapitalizationFix from '../middle/composer/helpers/applyIosAutoCapitalizationFix';
 import buildAttachment, {
@@ -216,6 +217,7 @@ import useAttachmentModal from '../middle/composer/hooks/useAttachmentModal';
 import useClipboardPaste from '../middle/composer/hooks/useClipboardPaste';
 import useDraft from '../middle/composer/hooks/useDraft';
 import useEditing from '../middle/composer/hooks/useEditing';
+import useHoldToRecord from '../middle/composer/hooks/useHoldToRecord';
 import useLoadLinkPreview, { getLinkPreviewUrl } from '../middle/composer/hooks/useLoadLinkPreview';
 import usePaidMessageConfirmation from '../middle/composer/hooks/usePaidMessageConfirmation';
 import useRichEditor from '../middle/composer/hooks/useRichEditor';
@@ -411,6 +413,8 @@ type ScheduledMessageArgs = TabState['contentToBeScheduled'] | {
 const VOICE_RECORDING_FILENAME = 'wonderful-voice-message.ogg';
 // Must match the transition in `VoiceTranscription.module.scss`
 const VOICE_TRANSCRIPTION_CLOSE_DURATION = 300;
+const HOLD_VOICE_HINT = 'Зажми кнопку и говори';
+const HOLD_VIDEO_HINT = 'Зажми кнопку, чтобы записать кружок';
 const CAN_SWITCH_RECORD_MODE = IS_VOICE_RECORDING_SUPPORTED && IS_VIDEO_RECORDING_SUPPORTED;
 // When voice recording is active, composer placeholder will hide to prevent overlapping
 const SCREEN_WIDTH_TO_HIDE_PLACEHOLDER = 600; // px
@@ -1126,6 +1130,7 @@ const Composer = ({
   } = useVideoRecording();
 
   const activeRecording = activeVoiceRecording || activeVideoRecording;
+  const isHoldDroppedRef = useRef(false);
   const [isEmbeddedMessageOpen, setIsEmbeddedMessageOpen] = useState(false);
 
   const hasBotKeyboard = Boolean(botKeyboardMessageId) && isInMessageList && messageListType === 'thread';
@@ -1523,7 +1528,7 @@ const Composer = ({
     handleContextMenuClose: handleRecordModeMenuClose,
     handleContextMenuHide: handleRecordModeMenuHide,
   } = useContextMenuHandlers(
-    mainButtonRef, !(mainButtonState === MainButtonState.Record && canSwitchRecordMode),
+    mainButtonRef, IS_TOUCH_ENV || !(mainButtonState === MainButtonState.Record && canSwitchRecordMode),
   );
 
   const handleSelectRecordMode = useLastCallback((mode: RecordMode) => {
@@ -3027,6 +3032,51 @@ const Composer = ({
     && (!canAttachMedia || !canSendVoiceByPrivacy
       || (isRecordingVideoMode ? !canSendRoundVideos : !canSendVoices));
 
+  const handleRecordTap = useLastCallback(() => {
+    if (canSwitchRecordMode) {
+      handleSelectRecordMode(isRecordingVideoMode ? 'voice' : 'video');
+    } else if (areRecordingsNotAllowed) {
+      mainButtonHandler();
+    } else {
+      showNotification({ message: isRecordingVideoMode ? HOLD_VIDEO_HINT : HOLD_VOICE_HINT });
+    }
+  });
+
+  const handleHoldStart = useLastCallback(() => {
+    // These answer with a dialog or a notification, and the recording goes on without the finger
+    if (areRecordingsNotAllowed || getIsFeatureOn('confirmVoice')) {
+      mainButtonHandler();
+      return false;
+    }
+
+    isHoldDroppedRef.current = false;
+    setIsViewOnceEnabled(false);
+    if (isRecordingVideoMode) {
+      void startRecordingVideo();
+    } else {
+      void startRecordingVoice().then(() => {
+        if (isHoldDroppedRef.current) cancelRecordingVoice();
+      });
+    }
+    return true;
+  });
+
+  const handleHoldCancel = useLastCallback(() => {
+    isHoldDroppedRef.current = true;
+    discardRecordingVideo();
+    cancelRecordingVoice();
+  });
+
+  const handleHoldSend = useLastCallback(() => {
+    if (!activeRecording || activeRecording.getElapsedMs() < MIN_ROUND_VIDEO_RECORDING_TIME) {
+      handleHoldCancel();
+      showNotification({ message: isRecordingVideoMode ? HOLD_VIDEO_HINT : HOLD_VOICE_HINT });
+      return;
+    }
+
+    handleSendWithConfirmation();
+  });
+
   const mainButtonHandler = useLastCallback(() => {
     if (isAiRewriteActive) {
       cancelOwnAiRewrite();
@@ -3098,13 +3148,14 @@ const Composer = ({
     }
   });
 
+
   let mainButtonContextMenuHandler: typeof handleContextMenu | undefined;
   if (isAiRewriteActive) {
     mainButtonContextMenuHandler = stopEvent;
   } else if (mainButtonState === MainButtonState.Send && canShowCustomSendMenu) {
     mainButtonContextMenuHandler = handleContextMenu;
   } else if (mainButtonState === MainButtonState.Record) {
-    mainButtonContextMenuHandler = canSwitchRecordMode ? handleRecordModeContextMenu : stopEvent;
+    mainButtonContextMenuHandler = canSwitchRecordMode && !IS_TOUCH_ENV ? handleRecordModeContextMenu : stopEvent;
   }
 
   let sendButtonAriaLabel: RegularLangKey = 'SendMessage';
@@ -3368,6 +3419,16 @@ const Composer = ({
   );
   const isWaitingForTranscription = mainButtonState === MainButtonState.Record
     && !isRecordingVideoMode && isLiveVoiceTextEnabled && !VoiceTranscription && !hasTranscriptionLoadFailed;
+
+  const recordHold = useHoldToRecord({
+    ref: mainButtonRef,
+    isEnabled: IS_TOUCH_ENV && mainButtonState === MainButtonState.Record && !isAiRewriteActive && !hasRichMediaBlocking
+      && !isWaitingForTranscription,
+    onTap: handleRecordTap,
+    onStart: handleHoldStart,
+    onSend: handleHoldSend,
+    onCancel: handleHoldCancel,
+  });
 
   const {
     ref: roundVideoRecorderRef, shouldRender: shouldRenderRoundVideoRecorder,
@@ -3821,6 +3882,7 @@ const Composer = ({
               ref={voiceRecordBarRef}
               recording={renderedRecording}
               isVideo={Boolean(activeVideoRecording)}
+              hold={recordHold}
               isPaused={activeVideoRecording ? (isVideoRecordingPaused || isRecordingFinished) : isRecordingPaused}
               canSendOneTimeMedia={canSendOneTimeMedia}
               isViewOnceEnabled={isViewOnceEnabled}
@@ -3909,6 +3971,12 @@ const Composer = ({
           )}
         </div>
       </div>
+      {recordHold && (
+        <div className={buildClassName('record-lock', !recordHold.isCancelToLeft && 'at-start')}>
+          <Icon name="lock" />
+          <Icon name="up" />
+        </div>
+      )}
       <Button
         ref={mainButtonRef}
         testId="composer-main-button"
@@ -3919,6 +3987,7 @@ const Composer = ({
           'main-button',
           !isReady && 'not-ready',
           activeRecording && 'recording',
+          recordHold && 'held',
           isRecordingVoiceNow && 'voice-recording',
           isRecordingVideoMode && 'record-video',
           Boolean(paidMessagesStars) && 'has-paid-stars',
