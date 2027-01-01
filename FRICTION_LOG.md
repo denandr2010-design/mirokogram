@@ -9,3 +9,7 @@ Open problems that were found along the way. See "Friction log" in [AGENTS.md](A
 ## The profile tab opens a whole chat
 
 The profile tab of the tab bar calls `openChatWithInfo` (`src/components/left/ios/IosTabBar.tsx`), which opens the chat with oneself and the right column over it. Both columns are built on every visit, unlike the other tabs, which stay built between visits. How much time it takes on a phone hasn't been measured.
+
+## The linters have old errors
+
+`npm run check:ts` stops on ESLint errors in files that were added in this repository, for example `src/plugins/nativeApp/messages.ts` and the scripts under `android/tools` and `deploy`, which no `tsconfig` includes. `npm run check:css` reports 27 errors. The deploy workflow therefore checks only the types.

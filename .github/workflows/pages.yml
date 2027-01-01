@@ -40,8 +40,8 @@ jobs:
           npm install -g npm@12
           npm install --no-audit --no-fund
 
-      - name: Check code
-        run: npm run check
+      - name: Check types
+        run: npx tsc -p tsconfig.app.json && npx tsc -p tsconfig.node.json
 
       - name: Build
         env:

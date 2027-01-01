@@ -13,6 +13,7 @@ import { IS_TAURI } from '../../../util/browser/globalEnvironment';
 import { IS_TOUCH_ENV } from '../../../util/browser/windowEnvironment';
 import buildClassName from '../../../util/buildClassName';
 import { getHasPillTab, getIsFeatureOn } from '../../../plugins/features';
+import { getIsTabSwitch } from '../ios/tabSwitch';
 
 import useSelector from '../../../hooks/data/useSelector';
 import useInterval from '../../../hooks/schedulers/useInterval';
@@ -29,7 +30,6 @@ import Button from '../../ui/Button';
 import Transition from '../../ui/Transition';
 import NewChatButton from '../NewChatButton';
 import LeftSearch from '../search/LeftSearch.async';
-import { getIsTabSwitch } from '../ios/tabSwitch';
 import ChatFolders from './ChatFolders';
 import ChatSelectionBar from './ChatSelectionBar';
 import CommunityPanel from './community/CommunityPanel';

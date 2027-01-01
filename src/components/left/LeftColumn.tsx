@@ -22,6 +22,7 @@ import captureEscKeyListener from '../../util/captureEscKeyListener';
 import { resolveTransitionName } from '../../util/resolveTransitionName';
 import { captureControlledSwipe } from '../../util/swipeController';
 import { isComposerHasSelection } from '../middle/composer/helpers/selection';
+import { forgetTabSwitch, getIsTabSwitch } from './ios/tabSwitch';
 
 import useFoldersReducer from '../../hooks/reducers/useFoldersReducer';
 import useKeyboardShortcuts from '../../hooks/useKeyboardShortcuts';
@@ -34,7 +35,6 @@ import useSyncEffectWithPrevDeps from '../../hooks/useSyncEffectWithPrevDeps';
 import Transition from '../ui/Transition';
 import ArchivedChats from './ArchivedChats.async';
 import RecentCalls from './ios/RecentCalls';
-import { forgetTabSwitch, getIsTabSwitch } from './ios/tabSwitch';
 import LeftMain from './main/LeftMain';
 import MusicPage from './music/MusicPage';
 import NewChat from './newChat/NewChat.async';
