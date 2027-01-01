@@ -29,6 +29,7 @@ import { runSettingsAction } from '../../../util/settingsActions';
 import { resolveSettingsLink } from '../../../util/settingsLinks';
 import { getChatThemeEntry, RESET_WALLPAPER_SETTINGS } from '../../../util/wallpaper';
 import { callApi } from '../../../api/gramjs';
+import { getForcedStatus } from '../../../plugins/presence';
 import { buildApiInputPrivacyRules } from '../../helpers';
 import { addActionHandler, getGlobal, getPromiseActions, setGlobal } from '../../index';
 import {
@@ -746,7 +747,8 @@ addActionHandler('setPrivacySettings', async (global, actions, payload): Promise
 
 addActionHandler('updateIsOnline', (global, actions, payload): ActionReturnType => {
   if (global.connectionState !== 'connectionStateReady') return;
-  callApi('updateIsOnline', payload.isOnline);
+  const forcedStatus = getForcedStatus();
+  callApi('updateIsOnline', forcedStatus ? forcedStatus === 'online' : payload.isOnline);
 });
 
 addActionHandler('loadContentSettings', async (global): Promise<void> => {

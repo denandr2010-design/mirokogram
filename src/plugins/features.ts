@@ -2,6 +2,7 @@ import type { IconName } from '../types/icons';
 
 import { requestMeasure, requestMutation } from '../lib/fasterdom/fasterdom';
 import { IS_ANDROID, IS_MOBILE } from '../util/browser/windowEnvironment';
+import { omitUndefined } from '../util/iteratees';
 import { IS_NATIVE_APP } from './nativeApp/bridge';
 import { applyWeather, type RainPower, type StormPace, type Weather } from './weather/weather';
 import { buildAccentRule } from './accent';
@@ -1140,7 +1141,7 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
 const STORAGE_KEY = 'tt-features';
 const BODY_CLASS_PREFIX = 'mg-';
 // Texts that have editors of their own
-const EDITOR_KEYS = ['decorList', 'listAvatar', 'chatAvatar', 'profileBlocks'];
+export const EDITOR_KEYS = ['decorList', 'listAvatar', 'chatAvatar', 'profileBlocks'];
 const DEFAULT_VALUES: Record<string, FeatureValue> = {
   rainSplashes: true, weatherRest: true, giftBubbles: true,
   iosUi: IS_MOBILE, motion: IS_MOBILE, typingMotion: IS_MOBILE, menuBlur: IS_MOBILE, chatShade: IS_MOBILE,
@@ -1220,6 +1221,16 @@ export function getAllFeatures() {
 
 export function setFeature(key: string, value: FeatureValue) {
   applyValues({ ...values, [key]: value });
+}
+
+/** What has been set, without the default value */
+export function getFeatureValue(key: string): FeatureValue | undefined {
+  return values[key];
+}
+
+/** Nothing instead of a value brings back the default one */
+export function changeFeatures(changes: Record<string, FeatureValue | undefined>) {
+  applyValues(omitUndefined({ ...values, ...changes }) as Record<string, FeatureValue>);
 }
 
 export function resetFeatures() {

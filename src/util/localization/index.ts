@@ -27,6 +27,7 @@ import {
 import { FORCE_FALLBACK_LANG, LANG_PACK } from '../../config';
 import { callApi } from '../../api/gramjs';
 import renderText, { type TextFilter } from '../../components/common/helpers/renderText';
+import { getPluginText } from '../../plugins/pluginTexts';
 import { RUSSIAN_STRINGS } from '../../plugins/russianStrings';
 import { IS_INTL_LIST_FORMAT_SUPPORTED } from '../browser/globalEnvironment';
 import { MAIN_IDB_STORE } from '../browser/idb';
@@ -268,6 +269,13 @@ function updateLangPack(newLangPack: LangPack | undefined, newBaseLangPack?: Lan
   scheduleCallbacks();
 }
 
+/** Labels were replaced by a plugin */
+export function refreshTranslations() {
+  TRANSLATION_CACHE.clear();
+  translationFn = createTranslationFn();
+  scheduleCallbacks();
+}
+
 export function initLocalization(langCode: string, canLoadFromServer?: boolean) {
   initializationPromise ||= initializeLocalization(langCode, canLoadFromServer);
   return initializationPromise;
@@ -482,6 +490,9 @@ function getIntlLocale(languageInfo = language) {
 }
 
 function getString(langKey: LangKey, count: number) {
+  const pluginText = getPluginText(langKey);
+  if (pluginText !== undefined) return pluginText;
+
   const shouldForceFallback = FORCE_FALLBACK_LANG && language?.langCode === FALLBACK_LANG_CODE;
   let langPackStringValue = !shouldForceFallback ? langPack?.strings[langKey] : undefined;
   if (langPackStringValue && isDeletedLangString(langPackStringValue)) langPackStringValue = undefined;

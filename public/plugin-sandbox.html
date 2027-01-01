@@ -376,6 +376,16 @@ self.onmessage = async (e) => {
       setLook(look) {
         return callHost('setLook', [id, look || {}], true);
       },
+      features: {
+        all: () => callHost('getFeatures', []),
+        set: (values) => callHost('setFeatures', [id, values || {}]),
+      },
+      setPresence(presence) {
+        return callHost('setPresence', [id, presence || {}]);
+      },
+      setTexts(texts) {
+        return callHost('setTexts', [id, texts || {}]);
+      },
       deleted: {
         isOn: () => callHost('getKeepDeleted', []),
         setOn: (isOn) => callHost('setKeepDeleted', [Boolean(isOn)]),
@@ -648,9 +658,12 @@ self.onmessage = async (e) => {
   const JS_METHODS = new Set([
     'sendMessage', 'toast', 'alert', 'openChat', 'copyToClipboard', 'getMe', 'getChat', 'getUser', 'getHistory',
     'getKeepDeleted', 'setKeepDeleted', 'getDeleted', 'clearDeleted', 'setRules', 'setLook', 'setStorage',
+    'getFeatures', 'setFeatures', 'setPresence', 'setTexts',
   ]);
   // The first argument of these is the plugin itself
-  const OWN_METHODS = new Set(['setRules', 'setLook', 'setStorage']);
+  const OWN_METHODS = new Set([
+    'setRules', 'setLook', 'setStorage', 'setFeatures', 'setPresence', 'setTexts',
+  ]);
   const UNLOAD_TIME = 300;
   const frames = new Map();
   const leavingFrames = new Map();

@@ -30,6 +30,7 @@ import {
   cancelStoryUpload, generateStoryRandomId, retryStoryUpload, startStoryUpload, UPLOAD_FAILED_ERROR,
 } from '../../../util/storyUploadQueue';
 import { callApi } from '../../../api/gramjs';
+import { getIsPresenceHidden } from '../../../plugins/presence';
 import {
   buildApiInputPrivacyRules, getPhotoMediaHash, getStoryMediaHash, getVideoMediaHash,
 } from '../../helpers';
@@ -111,7 +112,7 @@ addActionHandler('loadAllStories', async (global): Promise<void> => {
     global.stories.stateHash = result.state;
 
     if ('peerStories' in result) {
-      global = addStories(global, result.peerStories);
+      global = addStories(global, result.peerStories, false);
       global = updatePeersWithStories(global, result.peerStories);
       global = updateStealthMode(global, result.stealthMode);
       global.stories.hasNext = result.hasMore;
@@ -158,7 +159,7 @@ addActionHandler('loadAllHiddenStories', async (global): Promise<void> => {
     global.stories.archiveStateHash = result.state;
 
     if ('peerStories' in result) {
-      global = addStories(global, result.peerStories);
+      global = addStories(global, result.peerStories, true);
       global = updatePeersWithStories(global, result.peerStories);
       global = updateStealthMode(global, result.stealthMode);
       global.stories.hasNextInArchive = result.hasMore;
@@ -211,6 +212,8 @@ addActionHandler('viewStory', async (global, actions, payload): Promise<void> =>
 
   global = updateLastViewedStoryForPeer(global, peerId, storyId, tabId);
   setGlobal(global);
+
+  if (getIsPresenceHidden('noStoryViews')) return;
 
   const serverTime = getServerTime();
 

@@ -89,6 +89,7 @@ import { markOwnChatDeletion } from '../../../plugins/keptChats';
 import { applyOutgoingFeatures, prependQuote } from '../../../plugins/messageFeatures';
 import { processOutgoingMessage } from '../../../plugins/pluginHost';
 import { getIsAlwaysSilent } from '../../../plugins/pluginRules';
+import { getIsPresenceHidden } from '../../../plugins/presence';
 import {
   checkRichListItem,
   getIsSavedDialog,
@@ -1759,7 +1760,7 @@ addActionHandler('stopTypingDraft', async (global, actions, payload): Promise<vo
 addActionHandler('sendMessageAction', async (global, actions, payload): Promise<void> => {
   const { action, chatId, threadId } = payload;
   if (global.connectionState !== 'connectionStateReady') return;
-  if (selectIsChatWithSelf(global, chatId)) return;
+  if (selectIsChatWithSelf(global, chatId) || getIsPresenceHidden('noTyping')) return;
 
   const chat = selectChat(global, chatId)!;
   if (!chat || chat.isMonoforum) return;
@@ -1797,6 +1798,9 @@ addActionHandler('markMessageListRead', (global, actions, payload): ActionReturn
   if (!chat || getIsSavedDialog(chatId, threadId, global.currentUserId)) {
     return undefined;
   }
+
+  // The chat stays unread here too, as it does on other devices
+  if (chatId !== SERVICE_NOTIFICATIONS_USER_ID && getIsPresenceHidden('noRead')) return undefined;
 
   runDebouncedForMarkRead(() => {
     void callApi('markMessageListRead', {
