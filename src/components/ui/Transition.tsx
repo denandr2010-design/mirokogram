@@ -8,7 +8,7 @@ import { selectCanAnimateInterface } from '../../global/selectors';
 import buildClassName from '../../util/buildClassName';
 import { waitForAnimationEnd, waitForTransitionEnd } from '../../util/cssAnimationEndListeners';
 import forceReflow from '../../util/forceReflow';
-import { omit } from '../../util/iteratees';
+import { omit, pickTruthy } from '../../util/iteratees';
 import { allowSwipeControlForTransition } from '../../util/swipeController';
 
 import useForceUpdate from '../../hooks/useForceUpdate';
@@ -32,7 +32,7 @@ export type TransitionProps = {
   renderCount?: number;
   shouldRestoreHeight?: boolean;
   shouldCleanup?: boolean;
-  cleanupExceptionKey?: number;
+  cleanupExceptionKey?: number | readonly number[];
   cleanupOnlyKey?: number;
   // Used by async components which are usually remounted during first animation
   shouldWrap?: boolean;
@@ -159,7 +159,9 @@ function Transition({
       if (!shouldCleanup) return;
 
       if (cleanupExceptionKey !== undefined) {
-        rendersRef.current = { [cleanupExceptionKey]: rendersRef.current[cleanupExceptionKey] };
+        rendersRef.current = typeof cleanupExceptionKey === 'number'
+          ? { [cleanupExceptionKey]: rendersRef.current[cleanupExceptionKey] }
+          : pickTruthy(rendersRef.current, [...cleanupExceptionKey]);
       } else if (cleanupOnlyKey !== undefined) {
         rendersRef.current = omit(rendersRef.current, [cleanupOnlyKey]);
       } else {

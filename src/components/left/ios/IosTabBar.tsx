@@ -1,4 +1,6 @@
-import { memo, useEffect, useMemo, useState } from '../../../lib/teact/teact';
+import {
+  memo, onFullyIdle, useEffect, useMemo, useState,
+} from '../../../lib/teact/teact';
 import { getActions, withGlobal } from '../../../global';
 
 import type { MusicSection } from '../../../plugins/music/section';
@@ -11,6 +13,8 @@ import {
   getHasPillTab, getIsFeatureOn, getIsPillTabBar, getPillButton, getShownLayout,
 } from '../../../plugins/features';
 import { getMusicSection, openMusicSection, subscribeToMusicSection } from '../../../plugins/music/section';
+import { fetchRecentCalls } from './recentCallsCache';
+import { noteTabSwitch } from './tabSwitch';
 import useFeatures from './useFeatures';
 
 import useChatSelection from '../main/hooks/useChatSelection';
@@ -31,16 +35,27 @@ type StateProps = {
   isOwnProfileOpen?: boolean;
   isPanelOpen?: boolean;
   isNewsAvailable?: boolean;
+  isSynced?: boolean;
 };
 
 const IosTabBar = ({
   currentUserId, contentKey, settingsScreen, isChatOpen, isOwnProfileOpen, isPanelOpen, isNewsAvailable,
+  isSynced,
 }: StateProps) => {
   const { openLeftColumnContent, openSettingsScreen, openChatWithInfo, openChat } = getActions();
 
   useFeatures();
   const isSelecting = Boolean(useChatSelection());
   const musicTabs = useMusicTabs();
+
+  const hasCallsTab = getIsFeatureOn('iosUi')
+    && getShownLayout(getIsPillTabBar() ? 'pillOrder' : 'tabOrder').some(({ id }) => id === 'calls');
+  useEffect(() => {
+    if (!isSynced || !hasCallsTab) return;
+    onFullyIdle(() => {
+      fetchRecentCalls().catch(() => undefined);
+    });
+  }, [isSynced, hasCallsTab]);
 
   if (!getIsFeatureOn('iosUi')) return undefined;
 
@@ -59,20 +74,25 @@ const IosTabBar = ({
         ?.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
+    noteTabSwitch();
     openSettingsScreen({ screen: undefined });
     openLeftColumnContent({ contentKey: undefined });
   }
 
-  const openContent = (key: LeftColumnContent): TabState => (
-    [contentKey === key, () => openLeftColumnContent({ contentKey: key })]
-  );
+  const openContent = (key: LeftColumnContent): TabState => [contentKey === key, () => {
+    noteTabSwitch();
+    openLeftColumnContent({ contentKey: key });
+  }];
   const states: Record<string, TabState> = {
     calls: openContent(LeftColumnContent.Calls),
     news: openContent(LeftColumnContent.News),
     music: openContent(LeftColumnContent.Music),
     contacts: openContent(LeftColumnContent.Contacts),
     chats: [isChats, handleChatsClick],
-    settings: [isSettings || isUnderSettings, () => openSettingsScreen({ screen: SettingsScreens.Main })],
+    settings: [isSettings || isUnderSettings, () => {
+      noteTabSwitch();
+      openSettingsScreen({ screen: SettingsScreens.Main });
+    }],
     profile: [isProfile, () => {
       if (isProfile) {
         document.querySelector('#RightColumn .mg-ownPage')?.scrollTo({ top: 0, behavior: 'smooth' });
@@ -163,7 +183,10 @@ function useMusicTabs(): TabBarItem[] {
       icon: 'logout',
       title: 'Выход',
       isActive: false,
-      onClick: () => openLeftColumnContent({ contentKey: undefined }),
+      onClick: () => {
+        noteTabSwitch();
+        openLeftColumnContent({ contentKey: undefined });
+      },
     },
   ], [section]);
 }
@@ -185,6 +208,7 @@ export default memo(withGlobal(
         && selectRightColumnContentKey(global, true) === RightColumnContent.ChatInfo,
       isPanelOpen: Boolean(forumPanelChatId),
       isNewsAvailable: selectIsNewsFeedAvailable(global),
+      isSynced: global.isSynced,
     };
   },
 )(IosTabBar));

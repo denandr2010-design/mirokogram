@@ -34,6 +34,7 @@ import useSyncEffectWithPrevDeps from '../../hooks/useSyncEffectWithPrevDeps';
 import Transition from '../ui/Transition';
 import ArchivedChats from './ArchivedChats.async';
 import RecentCalls from './ios/RecentCalls';
+import { forgetTabSwitch, getIsTabSwitch } from './ios/tabSwitch';
 import LeftMain from './main/LeftMain';
 import MusicPage from './music/MusicPage';
 import NewChat from './newChat/NewChat.async';
@@ -89,6 +90,9 @@ enum ContentType {
 
 const RENDER_COUNT = Object.keys(ContentType).length / 2;
 const RESET_TRANSITION_DELAY_MS = 250;
+// Building these again on every visit is what a tab would wait for
+const KEPT_CONTENT = [ContentType.Main, ContentType.Calls, ContentType.Music];
+const KEPT_CONTENT_WITH_SETTINGS = [...KEPT_CONTENT, ContentType.Settings];
 
 function LeftColumn({
   ref,
@@ -178,7 +182,21 @@ function LeftColumn({
     }
   }, [settingsScreen]);
 
+  // A page inside the settings isn't kept, or it would slide away the next time they are opened
+  const wasMainSettingsRef = useRef(false);
+  const isTabSwitchRef = useRef(false);
+  useSyncEffect(() => {
+    isTabSwitchRef.current = getIsTabSwitch();
+  }, [contentType]);
+  useSyncEffect(() => {
+    if (contentType === ContentType.Settings) {
+      wasMainSettingsRef.current = settingsScreen === SettingsScreens.Main;
+    }
+  }, [contentType, settingsScreen]);
+
   const handleReset = useLastCallback((forceReturnToChatList?: true | Event) => {
+    forgetTabSwitch();
+
     function fullReset() {
       openLeftColumnContent({ contentKey: undefined });
       openSettingsScreen({ screen: undefined });
@@ -641,11 +659,13 @@ function LeftColumn({
   return (
     <Transition
       ref={ref}
-      name={resolveTransitionName('layers', animationLevel, shouldSkipHistoryAnimations)}
+      name={resolveTransitionName(
+        'layers', animationLevel, shouldSkipHistoryAnimations || isTabSwitchRef.current,
+      )}
       renderCount={RENDER_COUNT}
       activeKey={contentType}
       shouldCleanup
-      cleanupExceptionKey={ContentType.Main}
+      cleanupExceptionKey={wasMainSettingsRef.current ? KEPT_CONTENT_WITH_SETTINGS : KEPT_CONTENT}
       shouldWrap
       wrapExceptionKey={ContentType.Main}
       id="LeftColumn"

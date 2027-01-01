@@ -22,12 +22,14 @@ import useLang from '../../../hooks/useLang';
 import useLastCallback from '../../../hooks/useLastCallback';
 import usePreviousDeprecated from '../../../hooks/usePreviousDeprecated';
 import useShowTransitionDeprecated from '../../../hooks/useShowTransitionDeprecated';
+import useSyncEffect from '../../../hooks/useSyncEffect';
 import useChatSelection from './hooks/useChatSelection';
 
 import Button from '../../ui/Button';
 import Transition from '../../ui/Transition';
 import NewChatButton from '../NewChatButton';
 import LeftSearch from '../search/LeftSearch.async';
+import { getIsTabSwitch } from '../ios/tabSwitch';
 import ChatFolders from './ChatFolders';
 import ChatSelectionBar from './ChatSelectionBar';
 import CommunityPanel from './community/CommunityPanel';
@@ -55,6 +57,7 @@ type OwnProps = {
 };
 
 const TRANSITION_RENDER_COUNT = Object.keys(LeftColumnContent).length / 2;
+const KEPT_CONTENT = [LeftColumnContent.ChatList, LeftColumnContent.Contacts];
 const BUTTON_CLOSE_DELAY_MS = 250;
 const TAURI_CHECK_UPDATE_INTERVAL = 10 * 60 * 1000;
 
@@ -199,6 +202,11 @@ const LeftMain = ({
 
   const lang = useLang();
 
+  const isTabSwitchRef = useRef(false);
+  useSyncEffect(() => {
+    isTabSwitchRef.current = getIsTabSwitch();
+  }, [content]);
+
   // Search fades in over the list, while the contacts are a tab next to it
   const prevContent = usePreviousDeprecated(content);
   const isTabChange = getIsFeatureOn('iosUi') && getHasPillTab('contacts')
@@ -223,11 +231,11 @@ const LeftMain = ({
         isFoldersSidebarShown={isFoldersSidebarShown}
       />
       <Transition
-        name={shouldSkipTransition ? 'none' : isTabChange ? 'slide' : 'zoomFade'}
+        name={shouldSkipTransition || isTabSwitchRef.current ? 'none' : isTabChange ? 'slide' : 'zoomFade'}
         renderCount={TRANSITION_RENDER_COUNT}
         activeKey={content}
         shouldCleanup
-        cleanupExceptionKey={LeftColumnContent.ChatList}
+        cleanupExceptionKey={KEPT_CONTENT}
         shouldWrap
         wrapExceptionKey={LeftColumnContent.ChatList}
       >
