@@ -31,6 +31,9 @@ const ENTITIES_THROTTLE = 500;
 const MAX_INITIAL_ENTITIES = 4000;
 const LONG_TYPES = new Set(['long', 'int128', 'int256']);
 const VIRTUAL_FIELDS = new Set(['CONSTRUCTOR_ID', 'SUBCLASS_OF_ID', 'className', 'classType', 'originalArgs']);
+const USER_INPUTS = new Set(['InputPeerUser', 'InputUser', 'InputPeerUserFromMessage', 'InputUserFromMessage']);
+// What a message from the chat with login codes keeps for plugins
+const SERVICE_MESSAGE_FIELDS = new Set(['flags', 'flags2', 'out', 'id', 'peerId', 'fromId', 'date']);
 // Not needed by plugins and too heavy to copy with every update
 const SKIPPED_ENTITY_FIELDS = new Set(['photo', 'emojiStatus', 'color', 'profileColor', 'restrictionReason']);
 
@@ -179,6 +182,10 @@ export function buildTlObject(source: PluginTlObject, expectedType?: string): An
       : buildTlValue(value, config.type, key);
   });
 
+  // Checked on the result, because one class answers to many spellings of its name
+  const isServiceUser = USER_INPUTS.has(TlClass.className) && String(args.userId) === SERVICE_NOTIFICATIONS_USER_ID;
+  if (isServiceUser) throw new Error('PEER_ID_INVALID');
+
   return new TlClass(args);
 }
 
@@ -259,7 +266,7 @@ export function serializeTl(value: any, skippedFields?: Set<string>): unknown {
 
   Object.entries(argsConfig).forEach(([key, config]) => {
     if (VIRTUAL_FIELDS.has(key) || skippedFields?.has(key)) return;
-    if (isServiceMessage && (key === 'message' || key === 'entities')) return;
+    if (isServiceMessage && !SERVICE_MESSAGE_FIELDS.has(key)) return;
     const field = value[key];
     if (config.flagIndicator) {
       if (field !== undefined) result[camelToSnake(key)] = field;

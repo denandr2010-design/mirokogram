@@ -2,7 +2,7 @@
 <html>
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://cdn.jsdelivr.net blob: data:; worker-src blob: data:; connect-src https: wss: data: blob:; img-src https: data: blob:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://cdn.jsdelivr.net blob: data:; worker-src blob: data:; frame-src about:; connect-src https: wss: data: blob:; img-src https: data: blob:">
   <title>Mirokogram plugin sandbox</title>
 </head>
 <body>
@@ -283,16 +283,15 @@ self.onmessage = async (e) => {
   }
 };
 </script>
-<script>
-// Runs user plugins in an opaque-origin iframe (sandbox="allow-scripts"):
-// plugin code can't read the app's storage, cookies or session.
+<script type="text/plain" id="js-frame-source">
+// Runs one JS plugin. The page around it passes messages to the app and checks them.
 (() => {
   'use strict';
 
   const CALL_TIMEOUT = 60000;
-  const plugins = new Map();
   const pendingCalls = new Map();
   let callSeq = 0;
+  let current;
 
   function post(message) {
     window.parent.postMessage(message, '*');
@@ -360,7 +359,7 @@ self.onmessage = async (e) => {
       },
       menu(text, handler, options = {}) {
         plugin.menu.push({ text: String(text), handler, options });
-        if (plugins.get(id) === plugin) sendMenu(plugin);
+        if (current === plugin) sendMenu(plugin);
       },
       dialog(dialog) {
         return callHost('alert', [dialog], true);
@@ -441,12 +440,11 @@ self.onmessage = async (e) => {
   }
 
   function loadPlugin({ id, code, storage }) {
-    unloadPlugin(id);
     const { plugin, tg, pluginConsole } = createApi(id, storage || {});
     try {
       // eslint-disable-next-line no-new-func
       new Function('tg', 'console', `"use strict";\n${code}\n//# sourceURL=plugin-${id}.js`)(tg, pluginConsole);
-      plugins.set(id, plugin);
+      current = plugin;
       post({
         type: 'loaded',
         id,
@@ -511,19 +509,246 @@ self.onmessage = async (e) => {
     await plugin.callbacks.get(cbId)?.(value);
   }
 
-  function unloadPlugin(id) {
-    const plugin = plugins.get(id);
-    if (!plugin) return;
-    plugins.delete(id);
-    plugin.onUnload.forEach((handler) => {
+  function unloadPlugin() {
+    current?.onUnload.forEach((handler) => {
       try {
         handler();
       } catch (err) {
-        log(id, 'error', [err]);
+        log(current.id, 'error', [err]);
       }
     });
   }
 
+  async function handleIncoming(message) {
+    for (const handler of current.onMessage) {
+      try {
+        await handler(message);
+      } catch (err) {
+        log(current.id, 'error', ['onMessage:', err]);
+      }
+    }
+  }
+
+  async function handleEdit(message) {
+    for (const handler of current.onEdit) {
+      try {
+        await handler(message);
+      } catch (err) {
+        log(current.id, 'error', ['onEdit:', err]);
+      }
+    }
+  }
+
+  async function handleCommand({ chatId, text }) {
+    const match = /^\.([^\s]+)(?:\s+([\s\S]*))?$/.exec(text);
+    const command = match && current.commands.get(match[1].toLowerCase());
+    if (!command) return undefined;
+
+    const args = match[2] || '';
+    const reply = (replyText) => callHost('sendMessage', [chatId, String(replyText), {}]);
+    try {
+      const result = await command.handler(args, {
+        chatId, text, args, reply,
+      });
+      if (typeof result === 'string' && result.length) return { text: result };
+    } catch (err) {
+      log(current.id, 'error', [`.${command.name}:`, err]);
+      callHost('toast', [`Ошибка в команде .${command.name}: ${format(err)}`]);
+    }
+    return { cancel: true };
+  }
+
+  async function handleSend({ chatId, text, replyTo }) {
+    let currentText = text;
+    let quote;
+    for (const handler of current.onSend) {
+      try {
+        const result = await handler({ chatId, text: currentText, replyTo });
+        if (result === false) return { cancel: true };
+        if (typeof result === 'string') currentText = result;
+        if (result && typeof result === 'object') {
+          if (typeof result.text === 'string') currentText = result.text;
+          if (typeof result.quote === 'string') quote = result.quote;
+        }
+      } catch (err) {
+        log(current.id, 'error', ['onSend:', err]);
+      }
+    }
+    return { text: currentText, quote };
+  }
+
+  window.addEventListener('message', async (e) => {
+    // Another plugin can reach this window too
+    if (e.source !== window.parent) return;
+    const data = e.data;
+    const respond = (result) => post({ type: 'result', reqId: data.reqId, result });
+
+    switch (data.type) {
+      case 'load':
+        loadPlugin(data);
+        break;
+      case 'unload':
+        unloadPlugin();
+        break;
+      case 'message':
+        await handleIncoming(data.message);
+        break;
+      case 'edit':
+        await handleEdit(data.message);
+        break;
+      case 'command':
+        respond(await handleCommand(data.message));
+        break;
+      case 'outgoing':
+        respond(await handleSend(data.message));
+        break;
+      case 'getSettings':
+        respond(await getJsSettings(current, data.subId).catch((err) => {
+          log(current.id, 'error', ['settings:', err]);
+          return [];
+        }));
+        break;
+      case 'settingsEvent':
+        await handleJsSettingsEvent(current, data).catch((err) => log(current.id, 'error', ['settings:', err]));
+        respond();
+        break;
+      case 'menuClick': {
+        const { chatId, message } = data.context;
+        try {
+          await current.menu[Number(data.itemId)]?.handler({ chatId, message });
+        } catch (err) {
+          log(current.id, 'error', ['menu:', err]);
+        }
+        break;
+      }
+      case 'callResult': {
+        const pending = pendingCalls.get(data.reqId);
+        if (!pending) break;
+        pendingCalls.delete(data.reqId);
+        if (data.error) {
+          pending.reject(new Error(data.error));
+        } else {
+          pending.resolve(data.result);
+        }
+        break;
+      }
+    }
+  });
+
+  post({ type: 'ready' });
+})();
+</script>
+<script>
+// Runs user plugins in an opaque-origin iframe (sandbox="allow-scripts"):
+// plugin code can't read the app's storage, cookies or session.
+(() => {
+  'use strict';
+
+  // What the API of JS plugins is made of. Their code can send any message, so the list is checked here
+  const JS_METHODS = new Set([
+    'sendMessage', 'toast', 'alert', 'openChat', 'copyToClipboard', 'getMe', 'getChat', 'getUser', 'getHistory',
+    'getKeepDeleted', 'setKeepDeleted', 'getDeleted', 'clearDeleted', 'setRules', 'setLook', 'setStorage',
+  ]);
+  // The first argument of these is the plugin itself
+  const OWN_METHODS = new Set(['setRules', 'setLook', 'setStorage']);
+  const UNLOAD_TIME = 300;
+  const frames = new Map();
+  const leavingFrames = new Map();
+  const jsCalls = new Map();
+  let callSeq = 0;
+
+  function post(message) {
+    window.parent.postMessage(message, '*');
+  }
+
+  // ------------------------------------------------------------ JS plugins, each in an opaque-origin frame of its own
+
+  function loadJsPlugin(data) {
+    unloadJsPlugin(data.id);
+    const element = document.createElement('iframe');
+    element.setAttribute('sandbox', 'allow-scripts');
+    const source = document.getElementById('js-frame-source').textContent;
+    element.srcdoc = `<!DOCTYPE html><script>${source}<\/script>`;
+    frames.set(data.id, {
+      element, data, isLoaded: false, requests: new Map(), seq: 0,
+    });
+    document.body.appendChild(element);
+  }
+
+  function unloadJsPlugin(id) {
+    const frame = frames.get(id);
+    if (!frame) return;
+    frames.delete(id);
+    frame.requests.forEach((resolve) => resolve(undefined));
+    jsCalls.forEach((call, reqId) => {
+      if (call.frame === frame) jsCalls.delete(reqId);
+    });
+    frame.element.contentWindow?.postMessage({ type: 'unload' }, '*');
+    // Lets its `onUnload` send the last messages
+    leavingFrames.set(frame, id);
+    setTimeout(() => {
+      leavingFrames.delete(frame);
+      frame.element.remove();
+    }, UNLOAD_TIME);
+  }
+
+  function postToFrame(frame, message) {
+    frame.element.contentWindow?.postMessage(message, '*');
+  }
+
+  function requestFrame(frame, message) {
+    const reqId = ++frame.seq;
+    return new Promise((resolve) => {
+      frame.requests.set(reqId, resolve);
+      postToFrame(frame, { ...message, reqId });
+    });
+  }
+
+  function getLoadedFrames() {
+    return [...frames.values()].filter(({ isLoaded }) => isLoaded);
+  }
+
+  function handleFrameMessage(id, frame, data) {
+    switch (data.type) {
+      case 'ready':
+        postToFrame(frame, { type: 'load', id, code: frame.data.code, storage: frame.data.storage });
+        break;
+      case 'loaded':
+        frame.isLoaded = !data.error;
+        post({
+          type: 'loaded',
+          id,
+          error: data.error,
+          commands: data.commands,
+          hasSendHooks: data.hasSendHooks,
+          hasSettings: data.hasSettings,
+        });
+        break;
+      case 'log':
+        post({ type: 'log', id, level: data.level, text: data.text });
+        break;
+      case 'jsMenuItems':
+        post({ type: 'jsMenuItems', id, items: data.items });
+        break;
+      case 'call': {
+        if (!JS_METHODS.has(data.method) || !Array.isArray(data.args)) {
+          postToFrame(frame, { type: 'callResult', reqId: data.reqId, error: `${data.method}: closed for plugins` });
+          break;
+        }
+        const reqId = ++callSeq;
+        jsCalls.set(reqId, { frame, reqId: data.reqId });
+        const args = OWN_METHODS.has(data.method) ? [id, ...data.args.slice(1)] : data.args;
+        post({ type: 'call', reqId, method: data.method, args });
+        break;
+      }
+      case 'result': {
+        const resolve = frame.requests.get(data.reqId);
+        frame.requests.delete(data.reqId);
+        resolve?.(data.result);
+        break;
+      }
+    }
+  }
 
   // ------------------------------------------------------------ Python plugins (exteraGram format)
 
@@ -690,76 +915,23 @@ self.onmessage = async (e) => {
     }
   }
 
-  async function handleIncoming(message) {
-    for (const plugin of plugins.values()) {
-      for (const handler of plugin.onMessage) {
-        try {
-          await handler(message);
-        } catch (err) {
-          log(plugin.id, 'error', ['onMessage:', err]);
-        }
-      }
-    }
-  }
-
-  async function handleEdit(message) {
-    for (const plugin of plugins.values()) {
-      for (const handler of plugin.onEdit) {
-        try {
-          await handler(message);
-        } catch (err) {
-          log(plugin.id, 'error', ['onEdit:', err]);
-        }
-      }
-    }
-  }
-
-  async function handleJsOutgoing({ chatId, text, replyTo }) {
-    const match = /^\.([^\s]+)(?:\s+([\s\S]*))?$/.exec(text);
-    if (match) {
-      const commandName = match[1].toLowerCase();
-      for (const plugin of plugins.values()) {
-        const command = plugin.commands.get(commandName);
-        if (!command) continue;
-
-        const ctx = {
-          chatId,
-          text,
-          args: match[2] || '',
-          reply: (replyText) => callHost('sendMessage', [chatId, String(replyText), {}]),
-        };
-        try {
-          const result = await command.handler(match[2] || '', ctx);
-          if (typeof result === 'string' && result.length) {
-            return { text: result };
-          }
-        } catch (err) {
-          log(plugin.id, 'error', [`.${command.name}:`, err]);
-          callHost('toast', [`Ошибка в команде .${command.name}: ${format(err)}`]);
-        }
-        return { cancel: true };
-      }
+  // Plugins get a message one after another, each with the changes of the previous ones
+  async function handleJsOutgoing(message) {
+    for (const frame of getLoadedFrames()) {
+      const result = await requestFrame(frame, { type: 'command', message });
+      if (result) return result;
     }
 
-    let currentText = text;
+    let currentText = message.text;
     let quote;
-    for (const plugin of plugins.values()) {
-      for (const handler of plugin.onSend) {
-        try {
-          const result = await handler({ chatId, text: currentText, replyTo });
-          if (result === false) return { cancel: true };
-          if (typeof result === 'string') currentText = result;
-          if (result && typeof result === 'object') {
-            if (typeof result.text === 'string') currentText = result.text;
-            if (typeof result.quote === 'string') quote = result.quote;
-          }
-        } catch (err) {
-          log(plugin.id, 'error', ['onSend:', err]);
-        }
-      }
+    for (const frame of getLoadedFrames()) {
+      const result = await requestFrame(frame, { type: 'outgoing', message: { ...message, text: currentText } });
+      if (!result) continue;
+      if (result.cancel) return { cancel: true };
+      if (typeof result.text === 'string') currentText = result.text;
+      if (typeof result.quote === 'string') quote = result.quote;
     }
-
-    return { text: currentText === text ? undefined : currentText, quote };
+    return { text: currentText === message.text ? undefined : currentText, quote };
   }
 
   async function handleOutgoing(message) {
@@ -776,14 +948,21 @@ self.onmessage = async (e) => {
   }
 
   window.addEventListener('message', async (e) => {
-    if (e.source !== window.parent) return;
     const data = e.data;
     if (!data || typeof data !== 'object') return;
+    if (e.source !== window.parent) {
+      const getIsSource = ({ element }) => element.contentWindow === e.source;
+      const entry = [...frames].find(([, frame]) => getIsSource(frame));
+      const leaving = [...leavingFrames].find(([frame]) => getIsSource(frame));
+      if (entry) handleFrameMessage(...entry, data);
+      else if (leaving && data.type === 'call') handleFrameMessage(leaving[1], leaving[0], data);
+      return;
+    }
 
     switch (data.type) {
       case 'load':
         if (data.lang === 'python') {
-          unloadPlugin(data.id);
+          unloadJsPlugin(data.id);
           py.plugins.add(data.id);
           if (!ensurePyWorker(data.sdkBase)) {
             post({ type: 'loaded', id: data.id, error: `Python не запустился: ${py.failed}` });
@@ -793,21 +972,19 @@ self.onmessage = async (e) => {
           py.worker.postMessage({ type: 'load', id: data.id, code: data.code, storage: data.storage });
         } else {
           if (py.plugins.delete(data.id)) py.worker?.postMessage({ type: 'unload', id: data.id });
-          loadPlugin(data);
+          loadJsPlugin(data);
         }
         break;
       case 'unload':
-        unloadPlugin(data.id);
+        unloadJsPlugin(data.id);
         if (py.plugins.delete(data.id)) {
           py.sendHooks.delete(data.id);
           py.worker?.postMessage({ type: 'unload', id: data.id });
         }
         break;
       case 'message':
-        handleIncoming(data.message);
-        break;
       case 'edit':
-        handleEdit(data.message);
+        getLoadedFrames().forEach((frame) => postToFrame(frame, data));
         break;
       case 'tl':
       case 'sent':
@@ -820,13 +997,10 @@ self.onmessage = async (e) => {
         break;
       }
       case 'getSettings': {
-        const plugin = plugins.get(data.id);
-        if (plugin) {
-          const jsItems = await getJsSettings(plugin, data.subId).catch((err) => {
-            log(data.id, 'error', ['settings:', err]);
-            return [];
-          });
-          post({ type: 'settings', reqId: data.reqId, items: jsItems });
+        const frame = frames.get(data.id);
+        if (frame?.isLoaded) {
+          const jsItems = await requestFrame(frame, { type: 'getSettings', subId: data.subId });
+          post({ type: 'settings', reqId: data.reqId, items: jsItems || [] });
           break;
         }
         const items = py.worker ? await pyRequest({ type: 'getSettings', id: data.id, subId: data.subId }, 15000) : [];
@@ -834,9 +1008,11 @@ self.onmessage = async (e) => {
         break;
       }
       case 'settingsEvent':
-        if (plugins.has(data.id)) {
+        if (frames.get(data.id)?.isLoaded) {
           // An answer to a dialog may take long, and the page waits for this only to redraw itself
-          await handleJsSettingsEvent(plugins.get(data.id), data).catch((err) => log(data.id, 'error', ['settings:', err]));
+          await requestFrame(frames.get(data.id), {
+            type: 'settingsEvent', key: data.key, value: data.value, cbId: data.cbId,
+          });
         } else if (py.worker) {
           await pyRequest({
             type: 'settingsEvent', id: data.id, key: data.key, value: data.value, cbId: data.cbId,
@@ -845,11 +1021,9 @@ self.onmessage = async (e) => {
         post({ type: 'settingsEventDone', reqId: data.reqId });
         break;
       case 'menuClick': {
-        const plugin = plugins.get(data.pluginId);
-        if (plugin) {
-          const { chatId, message } = data.context;
-          Promise.resolve().then(() => plugin.menu[Number(data.itemId)]?.handler({ chatId, message }))
-            .catch((err) => log(plugin.id, 'error', ['menu:', err]));
+        const frame = frames.get(data.pluginId);
+        if (frame?.isLoaded) {
+          postToFrame(frame, { type: 'menuClick', itemId: data.itemId, context: data.context });
           break;
         }
         py.worker?.postMessage({
@@ -882,14 +1056,12 @@ self.onmessage = async (e) => {
           });
           break;
         }
-        const pending = pendingCalls.get(data.reqId);
-        if (!pending) break;
-        pendingCalls.delete(data.reqId);
-        if (data.error) {
-          pending.reject(new Error(data.error));
-        } else {
-          pending.resolve(data.result);
-        }
+        const call = jsCalls.get(data.reqId);
+        if (!call) break;
+        jsCalls.delete(data.reqId);
+        postToFrame(call.frame, {
+          type: 'callResult', reqId: call.reqId, result: data.result, error: data.error,
+        });
         break;
       }
     }
