@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from '../../../../lib/teact/teact';
 import { getActions } from '../../../../global';
 
+import type { ApiRoundVideoShape } from '../../../../api/types';
+import type { RoundVideoCamera } from '../../../../util/videoRecording/types';
+
 import { MAX_ROUND_VIDEO_RECORDING_DURATION } from '../../../../config';
 import { createCallbackManager } from '../../../../util/callbacks';
 import captureEscKeyListener from '../../../../util/captureEscKeyListener';
@@ -11,6 +14,9 @@ import useLastCallback from '../../../../hooks/useLastCallback';
 
 type PeakListener = (peak: number) => void;
 
+// The next recording starts with the same shape
+let lastShape: ApiRoundVideoShape = 'circle';
+
 const useVideoRecording = () => {
   const { showNotification } = getActions();
 
@@ -20,6 +26,10 @@ const useVideoRecording = () => {
   const [isVideoRecordingReady, setIsVideoRecordingReady] = useState(false);
   const [isVideoRecordingPaused, setIsVideoRecordingPaused] = useState(false);
   const [isRecordingFinished, setIsRecordingFinished] = useState(false);
+
+  const [videoShape, setVideoShape] = useState<ApiRoundVideoShape>(lastShape);
+  const [videoCamera, setVideoCamera] = useState<RoundVideoCamera | undefined>();
+  const [isVideoLightOn, setIsVideoLightOn] = useState(false);
 
   const activeRecordingRef = useRef<videoRecording.ActiveVideoRecording>();
   const resultPromiseRef = useRef<Promise<videoRecording.Result>>();
@@ -36,6 +46,8 @@ const useVideoRecording = () => {
     setIsVideoRecordingReady(false);
     setIsVideoRecordingPaused(false);
     setIsRecordingFinished(false);
+    setVideoCamera(undefined);
+    setIsVideoLightOn(false);
   });
 
   const finishRecordingVideo = useLastCallback(() => {
@@ -71,7 +83,7 @@ const useVideoRecording = () => {
         }
 
         peakCallbacks.runCallbacks(peak);
-      });
+      }, lastShape);
 
       if (startTokenRef.current !== token) {
         recording.cancel();
@@ -83,6 +95,8 @@ const useVideoRecording = () => {
       setActiveVideoRecording(recording);
       setIsVideoRecordingReady(false);
       setIsVideoRecordingPaused(false);
+      setVideoShape(lastShape);
+      void updateCamera(recording);
 
       recording.whenReady.then(() => {
         if (startTokenRef.current !== token) return;
@@ -110,6 +124,41 @@ const useVideoRecording = () => {
         isStartingRef.current = false;
         setIsVideoRecordingStarting(false);
       }
+    }
+  });
+
+  const updateCamera = useLastCallback(async (recording: videoRecording.ActiveVideoRecording) => {
+    const camera = await recording.getCamera().catch(() => undefined);
+    if (activeRecordingRef.current === recording) setVideoCamera(camera);
+  });
+
+  const changeVideoShape = useLastCallback((shape: ApiRoundVideoShape) => {
+    lastShape = shape;
+    setVideoShape(shape);
+    activeRecordingRef.current?.setShape(shape);
+  });
+
+  const toggleVideoLight = useLastCallback(() => {
+    if (!videoCamera?.isFront) activeRecordingRef.current?.setTorch(!isVideoLightOn);
+    setIsVideoLightOn(!isVideoLightOn);
+  });
+
+  const flipVideoCamera = useLastCallback(async () => {
+    const recording = activeRecordingRef.current;
+    if (!recording || !isVideoRecordingReady || resultPromiseRef.current) return;
+
+    try {
+      const stream = await recording.flipCamera();
+      if (!stream || activeRecordingRef.current !== recording) return;
+
+      setPreviewStream(stream);
+      setIsVideoLightOn(false);
+      await updateCamera(recording);
+    } catch (err) {
+      if (activeRecordingRef.current !== recording) return;
+      showNotification({ message: { key: 'VideoMessageRecordError' } });
+      // eslint-disable-next-line no-console
+      console.error(err);
     }
   });
 
@@ -193,6 +242,12 @@ const useVideoRecording = () => {
     resumeRecordingVideo,
     activeVideoRecording,
     previewStream,
+    videoShape,
+    videoCamera,
+    isVideoLightOn,
+    changeVideoShape,
+    toggleVideoLight,
+    flipVideoCamera,
     isVideoRecordingStarting,
     isVideoRecordingReady,
     isVideoRecordingPaused,

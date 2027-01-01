@@ -47,11 +47,22 @@ function buildOutlinePath(radii: ShapeRadii, center: number, size: number) {
   return `M${points.join('L')}Z`;
 }
 
+export function getShapePath(shape: ApiRoundVideoShape, center: number, size: number) {
+  return buildOutlinePath(getShapeRadii(shape), center, size);
+}
+
+/** All shapes have the same number of points, so a transition between them is smooth */
+export function getShapeClipPath(shape: ApiRoundVideoShape) {
+  const points: string[] = [];
+  forEachOutlinePoint(getShapeRadii(shape), 50, 50, 100, (x, y) => points.push(`${x.toFixed(2)}% ${y.toFixed(2)}%`));
+  return `polygon(${points.join(',')})`;
+}
+
 /** The ring around a video of another shape than the circle, or nothing for the circle */
 export function getRingPath(events: ApiRoundVideoEvent[] | undefined, center: number, size: number) {
   const firstShape = events?.find((event) => event.type === 'shape');
   if (!firstShape || firstShape.shape === 'circle') return undefined;
-  return buildOutlinePath(getShapeRadii(firstShape.shape), center, size);
+  return getShapePath(firstShape.shape, center, size);
 }
 
 export function getRingPathPoint(path: SVGPathElement, progress: number) {

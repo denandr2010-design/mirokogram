@@ -74,9 +74,9 @@ export default function useHoldToRecord({
     // Keeps the click, the long tap menu and the gestures of the chat away
     e.preventDefault();
     e.stopPropagation();
-    if (touchingRef.current || e.touches.length > 1) return;
+    if (touchingRef.current || e.targetTouches.length > 1) return;
 
-    const { clientX, clientY } = e.touches[0];
+    const { clientX, clientY } = e.targetTouches[0];
     touchingRef.current = {
       x: clientX,
       y: clientY,
@@ -93,7 +93,7 @@ export default function useHoldToRecord({
     e.stopPropagation();
     if (!touching.isHeld) return;
 
-    const { clientX, clientY } = e.touches[0];
+    const { clientX, clientY } = e.targetTouches[0];
     const shift = Math.max(0, touching.isCancelToLeft ? touching.x - clientX : clientX - touching.x);
     const lift = touching.y - clientY;
     if (shift >= CANCEL_DISTANCE) {

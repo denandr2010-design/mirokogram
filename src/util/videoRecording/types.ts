@@ -1,9 +1,19 @@
+import type { ApiRoundVideoEvent, ApiRoundVideoShape } from '../../api/types';
+
+export type RoundVideoCamera = {
+  isFront: boolean;
+  canFlip: boolean;
+  hasTorch: boolean;
+};
+
 export type Result = {
   blob: Blob;
   duration: number;
   durationMs: number;
   width: number;
   height: number;
+  // Only for other shapes than the circle
+  roundEvents?: ApiRoundVideoEvent[];
 };
 
 export type ActiveVideoRecording = {
@@ -18,6 +28,11 @@ export type ActiveVideoRecording = {
   getPlaybackMedia?: () => Promise<HTMLVideoElement>;
   getPlaybackEl: () => HTMLVideoElement | undefined;
   destroyPlayback: () => void;
+  setShape: (shape: ApiRoundVideoShape) => void;
+  setTorch: (isOn: boolean) => void;
+  getCamera: () => Promise<RoundVideoCamera>;
+  // Gives the stream of the other camera
+  flipCamera: () => Promise<MediaStream | undefined>;
 };
 
 export type VideoRecorderEngine = {

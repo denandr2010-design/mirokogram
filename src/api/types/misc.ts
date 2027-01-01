@@ -9,6 +9,7 @@ import type {
   ApiMessageEntity,
   ApiPhoto,
   ApiReaction,
+  ApiRoundVideoEvent,
   ApiSticker,
   ApiVideo,
 } from './messages';
@@ -95,6 +96,7 @@ export interface ApiAttachment {
   uniqueId: string;
   ttlSeconds?: number;
   isRoundVideo?: boolean;
+  roundEvents?: ApiRoundVideoEvent[];
   shouldSendInHighQuality?: boolean;
   editState?: MediaEditState;
   videoProcessing?: VideoProcessingParams;
@@ -334,6 +336,7 @@ export type ApiStarGiftResaleAvailability = 'default' | 'visible' | 'hidden';
 
 export interface ApiAppConfig {
   hash: number;
+  areRoundVideoEffectsEnabled?: boolean;
   emojiSounds: Record<string, string>;
   seenByMaxChatMembers: number;
   seenByExpiresAt: number;

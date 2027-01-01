@@ -62,7 +62,7 @@ import { buildInputDocument, buildInputPhoto } from './media';
 import { buildMtpRichText } from './richContent';
 
 export { buildInputRichMessage } from './richContent';
-export { buildInputDocument, buildInputPhoto } from './media';
+export { buildInputDocument, buildInputPhoto, buildVideoDisplayMetadata } from './media';
 
 export const DEFAULT_PRIMITIVES = {
   INT: 0,

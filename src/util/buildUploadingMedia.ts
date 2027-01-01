@@ -30,6 +30,7 @@ export default function buildUploadingMedia(attachment: ApiAttachment): MediaCon
     shouldSendAsSpoiler,
     ttlSeconds,
     isRoundVideo,
+    roundEvents,
     shouldSendAsGif,
     videoCover,
   } = attachment;
@@ -65,6 +66,7 @@ export default function buildUploadingMedia(attachment: ApiAttachment): MediaCon
           size,
           isSpoiler: shouldSendAsSpoiler,
           isRound: isRoundVideo,
+          roundEvents,
           isGif: shouldSendAsGif,
           waveform: isRoundVideo ? generateWaveform(duration || 0) : undefined,
           cover: videoCover && !shouldSendAsGif ? {

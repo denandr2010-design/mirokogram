@@ -1,7 +1,10 @@
+import type { ApiRoundVideoEvent, ApiRoundVideoShape } from '../../api/types';
 import type { ActiveVideoRecording, Result, VideoRecorderEngine } from './types';
 
 import { ROUND_VIDEO_RECORDING_SIZE } from '../../config';
-import { IS_VIDEO_RECORDED_BY_FRAMES } from '../browser/windowEnvironment';
+import { IS_CANVAS_FILTER_SUPPORTED, IS_VIDEO_RECORDED_BY_FRAMES } from '../browser/windowEnvironment';
+import { forEachOutlinePoint, getShapeRadii } from '../roundVideo/shapes';
+import { readVideoTimescale } from '../roundVideo/timescale';
 import { createTimekeeper } from '../voiceRecording';
 import WaveformAnalyser from '../voiceRecording/waveformAnalyser';
 import { createSnapshotRecorder, recordWithMediaRecorder } from './mediaRecorderEngine';
@@ -26,9 +29,13 @@ const EXPOSURE_SETTLE_TIMEOUT_MS = 1500;
 const VISIBLE_FRAME_TIMEOUT_MS = 1500;
 const CANVAS_RADIUS = ROUND_VIDEO_RECORDING_SIZE / 2;
 const CIRCLE_RADIUS = CANVAS_RADIUS + 1;
+// Enlarged, a tiny copy of the frame looks blurred
+const BLUR_SIZE = 20;
 const BACKGROUND_BLUR_PX = 14;
 const BACKGROUND_OVERSCAN = 24;
 const BACKGROUND_DIM_ALPHA = 0.1;
+// A shape has more around it than the circle, and has to stand out
+const SHAPE_BACKGROUND_DIM_ALPHA = 0.45;
 
 const PEAK_TAP_BUFFER_SIZE = 2048;
 const PLAYBACK_DURATION_TIMEOUT_MS = 2000;
@@ -49,12 +56,17 @@ const WATERMARK_PLANE_CENTER_Y = ROUND_VIDEO_RECORDING_SIZE * 0.9;
 export async function start(
   onTick: (elapsedMs: number) => void,
   onPeak: (peak: number) => void,
+  initialShape: ApiRoundVideoShape,
 ): Promise<ActiveVideoRecording> {
-  const previewStream = await navigator.mediaDevices.getUserMedia({
+  let previewStream = await navigator.mediaDevices.getUserMedia({
     video: VIDEO_CONSTRAINTS,
     audio: true,
   });
 
+  let isFront = true;
+  let isFlipping = false;
+  let shape = initialShape;
+  const shapeChanges = [{ shape, elapsedMs: 0 }];
   let rafId: number | undefined;
   let isStopped = false;
   let audioContext: AudioContext | undefined;
@@ -69,6 +81,10 @@ export async function start(
   canvas.width = ROUND_VIDEO_RECORDING_SIZE;
   canvas.height = ROUND_VIDEO_RECORDING_SIZE;
   const ctx = canvas.getContext('2d')!;
+  const blurCanvas = document.createElement('canvas');
+  blurCanvas.width = BLUR_SIZE;
+  blurCanvas.height = BLUR_SIZE;
+  const blurCtx = blurCanvas.getContext('2d')!;
   const canvasStream = IS_VIDEO_RECORDED_BY_FRAMES ? undefined : canvas.captureStream(FPS);
 
   const watermarkCanvas = await createWatermarkCanvas();
@@ -160,6 +176,27 @@ export async function start(
     }
   }
 
+  function mirror() {
+    ctx.translate(ROUND_VIDEO_RECORDING_SIZE, 0);
+    ctx.scale(-1, 1);
+  }
+
+  async function openCamera(shouldBeFront: boolean) {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { ...VIDEO_CONSTRAINTS, facingMode: shouldBeFront ? 'user' : 'environment' },
+    });
+    const [track] = stream.getVideoTracks();
+    if (isStopped) {
+      track.stop();
+      return;
+    }
+
+    previewStream = new MediaStream([track, ...previewStream.getAudioTracks()]);
+    isFront = shouldBeFront;
+    videoEl.srcObject = previewStream;
+    await videoEl.play();
+  }
+
   let lastTickSecond = -1;
   function startDrawing() {
     drawFrame();
@@ -170,7 +207,8 @@ export async function start(
 
     const sourceWidth = videoEl.videoWidth;
     const sourceHeight = videoEl.videoHeight;
-    if (sourceWidth && sourceHeight) {
+    // The other camera has no frames yet, and the last one stays
+    if (sourceWidth && sourceHeight && videoEl.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
       const side = Math.min(sourceWidth, sourceHeight);
       const offsetX = (sourceWidth - side) / 2;
       const offsetY = (sourceHeight - side) / 2;
@@ -179,11 +217,16 @@ export async function start(
       // sees the same picture the sender saw. The watermark is drawn outside the mirrored transform.
       ctx.clearRect(0, 0, ROUND_VIDEO_RECORDING_SIZE, ROUND_VIDEO_RECORDING_SIZE);
       ctx.save();
-      ctx.translate(ROUND_VIDEO_RECORDING_SIZE, 0);
-      ctx.scale(-1, 1);
-      ctx.filter = `blur(${BACKGROUND_BLUR_PX}px)`;
+      if (isFront) mirror();
+      if (IS_CANVAS_FILTER_SUPPORTED) {
+        ctx.filter = `blur(${BACKGROUND_BLUR_PX}px)`;
+      } else {
+        blurCtx.drawImage(videoEl, offsetX, offsetY, side, side, 0, 0, BLUR_SIZE, BLUR_SIZE);
+      }
       ctx.drawImage(
-        videoEl, offsetX, offsetY, side, side,
+        IS_CANVAS_FILTER_SUPPORTED ? videoEl : blurCanvas,
+        IS_CANVAS_FILTER_SUPPORTED ? offsetX : 0, IS_CANVAS_FILTER_SUPPORTED ? offsetY : 0,
+        IS_CANVAS_FILTER_SUPPORTED ? side : BLUR_SIZE, IS_CANVAS_FILTER_SUPPORTED ? side : BLUR_SIZE,
         -BACKGROUND_OVERSCAN, -BACKGROUND_OVERSCAN,
         ROUND_VIDEO_RECORDING_SIZE + 2 * BACKGROUND_OVERSCAN,
         ROUND_VIDEO_RECORDING_SIZE + 2 * BACKGROUND_OVERSCAN,
@@ -191,16 +234,22 @@ export async function start(
       ctx.filter = 'none';
       ctx.restore();
 
-      ctx.fillStyle = `rgba(0, 0, 0, ${BACKGROUND_DIM_ALPHA})`;
+      ctx.fillStyle = `rgba(0, 0, 0, ${shape === 'circle' ? BACKGROUND_DIM_ALPHA : SHAPE_BACKGROUND_DIM_ALPHA})`;
       ctx.fillRect(0, 0, ROUND_VIDEO_RECORDING_SIZE, ROUND_VIDEO_RECORDING_SIZE);
       ctx.drawImage(watermarkCanvas, 0, 0);
 
       ctx.save();
       ctx.beginPath();
-      ctx.arc(CANVAS_RADIUS, CANVAS_RADIUS, CIRCLE_RADIUS, 0, Math.PI * 2);
+      if (shape === 'circle') {
+        ctx.arc(CANVAS_RADIUS, CANVAS_RADIUS, CIRCLE_RADIUS, 0, Math.PI * 2);
+      } else {
+        forEachOutlinePoint(
+          getShapeRadii(shape), CANVAS_RADIUS, CANVAS_RADIUS, ROUND_VIDEO_RECORDING_SIZE, (x, y) => ctx.lineTo(x, y),
+        );
+        ctx.closePath();
+      }
       ctx.clip();
-      ctx.translate(ROUND_VIDEO_RECORDING_SIZE, 0);
-      ctx.scale(-1, 1);
+      if (isFront) mirror();
       ctx.drawImage(
         videoEl, offsetX, offsetY, side, side, 0, 0, ROUND_VIDEO_RECORDING_SIZE, ROUND_VIDEO_RECORDING_SIZE,
       );
@@ -299,6 +348,7 @@ export async function start(
           const blob = await engine.finalize();
           return {
             blob,
+            roundEvents: await buildRoundEvents(blob, shapeChanges),
             duration: Math.round(durationMs / 1000),
             durationMs,
             width: ROUND_VIDEO_RECORDING_SIZE,
@@ -340,7 +390,56 @@ export async function start(
     },
     getPlaybackEl: () => playbackVideo,
     destroyPlayback,
+    setShape: (newShape) => {
+      if (isStopped || newShape === shape) return;
+      shape = newShape;
+      shapeChanges.push({ shape, elapsedMs: timekeeper?.getElapsedMs() ?? 0 });
+    },
+    setTorch: (isOn) => {
+      const track = previewStream.getVideoTracks()[0];
+      track?.applyConstraints({ advanced: [{ torch: isOn } as MediaTrackConstraintSet] }).catch(() => undefined);
+    },
+    getCamera: async () => {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const capabilities = previewStream.getVideoTracks()[0]?.getCapabilities?.() as { torch?: boolean } | undefined;
+      return {
+        isFront,
+        canFlip: devices.filter(({ kind }) => kind === 'videoinput').length > 1,
+        hasTorch: Boolean(capabilities?.torch),
+      };
+    },
+    flipCamera: async () => {
+      if (isStopped || isFlipping) return undefined;
+      isFlipping = true;
+
+      const wasFront = isFront;
+      // Phones don't give the other camera while this one is taken
+      previewStream.getVideoTracks().forEach((track) => track.stop());
+      try {
+        await openCamera(!wasFront);
+      } catch (err) {
+        await openCamera(wasFront);
+      } finally {
+        isFlipping = false;
+      }
+      return isStopped ? undefined : previewStream;
+    },
   };
+}
+
+async function buildRoundEvents(
+  blob: Blob, shapeChanges: { shape: ApiRoundVideoShape; elapsedMs: number }[],
+): Promise<ApiRoundVideoEvent[] | undefined> {
+  if (shapeChanges.every(({ shape }) => shape === 'circle')) return undefined;
+
+  const timescale = shapeChanges.some(({ elapsedMs }) => elapsedMs > 0)
+    ? readVideoTimescale(await blob.arrayBuffer()) : undefined;
+  return shapeChanges.filter(({ elapsedMs }) => !elapsedMs || timescale).map(({ shape, elapsedMs }) => ({
+    type: 'shape',
+    shape,
+    pts: Math.round(elapsedMs / 1000 * (timescale || 0)),
+    isInstant: true,
+  }));
 }
 
 async function resolveMediaDuration(media: HTMLVideoElement) {
