@@ -1121,6 +1121,12 @@ const Composer = ({
     resumeRecordingVideo,
     activeVideoRecording,
     previewStream,
+    videoShape,
+    videoCamera,
+    isVideoLightOn,
+    changeVideoShape,
+    toggleVideoLight,
+    flipVideoCamera,
     isVideoRecordingStarting,
     isVideoRecordingReady,
     isVideoRecordingPaused,
@@ -2072,12 +2078,14 @@ const Composer = ({
       const record = await stopRecordingVideo();
       const ttlSeconds = isViewOnceEnabled ? ONE_TIME_MEDIA_TTL_SECONDS : undefined;
       if (record && record.durationMs >= MIN_ROUND_VIDEO_RECORDING_TIME) {
-        const { blob, duration } = record;
+        const { blob, duration, roundEvents } = record;
         currentAttachments = [await prepareAttachment(await buildAttachment(
           VIDEO_RECORDING_FILENAME,
           blob,
           {
             isRoundVideo: true,
+            // Without the permission the shape is only a part of the picture
+            roundEvents: getGlobal().appConfig.areRoundVideoEffectsEnabled ? roundEvents : undefined,
             ttlSeconds,
             quick: { width: ROUND_VIDEO_RECORDING_SIZE, height: ROUND_VIDEO_RECORDING_SIZE, duration },
           },
@@ -3900,8 +3908,14 @@ const Composer = ({
               isReady={isVideoRecordingReady}
               isPaused={isVideoRecordingPaused}
               isFrozen={isRecordingFinished}
+              shape={videoShape}
+              camera={videoCamera}
+              isLightOn={isVideoLightOn}
               getProgress={getProgress}
               getPlaybackEl={renderedVideoRecording?.getPlaybackEl}
+              onShapeChange={changeVideoShape}
+              onFlip={flipVideoCamera}
+              onLightToggle={toggleVideoLight}
             />
           )}
           {canShowSymbolMenu && (
@@ -3971,6 +3985,12 @@ const Composer = ({
           )}
         </div>
       </div>
+      {shouldRenderRoundVideoRecorder && isInMessageList && (
+        <div
+          className={buildClassName('record-backdrop', isVideoLightOn && videoCamera?.isFront && 'lit')}
+          onClick={stopEvent}
+        />
+      )}
       {recordHold && (
         <div className={buildClassName('record-lock', !recordHold.isCancelToLeft && 'at-start')}>
           <Icon name="lock" />

@@ -257,6 +257,36 @@
     }
   }
 
+  // Lies over the whole chat and its header, but under the composer itself
+  .record-backdrop {
+    position: absolute;
+    z-index: -1;
+    // Reaches the edge of the screen under the composer
+    bottom: -6rem;
+    left: 50%;
+    transform: translateX(-50%);
+
+    width: 100vw;
+    height: calc(100vh + 6rem);
+
+    background: rgba(0, 0, 0, 0.35);
+    backdrop-filter: blur(1.5rem);
+
+    transition: background-color 0.2s ease;
+
+    animation: 0.25s ease-out show-record-backdrop;
+
+    &.lit {
+      background: rgba(255, 255, 255, 0.95);
+    }
+  }
+
+  @keyframes show-record-backdrop {
+    from {
+      opacity: 0;
+    }
+  }
+
   @keyframes show-record-lock {
     from {
       transform: translateY(1rem);

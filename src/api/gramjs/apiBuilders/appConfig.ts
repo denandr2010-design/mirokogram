@@ -54,6 +54,7 @@ export interface GramJsAppConfig extends LimitsConfig {
   }>;
   groupcall_video_participants_max: number;
   reactions_uniq_max: number;
+  round_video_effects_enabled?: boolean;
   chat_read_mark_size_threshold: number;
   chat_read_mark_expire_period: number;
   pm_read_date_expire_period: number;
@@ -222,6 +223,7 @@ export function buildAppConfig(json: GramJs.TypeJSONValue, hash: number): ApiApp
 
   const config: Partial<ApiAppConfig> = {
     emojiSounds: buildEmojiSounds(appConfig),
+    areRoundVideoEffectsEnabled: appConfig.round_video_effects_enabled,
     seenByMaxChatMembers: appConfig.chat_read_mark_size_threshold,
     seenByExpiresAt: appConfig.chat_read_mark_expire_period,
     readDateExpiresAt: appConfig.pm_read_date_expire_period,

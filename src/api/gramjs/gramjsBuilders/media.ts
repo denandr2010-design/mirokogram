@@ -4,6 +4,8 @@ import type {
   ApiAudio,
   ApiDocument,
   ApiPhoto,
+  ApiRoundVideoEvent,
+  ApiRoundVideoShape,
   ApiSticker,
   ApiVideo,
 } from '../../types';
@@ -39,4 +41,29 @@ export function buildInputPhoto(photo: ApiPhoto) {
     'accessHash',
     'fileReference',
   ]));
+}
+
+export function buildVideoDisplayMetadata(events: ApiRoundVideoEvent[]) {
+  return new GramJs.VideoMessageDisplayMetadata({
+    events: events.filter((event) => event.type === 'shape').map(({ pts, isInstant, shape }) => (
+      new GramJs.VideoMessageTrackEvent({
+        pts: BigInt(pts),
+        instant: isInstant || undefined,
+        data: new GramJs.VideoMessageTrackEventDataShape({ shape: buildVideoShape(shape) }),
+      })
+    )),
+  });
+}
+
+function buildVideoShape(shape: ApiRoundVideoShape) {
+  switch (shape) {
+    case 'heart':
+      return new GramJs.VideoMessageShapeHeart();
+    case 'hexagon':
+      return new GramJs.VideoMessageShapeHexagon();
+    case 'squircle':
+      return new GramJs.VideoMessageShapeSquircle();
+    case 'circle':
+      return new GramJs.VideoMessageShapeCircle();
+  }
 }

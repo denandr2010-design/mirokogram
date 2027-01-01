@@ -1,22 +1,26 @@
+.root,
+.controls {
+  --_size: min(22.5rem, 80vmin);
+  --_middle: calc(var(--vh, 1vh) * 50 - 3rem);
+}
+
 .root {
   pointer-events: none;
 
   position: fixed;
   z-index: var(--z-round-video-recorder);
-  top: 50%;
+  top: var(--_middle);
   left: 50%;
   transform: translate(-50%, calc(50vh + 100%)) scale(0.25);
 
   overflow: hidden;
 
-  width: min(22.5rem, 70vmin);
-  height: min(22.5rem, 70vmin);
-  border-radius: 50%;
+  width: var(--_size);
+  height: var(--_size);
 
   background-color: #000;
-  box-shadow: 0 0.5rem 2.5rem rgba(0, 0, 0, 0.6);
 
-  transition: transform 350ms ease-in-out, background-color 300ms ease;
+  transition: transform 350ms ease-in-out, background-color 300ms ease, clip-path 300ms ease;
 
   &:global(.open) {
     transform: translate(-50%, -50%) scale(1);
@@ -55,9 +59,12 @@
   opacity: 0;
 }
 
-// The live preview is mirrored (selfie view) to match the recorded file, which is itself mirrored
-.video {
+// The front camera is mirrored (selfie view) to match the recorded file, which is itself mirrored
+.mirrored {
   transform: scaleX(-1);
+}
+
+.video {
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -88,4 +95,88 @@
 
 .hidden {
   display: none;
+}
+
+.controls {
+  position: fixed;
+  z-index: var(--z-round-video-recorder);
+  top: calc(var(--_middle) + var(--_size) / 2 + 1.25rem);
+  left: 50%;
+  transform: translate(-50%, 1rem);
+
+  display: flex;
+  gap: 0.5rem;
+
+  visibility: hidden;
+  opacity: 0;
+
+  transition: opacity 200ms ease, transform 200ms ease, visibility 0s 200ms;
+}
+
+.controlsShown {
+  transform: translate(-50%, 0);
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 200ms ease, transform 200ms ease;
+}
+
+.island {
+  display: flex;
+  border-radius: 1.5rem;
+  background-color: var(--color-background);
+  box-shadow: 0 0.125rem 0.75rem var(--color-default-shadow);
+}
+
+.control {
+  touch-action: manipulation;
+  cursor: var(--custom-cursor, pointer);
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 3rem;
+  height: 3rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+
+  color: var(--color-text);
+
+  &:not(.island) {
+    background: none;
+  }
+
+  @media (hover: hover) {
+    &:hover {
+      color: var(--color-primary);
+    }
+  }
+}
+
+.controlIcon {
+  width: 1.625rem;
+  height: 1.625rem;
+
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.75;
+}
+
+.controlActive {
+  color: var(--color-primary);
+
+  .controlIcon {
+    fill: currentColor;
+  }
+}
+
+.flipIcon {
+  transition: transform 350ms ease;
+}
+
+.flipped {
+  transform: rotate(180deg);
 }

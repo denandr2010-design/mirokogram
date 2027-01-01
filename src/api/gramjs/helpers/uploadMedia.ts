@@ -6,7 +6,7 @@ import { GIF_MIME_TYPE, SUPPORTED_PHOTO_CONTENT_TYPES, SUPPORTED_VIDEO_CONTENT_T
 import { fetchFile } from '../../../util/files';
 import { compact } from '../../../util/iteratees';
 import { interpolateArray } from '../../../util/waveform';
-import { buildInputDocument, buildInputPeer } from '../gramjsBuilders';
+import { buildInputDocument, buildInputPeer, buildVideoDisplayMetadata } from '../gramjsBuilders';
 import { invokeRequest, uploadFile } from '../methods/client';
 
 const INPUT_WAVEFORM_LENGTH = 63;
@@ -15,7 +15,7 @@ const VIDEO_COVER_FILENAME = 'cover.jpg';
 export async function uploadAttachment(peer: ApiPeer, attachment: ApiAttachment, onProgress: ApiOnProgress) {
   const {
     filename, blobUrl, mimeType, quick, voice, audio, previewBlobUrl, shouldSendAsFile, shouldSendAsSpoiler, ttlSeconds,
-    isRoundVideo, videoCover, shouldSendAsGif, attachedStickers,
+    isRoundVideo, roundEvents, videoCover, shouldSendAsGif, attachedStickers,
   } = attachment;
 
   const fetchAndUpload = async (url: string, progressCallback?: (progress: number) => void) => {
@@ -60,6 +60,7 @@ export async function uploadAttachment(peer: ApiPeer, attachment: ApiAttachment,
             h: height,
             supportsStreaming: true,
             roundMessage: isRoundVideo || undefined,
+            displayMetadata: roundEvents && buildVideoDisplayMetadata(roundEvents),
           }));
         }
 

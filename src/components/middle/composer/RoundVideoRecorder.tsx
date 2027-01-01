@@ -1,13 +1,18 @@
 import type { ElementRef } from '../../../lib/teact/teact';
-import { memo, useEffect, useRef } from '../../../lib/teact/teact';
+import { memo, useEffect, useMemo, useRef } from '../../../lib/teact/teact';
+
+import type { ApiRoundVideoShape } from '../../../api/types';
+import type { RoundVideoCamera } from '../../../util/videoRecording/types';
 
 import { MAX_ROUND_VIDEO_RECORDING_DURATION } from '../../../config';
 import { requestMutation } from '../../../lib/fasterdom/fasterdom';
 import buildClassName from '../../../util/buildClassName';
+import { getShapeClipPath, getShapePath } from '../../../util/roundVideo/shapes';
 import safePlay from '../../../util/safePlay';
 
 import Skeleton from '../../ui/placeholder/Skeleton';
 import Portal from '../../ui/Portal';
+import RoundVideoControls from './RoundVideoControls';
 
 import styles from './RoundVideoRecorder.module.scss';
 
@@ -17,8 +22,14 @@ type OwnProps = {
   isReady?: boolean;
   isPaused?: boolean;
   isFrozen?: boolean;
+  shape: ApiRoundVideoShape;
+  camera?: RoundVideoCamera;
+  isLightOn?: boolean;
   getProgress: () => number;
   getPlaybackEl?: () => HTMLVideoElement | undefined;
+  onShapeChange: (shape: ApiRoundVideoShape) => void;
+  onFlip: NoneToVoidFunction;
+  onLightToggle: NoneToVoidFunction;
 };
 
 const SIZE = 240;
@@ -33,11 +44,12 @@ const POSTER_CAPTURE_PROGRESS = MAX_ROUND_VIDEO_RECORDING_DURATION > POSTER_CAPT
   : 0.5;
 
 const RoundVideoRecorder = ({
-  ref, previewStream, isReady, isPaused, isFrozen, getProgress, getPlaybackEl,
+  ref, previewStream, isReady, isPaused, isFrozen, shape, camera, isLightOn, getProgress, getPlaybackEl,
+  onShapeChange, onFlip, onLightToggle,
 }: OwnProps) => {
   const videoRef = useRef<HTMLVideoElement>();
   const posterRef = useRef<HTMLCanvasElement>();
-  const circleRef = useRef<SVGCircleElement>();
+  const ringRef = useRef<SVGPathElement>();
   const playbackLayerRef = useRef<HTMLDivElement>();
   const appendedPlaybackElRef = useRef<HTMLVideoElement>();
   const hasPosterRef = useRef(false);
@@ -104,13 +116,13 @@ const RoundVideoRecorder = ({
         });
       }
 
-      const circle = circleRef.current;
-      if (circle) {
+      const ring = ringRef.current;
+      if (ring) {
         const offset = CIRCUMFERENCE * (1 - progress);
         if (offset !== lastDashOffsetRef.current) {
           lastDashOffsetRef.current = offset;
           requestMutation(() => {
-            circle.style.strokeDashoffset = String(offset);
+            ring.style.strokeDashoffset = String(offset);
           });
         }
       }
@@ -127,34 +139,51 @@ const RoundVideoRecorder = ({
     };
   }, [getProgress, getPlaybackEl]);
 
+  const clipPath = useMemo(() => getShapeClipPath(shape), [shape]);
+  const ringPath = useMemo(() => getShapePath(shape, CENTER, RADIUS * 2), [shape]);
+  const isMirrored = camera?.isFront !== false;
+
   return (
     <Portal>
-      <div ref={ref} className={buildClassName(styles.root, !isReady && styles.preparing)}>
-        <canvas
-          ref={posterRef}
-          className={buildClassName(styles.video, !isFrozen && styles.hidden)}
-        />
-        <video
-          ref={videoRef}
-          className={buildClassName(styles.video, isFrozen && styles.hidden)}
-        />
-        <div ref={playbackLayerRef} className={styles.playbackLayer} />
-        <div className={buildClassName(styles.waitingMask, isReady && styles.waitingMaskHidden)}>
-          <Skeleton variant="round" animation="wave" className={styles.waitingSkeleton} />
-        </div>
-        <svg className={styles.progress} viewBox={`0 0 ${SIZE} ${SIZE}`}>
-          <circle
-            ref={circleRef}
-            cx={CENTER}
-            cy={CENTER}
-            r={RADIUS}
-            className={styles.progressCircle}
-            transform={`rotate(-90, ${CENTER}, ${CENTER})`}
-            stroke-width={STROKE_WIDTH}
-            stroke-dasharray={CIRCUMFERENCE}
-            stroke-dashoffset={CIRCUMFERENCE}
+      <div>
+        <div
+          ref={ref}
+          className={buildClassName(styles.root, !isReady && styles.preparing)}
+          style={`clip-path: ${clipPath}`}
+        >
+          <canvas
+            ref={posterRef}
+            className={buildClassName(styles.video, isMirrored && styles.mirrored, !isFrozen && styles.hidden)}
           />
-        </svg>
+          <video
+            ref={videoRef}
+            className={buildClassName(styles.video, isMirrored && styles.mirrored, isFrozen && styles.hidden)}
+          />
+          <div ref={playbackLayerRef} className={styles.playbackLayer} />
+          <div className={buildClassName(styles.waitingMask, isReady && styles.waitingMaskHidden)}>
+            <Skeleton variant="round" animation="wave" className={styles.waitingSkeleton} />
+          </div>
+          <svg className={styles.progress} viewBox={`0 0 ${SIZE} ${SIZE}`}>
+            <path
+              ref={ringRef}
+              d={ringPath}
+              pathLength={CIRCUMFERENCE}
+              className={styles.progressCircle}
+              stroke-width={STROKE_WIDTH}
+              stroke-dasharray={CIRCUMFERENCE}
+              stroke-dashoffset={CIRCUMFERENCE}
+            />
+          </svg>
+        </div>
+        <RoundVideoControls
+          isShown={isReady && !isPaused && !isFrozen}
+          shape={shape}
+          camera={camera}
+          isLightOn={isLightOn}
+          onShapeChange={onShapeChange}
+          onFlip={onFlip}
+          onLightToggle={onLightToggle}
+        />
       </div>
     </Portal>
   );
