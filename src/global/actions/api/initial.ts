@@ -45,7 +45,9 @@ import { forceWebsync } from '../../../util/websync';
 import {
   callApi, callApiLocal, closeApi, initApi, setShouldEnableDebugLog,
 } from '../../../api/gramjs';
+import { clearDeletedMessages } from '../../../plugins/deletedMessages';
 import { clearChatCopies } from '../../../plugins/keptChats';
+import { forgetAccountEdits } from '../../../plugins/messageEdits';
 import { removeGlobalFromCache, removeSharedStateFromCache } from '../../cache';
 import {
   addActionHandler, getGlobal, setGlobal,
@@ -270,7 +272,11 @@ addActionHandler('requestChannelDifference', (global, actions, payload): ActionR
 });
 
 addActionHandler('reset', async (global, actions): Promise<void> => {
-  if (global.currentUserId) void clearChatCopies(global.currentUserId).catch(() => undefined);
+  if (global.currentUserId) {
+    void clearChatCopies(global.currentUserId).catch(() => undefined);
+    void clearDeletedMessages(global.currentUserId).catch(() => undefined);
+    void forgetAccountEdits(global.currentUserId).catch(() => undefined);
+  }
   cancelAllStoryUploads();
   global = { ...global, messageWidgetStorage: {}, botProfileWidgetStorage: {} };
   setGlobal(global);
