@@ -8,14 +8,16 @@ import { ApiMediaFormat, MAIN_THREAD_ID } from '../api/types';
 import { SettingsScreens } from '../types';
 
 import { EDITABLE_INPUT_CSS_SELECTOR, SERVICE_NOTIFICATIONS_USER_ID } from '../config';
+import { isUserOnline } from '../global/helpers';
 import {
   selectChat, selectChatLastMessage, selectChatLastMessageId, selectChatMessage, selectChatMessages,
-  selectCurrentMessageList, selectUser,
+  selectCurrentMessageList, selectUser, selectUserStatus,
 } from '../global/selectors';
 import { selectThreadReadState } from '../global/selectors/threads';
 import { copyTextToClipboard } from '../util/clipboard';
 import download from '../util/download';
 import { isCurrentTabMaster } from '../util/establishMultitabRole';
+import { refreshTranslations } from '../util/localization';
 import parseHtmlAsFormattedText from '../util/text/parseHtmlAsFormattedText';
 import { callApi } from '../api/gramjs';
 import buildAttachment from '../components/middle/composer/helpers/buildAttachment';
@@ -27,8 +29,11 @@ import { handleNativeCore, stopNativeCores } from './nativeCores';
 import {
   getIsCodeSaved, type PluginFiles, readCodes, readPluginFiles, removeCode, saveCodes, savePluginFiles,
 } from './pluginCodes';
+import { getPluginFeatures, removePluginFeatures, setPluginFeatures } from './pluginFeatures';
 import { initPluginLooks, removePluginLook, setPluginLook } from './pluginLooks';
 import { removePluginRules, setPluginRules } from './pluginRules';
+import { removePluginTexts, setPluginTexts } from './pluginTexts';
+import { removePluginPresence, setPluginPresence } from './presence';
 
 // A loose signature keeps these few calls from instantiating the typed API map
 const invokeApi = callApi as unknown as (name: string, args: AnyLiteral) => Promise<any>;
@@ -411,6 +416,9 @@ function unloadInSandbox(id: string) {
   stopNativeCores(id);
   removePluginRules(id);
   removePluginLook(id);
+  removePluginFeatures(id);
+  removePluginPresence(id);
+  if (removePluginTexts(id)) refreshTranslations();
   menuItems = menuItems.filter((item) => item.pluginId !== id);
   if (isSandboxReady) postToSandbox({ type: 'unload', id });
 }
@@ -1247,7 +1255,9 @@ function callHostMethod(method: string, rawArgs: unknown[]): unknown {
     case 'getUser': {
       const [userId] = args as [string];
       const user = selectUser(global, userId);
-      return user ? buildPublicUser(user) : undefined;
+      if (!user) return undefined;
+      const status = selectUserStatus(global, userId);
+      return { ...buildPublicUser(user), isOnline: isUserOnline(user, status), lastSeen: status?.wasOnline };
     }
     case 'getChat': {
       const [chatId] = args as [string];
@@ -1297,6 +1307,24 @@ function callHostMethod(method: string, rawArgs: unknown[]): unknown {
       const [id, look] = args as [string, AnyLiteral];
       const owner = plugins.find((plugin) => plugin.id === id && plugin.isEnabled);
       return owner ? setPluginLook(id, owner.name, look) : false;
+    }
+    case 'getFeatures': {
+      return getPluginFeatures();
+    }
+    case 'setFeatures':
+    case 'setPresence':
+    case 'setTexts': {
+      const [id, value] = args as [string, AnyLiteral | undefined];
+      if (!plugins.some((plugin) => plugin.id === id && plugin.isEnabled)) return false;
+      if (method === 'setFeatures') {
+        setPluginFeatures(id, value || {});
+      } else if (method === 'setPresence') {
+        setPluginPresence(id, value || {});
+      } else {
+        setPluginTexts(id, value || {});
+        refreshTranslations();
+      }
+      return true;
     }
     case 'getKeepDeleted': {
       return getIsFeatureOn('keepDeleted');

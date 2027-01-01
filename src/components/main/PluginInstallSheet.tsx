@@ -147,7 +147,7 @@ const PluginInstallSheet = () => {
       <Button className={styles.button} onClick={handleInstall}>{buttonText}</Button>
       <Button className={styles.button} isText onClick={handleSaveFile}>Скачать файл</Button>
       <div className={styles.trust}>
-        Плагин сможет читать и отправлять сообщения. Ставь только от тех, кому доверяешь.
+        Плагин сможет читать и отправлять сообщения, менять вид приложения и твой статус «в сети». Ставь только от тех, кому доверяешь.
       </div>
     </Modal>
   );
