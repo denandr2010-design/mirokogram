@@ -32,6 +32,8 @@ import { getPromptInstall } from '../../../util/installPrompt';
 import { switchPermanentWebVersion } from '../../../util/permanentWebVersion';
 import { getSystemTheme } from '../../../util/systemTheme';
 import { startChatSelection } from '../../../plugins/chatSelection';
+import { getIsFeatureOn, setFeature } from '../../../plugins/features';
+import useFeatures from '../ios/useFeatures';
 
 import useFlag from '../../../hooks/useFlag';
 import { useFolderManagerForUnreadCounters } from '../../../hooks/useFolderManager';
@@ -107,6 +109,8 @@ const LeftSideMenuItems = ({
     openWalletModal,
   } = getActions();
   const lang = useLang();
+  useFeatures();
+  const isGhost = getIsFeatureOn('ghost');
   const [isSwitchToWebKDialogOpen, openSwitchToWebKDialog, closeSwitchToWebKDialog] = useFlag();
 
   const animationLevelValue = animationLevel !== ANIMATION_LEVEL_MIN
@@ -139,6 +143,11 @@ const LeftSideMenuItems = ({
 
     setSharedSettingOption({ theme: newTheme });
     setSharedSettingOption({ shouldUseSystemTheme });
+  });
+
+  const handleGhostToggle = useLastCallback((e: React.SyntheticEvent<HTMLElement>) => {
+    e.stopPropagation();
+    setFeature('ghost', !isGhost);
   });
 
   const handleAnimationLevelChange = useLastCallback((e: React.SyntheticEvent<HTMLElement>) => {
@@ -209,6 +218,10 @@ const LeftSideMenuItems = ({
         testId="main-menu-saved"
       >
         {lang('MenuSavedMessages')}
+      </MenuItem>
+      <MenuItem icon="eye-crossed-outline" onClick={handleGhostToggle}>
+        <span className="menu-item-name">Режим призрака</span>
+        <Switcher id="ghost-mode" label="Режим призрака" checked={isGhost} noAnimation />
       </MenuItem>
       <MenuItem icon="select" onClick={() => startChatSelection()}>Выбрать чаты</MenuItem>
       {archiveSettings.isHidden && (

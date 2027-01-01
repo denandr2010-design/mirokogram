@@ -53,6 +53,7 @@ import { initWave } from '../../plugins/music/wave';
 import { handleNativeMain } from '../../plugins/nativeApp/nativeApp';
 import { initTypingEffects } from '../../plugins/nativeCores';
 import { initPluginHost } from '../../plugins/pluginHost';
+import { initPresence } from '../../plugins/presence';
 import { initProfileLook } from '../../plugins/profileLook';
 import { initQuickOpen } from '../../plugins/quickOpen';
 import { initRestartLog } from '../../plugins/restartLog';
@@ -328,6 +329,7 @@ const Main = ({
     initPluginHost();
     initRestartLog();
     initFeatures();
+    initPresence();
     initMessageTools();
     initKeptChats();
     initProfileLook();

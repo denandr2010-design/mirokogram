@@ -173,7 +173,7 @@ export const FEATURE_PAGES: FeaturePage[] = [
     key: 'messages',
     group: 'chatting',
     title: 'Удалённые и скрытые',
-    subtitle: 'Метка, история правок, фильтры, теневой бан',
+    subtitle: 'Призрак, метка, история правок, фильтры',
     icon: 'eye-crossed',
     color: 'red',
   },
@@ -919,6 +919,31 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
   ],
 }, {
   page: 'messages',
+  title: 'Режим призрака',
+  features: [
+    {
+      key: 'ghost',
+      type: 'switch',
+      title: 'Режим призрака',
+      description: 'Включается и в меню над чатами. Правила Telegram такое запрещают, так что на свой риск',
+    },
+    {
+      key: 'ghostOffline',
+      type: 'switch',
+      title: 'Не показывать «в сети»',
+      description: 'После отправки сообщения Telegram сам покажет «в сети», до 30 секунд',
+    },
+    {
+      key: 'ghostRead',
+      type: 'switch',
+      title: 'Не отмечать прочитанным',
+      description: 'Чаты останутся непрочитанными и у тебя',
+    },
+    { key: 'ghostTyping', type: 'switch', title: 'Не показывать «печатает»' },
+    { key: 'ghostStories', type: 'switch', title: 'Смотреть истории незаметно' },
+  ],
+}, {
+  page: 'messages',
   title: 'Правки и скрытие',
   features: [
     {
@@ -1149,6 +1174,7 @@ const DEFAULT_VALUES: Record<string, FeatureValue> = {
   bannersUsers: true, bannersGroups: true, bannersChannels: true, bannersBots: true, bannersBlur: true,
   bannersVibration: true, silentWhileOpen: true, liveWallpaper: true,
   bannerInList: true, othersLooks: true, othersMedia: true, looksGuard: true, mgBadges: true,
+  ghostOffline: true, ghostRead: true, ghostTyping: true, ghostStories: true,
   keepChats: true, saveEdits: true, quoteDeleted: true, messageFilters: true, menuHideSender: true,
 };
 

@@ -344,6 +344,7 @@ body.mg-menuDim .MessageContextMenu:not(.mg-lift-menu) .backdrop {
   backdrop-filter: blur(0.375rem);
 }
 
+body.mg-menuSolid .main-menu .bubble,
 body.mg-menuSolid .MessageContextMenu > .bubble,
 body.mg-menuSolid .MessageContextMenu .MessageContextMenu_items,
 body.mg-menuSolid .MessageContextMenu .MessageContextMenu_actions,
