@@ -1,6 +1,8 @@
 import type { ElementRef } from '../../../lib/teact/teact';
 import { memo, useEffect, useRef, useState } from '../../../lib/teact/teact';
 
+import type { RecordHold } from './hooks/useHoldToRecord';
+
 import { requestMutation } from '../../../lib/fasterdom/fasterdom';
 import buildClassName from '../../../util/buildClassName';
 import captureKeyboardListeners from '../../../util/captureKeyboardListeners';
@@ -36,6 +38,7 @@ type OwnProps = {
   recording: BarRecording;
   isPaused: boolean;
   isVideo?: boolean;
+  hold?: RecordHold;
   canSendOneTimeMedia?: boolean;
   isViewOnceEnabled?: boolean;
   onPause: NoneToVoidFunction;
@@ -45,6 +48,8 @@ type OwnProps = {
   subscribeToPeaks: (listener: (peak: number) => void) => NoneToVoidFunction;
 };
 
+const CANCEL_TO_LEFT_HINT = '‹ Влево, чтобы удалить';
+const CANCEL_TO_RIGHT_HINT = 'Вправо, чтобы удалить ›';
 const ICON_SWAP_ANIMATION_MS = 400;
 const TIMER_UPDATE_THROTTLE_MS = 30;
 
@@ -53,6 +58,7 @@ const VoiceRecordBar = ({
   recording,
   isPaused,
   isVideo,
+  hold,
   canSendOneTimeMedia,
   isViewOnceEnabled,
   onPause,
@@ -330,7 +336,7 @@ const VoiceRecordBar = ({
   return (
     <div
       ref={ref}
-      className={buildClassName(styles.root, isMounted && styles.mounted, 'voice-record-bar')}
+      className={buildClassName(styles.root, isMounted && styles.mounted, hold && styles.held, 'voice-record-bar')}
       data-testid="voice-record-bar"
     >
       <Button
@@ -345,6 +351,11 @@ const VoiceRecordBar = ({
       <div className={styles.pill}>
         {renderControl()}
         <canvas ref={canvasRef} className={styles.waveform} />
+        {hold && (
+          <span className={buildClassName(styles.hint, hold.isCancelToLeft && styles.hintToLeft)}>
+            {hold.isCancelToLeft ? CANCEL_TO_LEFT_HINT : CANCEL_TO_RIGHT_HINT}
+          </span>
+        )}
         <span ref={timerRef} className={styles.timer} />
       </div>
       {canSendOneTimeMedia && (

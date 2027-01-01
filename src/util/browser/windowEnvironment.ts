@@ -74,14 +74,16 @@ export const IS_VOICE_RECORDING_SUPPORTED = Boolean(
     window.AudioContext || (window as any).webkitAudioContext
   ),
 );
+// WebKit (Safari and all iOS browsers) canvas.captureStream produces invalid frames / can hang on stop
+export const IS_VIDEO_RECORDED_BY_FRAMES = IS_SAFARI || IS_IOS;
 export const IS_VIDEO_RECORDING_SUPPORTED = Boolean(
   window.navigator.mediaDevices && 'getUserMedia' in window.navigator.mediaDevices
-  && typeof MediaRecorder !== 'undefined'
-  && 'captureStream' in HTMLCanvasElement.prototype
-  // WebKit (Safari and all iOS browsers) canvas.captureStream produces invalid frames / can hang on stop
-  && !IS_SAFARI && !IS_IOS
-  && (MediaRecorder.isTypeSupported(VIDEO_RECORDING_MIME_TYPE)
-    || MediaRecorder.isTypeSupported('video/mp4')),
+  && (IS_VIDEO_RECORDED_BY_FRAMES
+    ? typeof VideoEncoder !== 'undefined' && typeof AudioEncoder !== 'undefined'
+    : typeof MediaRecorder !== 'undefined'
+      && 'captureStream' in HTMLCanvasElement.prototype
+      && (MediaRecorder.isTypeSupported(VIDEO_RECORDING_MIME_TYPE)
+        || MediaRecorder.isTypeSupported('video/mp4'))),
 );
 export const IS_EMOJI_SUPPORTED = PLATFORM_ENV && (IS_MAC_OS || IS_IOS) && isLastEmojiVersionSupported();
 
