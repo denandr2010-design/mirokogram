@@ -3,6 +3,10 @@ import { Api as GramJs } from '../../../lib/gramjs';
 import type {
   ApiAudio,
   ApiDocument,
+  ApiRoundVideoEvent,
+  ApiRoundVideoEventData,
+  ApiRoundVideoRect,
+  ApiRoundVideoShape,
   ApiSticker,
   ApiVideo,
   ApiVoice,
@@ -82,6 +86,7 @@ export function buildApiVideoFromDocument(document: GramJs.Document, altDocument
     supportsStreaming = false,
     roundMessage: isRound = false,
     nosound,
+    displayMetadata,
   } = videoAttr;
 
   const waveform = isRound ? generateWaveform(duration) : undefined;
@@ -97,6 +102,7 @@ export function buildApiVideoFromDocument(document: GramJs.Document, altDocument
     height,
     supportsStreaming,
     isRound,
+    roundEvents: isRound && displayMetadata ? buildApiRoundVideoEvents(displayMetadata) : undefined,
     isGif: Boolean(gifAttr),
     thumbnail: buildApiThumbnailFromStripped(thumbs),
     size: toJSNumber(size),
@@ -110,6 +116,58 @@ export function buildApiVideoFromDocument(document: GramJs.Document, altDocument
     storyboardInfo,
     cover: cover instanceof GramJs.Photo ? buildApiPhoto(cover) : undefined,
   };
+}
+
+function buildApiRoundVideoEvents({ events }: GramJs.VideoMessageDisplayMetadata): ApiRoundVideoEvent[] | undefined {
+  const roundEvents = events.map(({ pts, instant, data }): ApiRoundVideoEvent | undefined => {
+    const eventData = buildApiRoundVideoEventData(data);
+    return eventData && { ...eventData, pts: toJSNumber(pts), isInstant: instant };
+  }).filter(Boolean);
+
+  return roundEvents.length ? roundEvents : undefined;
+}
+
+function buildApiRoundVideoEventData(data: GramJs.TypeVideoMessageTrackEventData): ApiRoundVideoEventData | undefined {
+  if (data instanceof GramJs.VideoMessageTrackEventDataTrackMap) {
+    return {
+      type: 'tracks',
+      primary: buildApiRoundVideoRect(data.primary.rect),
+      secondary: data.secondary && buildApiRoundVideoRect(data.secondary.rect),
+    };
+  }
+
+  if (data instanceof GramJs.VideoMessageTrackEventDataLayout) {
+    return { type: 'layout', isSwapped: data.swapped, hasWindow: data.pip };
+  }
+
+  if (data instanceof GramJs.VideoMessageTrackEventDataPipMove) {
+    return { type: 'windowMove', x: data.x, y: data.y };
+  }
+
+  if (data instanceof GramJs.VideoMessageTrackEventDataPipCorner) {
+    return { type: 'windowCorner', isLeft: data.left, isBottom: data.bottom };
+  }
+
+  if (data instanceof GramJs.VideoMessageTrackEventDataShape) {
+    return { type: 'shape', shape: buildApiRoundVideoShape(data.shape) };
+  }
+
+  return undefined;
+}
+
+function buildApiRoundVideoRect({
+  x, y, w, h,
+}: GramJs.Rect): ApiRoundVideoRect {
+  return {
+    x, y, width: w, height: h,
+  };
+}
+
+function buildApiRoundVideoShape(shape: GramJs.TypeVideoMessageShape): ApiRoundVideoShape {
+  if (shape instanceof GramJs.VideoMessageShapeHeart) return 'heart';
+  if (shape instanceof GramJs.VideoMessageShapeHexagon) return 'hexagon';
+  if (shape instanceof GramJs.VideoMessageShapeSquircle) return 'squircle';
+  return 'circle';
 }
 
 export function buildApiAudioFromDocument(

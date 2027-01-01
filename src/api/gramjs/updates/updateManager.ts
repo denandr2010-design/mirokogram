@@ -480,6 +480,10 @@ function getUpdateChannelId(update: Update) {
     return buildApiPeerId(peer.channelId, 'channel');
   }
 
+  if (update instanceof GramJs.UpdateDeleteMessagesUpTo && update.peer instanceof GramJs.PeerChannel) {
+    return buildApiPeerId(update.peer.channelId, 'channel');
+  }
+
   return COMMON_BOX_QUEUE_ID;
 }
 

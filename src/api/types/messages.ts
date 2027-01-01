@@ -122,6 +122,41 @@ export interface StoryboardInfo {
   frameSize: ApiDimensions;
 }
 
+export type ApiRoundVideoShape = 'circle' | 'heart' | 'hexagon' | 'squircle';
+
+// In tenths of a frame pixel
+export interface ApiRoundVideoRect extends ApiDimensions {
+  x: number;
+  y: number;
+}
+
+export type ApiRoundVideoEventData = {
+  type: 'tracks';
+  primary: ApiRoundVideoRect;
+  secondary?: ApiRoundVideoRect;
+} | {
+  type: 'layout';
+  isSwapped?: boolean;
+  hasWindow?: boolean;
+} | {
+  type: 'shape';
+  shape: ApiRoundVideoShape;
+} | {
+  type: 'windowMove';
+  x: number;
+  y: number;
+} | {
+  type: 'windowCorner';
+  isLeft?: boolean;
+  isBottom?: boolean;
+};
+
+export type ApiRoundVideoEvent = ApiRoundVideoEventData & {
+  // In ticks of the video track
+  pts: number;
+  isInstant?: boolean;
+};
+
 export interface ApiVideo {
   mediaType: 'video';
   id: string;
@@ -132,6 +167,7 @@ export interface ApiVideo {
   height?: number;
   supportsStreaming?: boolean;
   isRound?: boolean;
+  roundEvents?: ApiRoundVideoEvent[];
   isGif?: boolean;
   hasVideoPreview?: boolean;
   isSpoiler?: boolean;

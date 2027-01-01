@@ -479,6 +479,13 @@ export type ApiUpdateDeleteMessages = {
   chatId?: string;
 };
 
+export type ApiUpdateDeleteMessagesUpTo = {
+  '@type': 'deleteMessagesUpTo';
+  chatId: string;
+  threadId?: number;
+  maxId: number;
+};
+
 export type ApiUpdateDeleteScheduledMessages = {
   '@type': 'deleteScheduledMessages';
   ids: number[];
@@ -1136,7 +1143,8 @@ export type ApiUpdate = (
   ApiUpdateChatListType | ApiUpdateChatFolder | ApiUpdateChatFoldersOrder | ApiUpdateRecommendedChatFolders |
   ApiUpdateNewMessage | ApiUpdateMessage | ApiUpdateNewEphemeralMessage | ApiUpdateEphemeralMessage
   | ApiUpdateDeleteEphemeralMessages | ApiUpdateThreadInfo | ApiUpdateCommonBoxMessages | ApiUpdatePasskeyOption |
-  ApiUpdateDeleteMessages | ApiUpdateMessageWidgetData | ApiUpdateBotProfileWidget | ApiUpdateBotProfileWidgetData |
+  ApiUpdateDeleteMessages | ApiUpdateDeleteMessagesUpTo |
+  ApiUpdateMessageWidgetData | ApiUpdateBotProfileWidget | ApiUpdateBotProfileWidgetData |
   ApiUpdateMessagePoll | ApiUpdateMessagePollUnread | ApiUpdateMessagePollVote |
   ApiUpdateDeleteHistory |
   ApiDeleteParticipantHistory | ApiUpdateMessageSendSucceeded | ApiUpdateMessageSendFailed |

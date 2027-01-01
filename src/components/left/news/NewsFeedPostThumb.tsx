@@ -10,6 +10,7 @@ import { selectCanAutoLoadMedia, selectNewsFeedMessage } from '../../../global/s
 import { selectIsMediaNsfw } from '../../../global/selectors/media';
 import buildClassName from '../../../util/buildClassName';
 import { formatMediaDuration } from '../../../util/dates/duration';
+import { getAreSpoilersShown } from '../../../plugins/spoilers';
 
 import useMessageMediaHash from '../../../hooks/media/useMessageMediaHash';
 import useThumbnail from '../../../hooks/media/useThumbnail';
@@ -38,7 +39,7 @@ const NewsFeedPostThumb = ({
   const ref = useRef<HTMLDivElement>();
   const isIntersecting = useIsIntersecting(ref, observeIntersection);
   const thumbDataUri = useThumbnail(message);
-  const isSpoiler = isMediaNsfw || (message && getMessageIsSpoiler(message));
+  const isSpoiler = isMediaNsfw || (message && getMessageIsSpoiler(message, getAreSpoilersShown()));
   const mediaHash = useMessageMediaHash(message, 'pictogram');
   const mediaBlobUrl = useMedia(mediaHash, !isIntersecting || isSpoiler);
   // Expanded mode shows the larger picture, so the display mode's switch finds it loaded

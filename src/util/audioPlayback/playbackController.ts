@@ -13,7 +13,8 @@ import { animate } from '../animation';
 import { IS_SAFARI } from '../browser/windowEnvironment';
 import { createCallbackManager } from '../callbacks';
 import {
-  clearMediaSession, registerMediaSession, setPlaybackState, setPositionState, updateMetadata,
+  clearMediaSession, registerMediaSession, releaseAudioSession, restoreAudioSession, setPlaybackState, setPositionState,
+  updateMetadata,
 } from '../mediaSession';
 import { isSafariPatchInProgress, patchSafariProgressiveAudio } from '../patchSafariProgressiveAudio';
 import safePlay from '../safePlay';
@@ -54,6 +55,7 @@ let mediaSessionOwner: {
   metadata?: MediaMetadata;
 } | undefined;
 const elementKeys = new WeakMap<HTMLMediaElement, TrackKey>();
+let isSystemPlayerReleased = false;
 let isProgressLoopActive = false;
 let stallTimer: number | undefined;
 let stallReloads = 0;
@@ -125,7 +127,9 @@ export function playTrack(key: TrackKey, src: string, options: {
     && getGlobal().audioPlayer.repeatMode === 'one';
   applyUserPlaybackParams(element);
 
+  restoreAudioSession();
   if (capabilities.mediaSession === 'own') {
+    isSystemPlayerReleased = false;
     mediaSessionOwner = {
       key, mediaType, capabilities, metadata,
     };
@@ -220,6 +224,16 @@ export function stop() {
     trackKey: undefined, mediaType: undefined, isPlaying: false, duration: 0,
   });
   setProgress(0);
+  releaseSystemPlayer();
+}
+
+/** Takes the finished track out of the system player until it plays again */
+export function releaseSystemPlayer() {
+  isSystemPlayerReleased = true;
+  clearMediaSession();
+
+  const { phoneCall, groupCalls } = getGlobal();
+  if (!phoneCall && !groupCalls.activeGroupCallId) releaseAudioSession();
 }
 
 export function finish() {
@@ -230,7 +244,7 @@ export function finish() {
   element.currentTime = 0;
   setProgress(0);
   updateState({ isPlaying: false });
-  if (ownsMediaSession(element)) setPlaybackState('paused');
+  if (ownsMediaSession(element)) releaseSystemPlayer();
 }
 
 export function togglePlayPause() {
@@ -430,7 +444,7 @@ function ownsMediaSession(element: HTMLMediaElement) {
 }
 
 function syncPositionState(element: HTMLMediaElement) {
-  if (!ownsMediaSession(element)) return;
+  if (!ownsMediaSession(element) || isSystemPlayerReleased) return;
 
   setPositionState({
     duration: getDuration(element),
@@ -454,7 +468,9 @@ function bindElement(element: HTMLMediaElement) {
     startProgressLoop();
     watchForStall(element);
     if (state.mediaType === 'voice') markCurrentMessageRead();
+    restoreAudioSession();
     if (!ownsMediaSession(element)) return;
+    isSystemPlayerReleased = false;
     registerMediaSession(currentMetadata, buildMediaSessionHandlers());
     setPlaybackState('playing');
     syncPositionState(element);
@@ -462,7 +478,7 @@ function bindElement(element: HTMLMediaElement) {
 
   element.addEventListener('pause', () => {
     if (isCurrent(element)) updateState({ isPlaying: false });
-    if (!ownsMediaSession(element)) return;
+    if (!ownsMediaSession(element) || isSystemPlayerReleased) return;
     syncPositionState(element);
     setPlaybackState('paused');
   });
@@ -657,7 +673,7 @@ function buildMediaSessionHandlers() {
 }
 
 export function refreshMediaSessionHandlers() {
-  if (!mediaSessionOwner || state.trackKey !== mediaSessionOwner.key) return;
+  if (!mediaSessionOwner || isSystemPlayerReleased || state.trackKey !== mediaSessionOwner.key) return;
 
   registerMediaSession(currentMetadata, buildMediaSessionHandlers());
 }
@@ -667,5 +683,5 @@ export function refreshMediaSessionMetadata(metadata?: MediaMetadata) {
 
   currentMetadata = metadata;
   mediaSessionOwner = { ...mediaSessionOwner, metadata };
-  updateMetadata(metadata);
+  if (!isSystemPlayerReleased) updateMetadata(metadata);
 }

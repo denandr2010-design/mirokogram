@@ -22,6 +22,11 @@ interface MediaMetadataParameters {
   artwork?: MediaImage[];
 }
 
+// Long enough for iOS to take the page out of its player
+const AUDIO_SESSION_RELEASE_MS = 300;
+
+let audioSessionTimeout: number | undefined;
+
 const DEFAULT_HANDLERS = {
   play: undefined,
   pause: undefined,
@@ -75,6 +80,28 @@ export function clearMediaSession() {
     if (mediaSession.playbackState) mediaSession.playbackState = 'none';
     mediaSession.setPositionState?.();
   }
+}
+
+/**
+ * iOS keeps a silent page in its player while any media element is left on it, unless the page is of a kind that has
+ * no player. The microphone works only with `auto`, so this is not for the time of a call.
+ */
+export function releaseAudioSession() {
+  const { audioSession } = window.navigator;
+  if (!audioSession) return;
+
+  window.clearTimeout(audioSessionTimeout);
+  audioSession.type = 'ambient';
+  audioSessionTimeout = window.setTimeout(restoreAudioSession, AUDIO_SESSION_RELEASE_MS);
+}
+
+export function restoreAudioSession() {
+  const { audioSession } = window.navigator;
+  if (!audioSession || audioSessionTimeout === undefined) return;
+
+  window.clearTimeout(audioSessionTimeout);
+  audioSessionTimeout = undefined;
+  audioSession.type = 'auto';
 }
 
 export function setPlaybackState(state: 'none' | 'paused' | 'playing' = 'none') {

@@ -947,6 +947,12 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
   title: 'Правки и скрытие',
   features: [
     {
+      key: 'showSpoilers',
+      type: 'switch',
+      title: 'Показывать спойлеры сразу',
+      description: 'Скрытый текст, фото и видео откроются без нажатия. Одноразовых и 18+ это не касается',
+    },
+    {
       key: 'saveEdits',
       type: 'switch',
       title: 'Сохранять историю правок',

@@ -11,6 +11,7 @@ import buildClassName from '../../../util/buildClassName';
 import buildStyle from '../../../util/buildStyle';
 import { formatMediaDuration } from '../../../util/dates/duration';
 import * as mediaLoader from '../../../util/mediaLoader';
+import { getIsSpoilerHidden } from '../../../plugins/spoilers';
 import { REM } from '../../common/helpers/mediaDimensions';
 
 import useUnsupportedMedia from '../../../hooks/media/useUnsupportedMedia';
@@ -90,7 +91,7 @@ const Video = <T,>({
   const localBlobUrl = !isPaidPreview ? video.blobUrl : undefined;
   const editPreview = useCurrentOrPrev(video.mediaType === 'video' ? video.editPreview : undefined, true);
 
-  const shouldShowSpoiler = isPaidPreview || video.isSpoiler || isMediaNsfw;
+  const shouldShowSpoiler = isPaidPreview || getIsSpoilerHidden(video) || isMediaNsfw;
   const [isSpoilerShown, showSpoiler, hideSpoiler] = useFlag(shouldShowSpoiler);
 
   useEffect(() => {

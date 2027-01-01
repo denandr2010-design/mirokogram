@@ -32,6 +32,7 @@ import { selectIsMediaNsfw } from '../../../global/selectors/media';
 import { IS_TOUCH_ENV } from '../../../util/browser/windowEnvironment';
 import buildClassName from '../../../util/buildClassName';
 import cycleRestrict from '../../../util/cycleRestrict';
+import { getIsSpoilerHidden } from '../../../plugins/spoilers';
 import { REM } from '../../common/helpers/mediaDimensions';
 import renderText from '../../common/helpers/renderText';
 import renderKeyboardButtonText from '../composer/helpers/renderKeyboardButtonText';
@@ -305,7 +306,7 @@ const HeaderPinnedMessage = ({
             className={buildClassName(styles.pinnedThumb, previewMedia?.isRound && styles.roundThumb)}
             isPictogram
             isRound={previewMedia?.isRound}
-            isSpoiler={Boolean(previewMedia) && (previewMedia.isSpoiler || isMediaNsfw)}
+            isSpoiler={Boolean(previewMedia) && (getIsSpoilerHidden(previewMedia) || isMediaNsfw)}
           />
         </Transition>
         <div

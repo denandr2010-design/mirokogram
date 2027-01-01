@@ -1021,6 +1021,23 @@ addActionHandler('apiUpdate', (global, actions, update): ActionReturnType => {
       break;
     }
 
+    case 'deleteMessagesUpTo': {
+      const { chatId, threadId, maxId } = update;
+
+      const byId = selectChatMessages(global, chatId) || {};
+      const ids = Object.values(byId).filter((message) => (
+        message.id <= maxId && (!threadId || selectThreadIdFromMessage(global, message) === threadId)
+      )).map(({ id }) => id);
+
+      if (!ids.length) {
+        actions.requestChatUpdate({ chatId });
+        break;
+      }
+
+      actions.apiUpdate({ '@type': 'deleteMessages', ids, chatId: isChannelId(chatId) ? chatId : undefined });
+      break;
+    }
+
     case 'deleteScheduledMessages': {
       const { ids, newIds, chatId } = update;
 

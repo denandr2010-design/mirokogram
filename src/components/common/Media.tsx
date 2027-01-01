@@ -14,6 +14,7 @@ import { IS_TOUCH_ENV } from '../../util/browser/windowEnvironment';
 import buildClassName from '../../util/buildClassName';
 import { formatMediaDuration } from '../../util/dates/duration';
 import stopEvent from '../../util/stopEvent';
+import { getAreSpoilersShown } from '../../plugins/spoilers';
 
 import useMessageMediaHash from '../../hooks/media/useMessageMediaHash';
 import useThumbnail from '../../hooks/media/useThumbnail';
@@ -70,7 +71,7 @@ const Media = ({
   const fullGiftHash = video?.isGif ? getVideoMediaHash(video, 'full') : undefined;
   const fullGifBlobUrl = useMedia(fullGiftHash, !isIntersecting);
 
-  const hasSpoiler = getMessageIsSpoiler(message);
+  const hasSpoiler = getMessageIsSpoiler(message, getAreSpoilersShown());
   const [isSpoilerShown, , hideSpoiler] = useFlag(hasSpoiler);
 
   const {

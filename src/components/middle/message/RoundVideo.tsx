@@ -1,5 +1,5 @@
 import {
-  useCallback, useEffect, useLayoutEffect,
+  useCallback, useEffect, useLayoutEffect, useMemo,
   useRef, useSignal, useState,
 } from '../../../lib/teact/teact';
 import { getActions, getGlobal } from '../../../global';
@@ -26,6 +26,7 @@ import * as playbackController from '../../../util/audioPlayback/playbackControl
 import { registerRoundVideoContainer } from '../../../util/audioPlayback/roundVideoContainers';
 import buildClassName from '../../../util/buildClassName';
 import { formatMediaDuration } from '../../../util/dates/duration';
+import { getRingPath, getRingPathPoint } from '../../../util/roundVideo/shapes';
 import safePlay from '../../../util/safePlay';
 import stopEvent from '../../../util/stopEvent';
 import { ROUND_VIDEO_DIMENSIONS_PX } from '../../common/helpers/mediaDimensions';
@@ -47,6 +48,7 @@ import useBlurredMediaThumbRef from './hooks/useBlurredMediaThumbRef';
 
 import Icon from '../../common/icons/Icon';
 import MediaSpoiler from '../../common/MediaSpoiler';
+import RoundVideoCanvas from '../../common/RoundVideoCanvas';
 import Button from '../../ui/Button';
 import OptimizedVideo from '../../ui/OptimizedVideo';
 import ProgressSpinner from '../../ui/ProgressSpinner';
@@ -77,6 +79,7 @@ type OwnProps = {
 const PROGRESS_CENTER = ROUND_VIDEO_DIMENSIONS_PX / 2;
 const PROGRESS_MARGIN = 6;
 const PROGRESS_CIRCUMFERENCE = (PROGRESS_CENTER - PROGRESS_MARGIN) * 2 * Math.PI;
+const CANVAS_SIZE = ROUND_VIDEO_DIMENSIONS_PX * 2;
 const PROGRESS_THROTTLE = 16; // Min period needed for `playerEl.currentTime` to update
 const SINGLE_SOURCE: PlaybackSource = { type: 'single' };
 
@@ -108,6 +111,7 @@ const RoundVideo = ({
   const playerRef = useRef<HTMLVideoElement>();
   const playbackContainerRef = useRef<HTMLDivElement>();
   const circleRef = useRef<SVGCircleElement>();
+  const ringRef = useRef<SVGPathElement>();
   const progressRef = useRef<HTMLDivElement>();
   const progressThumbRef = useRef<SVGCircleElement>();
 
@@ -204,6 +208,14 @@ const RoundVideo = ({
     return element instanceof HTMLVideoElement ? element : playerRef.current!;
   });
 
+  const isPlayedHere = isCurrent && !isDetached;
+  const getShownPlayer = useLastCallback(() => (isPlayedHere ? getPlayer() : playerRef.current));
+
+  const { roundEvents } = video;
+  const ringPath = useMemo(
+    () => getRingPath(roundEvents, PROGRESS_CENTER, (PROGRESS_CENTER - PROGRESS_MARGIN) * 2), [roundEvents],
+  );
+
   const [getOneTimeProgress, setOneTimeProgress] = useSignal(0);
   const getProgress = hasTtl ? getOneTimeProgress : getFrameProgress;
   const getThrottledProgress = useThrottledSignal(getProgress, PROGRESS_THROTTLE);
@@ -220,16 +232,18 @@ const RoundVideo = ({
   }, [hasTtl, setOneTimeProgress, isActivated, isPaused, getThrottledProgress]);
 
   useLayoutEffect(() => {
-    if (!isActivated || !circleRef.current) {
+    const ringEl = circleRef.current || ringRef.current;
+    if (!isActivated || !ringEl) {
       return;
     }
 
     const progress = getThrottledProgress();
     const strokeDashOffset = PROGRESS_CIRCUMFERENCE - progress * PROGRESS_CIRCUMFERENCE;
-    circleRef.current.setAttribute('stroke-dashoffset', strokeDashOffset.toString());
+    ringEl.setAttribute('stroke-dashoffset', strokeDashOffset.toString());
     const thumb = progressThumbRef.current;
     if (thumb) {
-      const { x, y } = getRingPoint(progress, PROGRESS_CENTER, PROGRESS_CENTER - PROGRESS_MARGIN);
+      const { x, y } = ringRef.current ? getRingPathPoint(ringRef.current, progress)
+        : getRingPoint(progress, PROGRESS_CENTER, PROGRESS_CENTER - PROGRESS_MARGIN);
       thumb.setAttribute('cx', String(x));
       thumb.setAttribute('cy', String(y));
     }
@@ -448,6 +462,7 @@ const RoundVideo = ({
         'RoundVideo',
         'media-inner',
         isInOneTimeModal && 'non-interactive',
+        roundEvents && 'with-canvas',
         className,
       )}
       onClick={handleClick}
@@ -495,6 +510,16 @@ const RoundVideo = ({
           style={`width: ${ROUND_VIDEO_DIMENSIONS_PX}px; height: ${ROUND_VIDEO_DIMENSIONS_PX}px`}
         />
       )}
+      {roundEvents && fullMediaData && !shouldRenderSpoiler && (
+        <RoundVideoCanvas
+          events={roundEvents}
+          src={fullMediaData}
+          sourceKey={isPlayedHere ? 'player' : 'preview'}
+          size={CANVAS_SIZE}
+          className="round-video-canvas"
+          getVideo={getShownPlayer}
+        />
+      )}
       <div
         ref={progressRef}
         className="progress"
@@ -515,16 +540,27 @@ const RoundVideo = ({
       >
         {isActivated && (
           <svg width={ROUND_VIDEO_DIMENSIONS_PX} height={ROUND_VIDEO_DIMENSIONS_PX}>
-            <circle
-              ref={circleRef}
-              cx={PROGRESS_CENTER}
-              cy={PROGRESS_CENTER}
-              r={PROGRESS_CENTER - PROGRESS_MARGIN}
-              className="progress-circle"
-              transform={`rotate(-90, ${PROGRESS_CENTER}, ${PROGRESS_CENTER})`}
-              stroke-dasharray={PROGRESS_CIRCUMFERENCE}
-              stroke-dashoffset={PROGRESS_CIRCUMFERENCE}
-            />
+            {ringPath ? (
+              <path
+                ref={ringRef}
+                d={ringPath}
+                pathLength={PROGRESS_CIRCUMFERENCE}
+                className="progress-circle"
+                stroke-dasharray={PROGRESS_CIRCUMFERENCE}
+                stroke-dashoffset={PROGRESS_CIRCUMFERENCE}
+              />
+            ) : (
+              <circle
+                ref={circleRef}
+                cx={PROGRESS_CENTER}
+                cy={PROGRESS_CENTER}
+                r={PROGRESS_CENTER - PROGRESS_MARGIN}
+                className="progress-circle"
+                transform={`rotate(-90, ${PROGRESS_CENTER}, ${PROGRESS_CENTER})`}
+                stroke-dasharray={PROGRESS_CIRCUMFERENCE}
+                stroke-dashoffset={PROGRESS_CIRCUMFERENCE}
+              />
+            )}
             {canSeek && (
               <>
                 <circle

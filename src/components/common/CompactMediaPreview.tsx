@@ -18,6 +18,7 @@ import {
 } from '../../global/helpers';
 import { IS_CANVAS_FILTER_SUPPORTED } from '../../util/browser/windowEnvironment';
 import buildClassName from '../../util/buildClassName';
+import { getIsSpoilerHidden } from '../../plugins/spoilers';
 import { REM } from './helpers/mediaDimensions';
 
 import useAppLayout from '../../hooks/useAppLayout';
@@ -128,8 +129,9 @@ const CompactMediaPreview = ({
   // which a poster would cover until playback
   const canPlayPreviewVideo = shouldRenderPreviewAsVideo && isIntersectingForPlaying;
   const previewVideoPoster = shouldRenderPreviewAsVideo ? thumbDataUri : undefined;
-  const shouldShowSpoiler = isSpoiler ?? media?.photo?.isSpoiler ?? media?.video?.isSpoiler
-    ?? attachment?.shouldSendAsSpoiler;
+  const previewMedia = media?.photo || media?.video;
+  const shouldShowSpoiler = isSpoiler
+    ?? (previewMedia ? getIsSpoilerHidden(previewMedia) : attachment?.shouldSendAsSpoiler);
 
   const hasResolvedMedia = Boolean(resolvedPreviewUrl || resolvedPreviewVideoUrl);
   const shouldShowCanvasThumb = Boolean(thumbDataUri && (shouldShowSpoiler || !hasResolvedMedia));
