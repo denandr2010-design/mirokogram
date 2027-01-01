@@ -14,10 +14,12 @@ import {
   selectChat, selectChatMessage, selectCommonBoxChatId, selectUser,
 } from '../global/selectors';
 import { selectThreadIdFromMessage } from '../global/selectors/threads';
-import { MAIN_IDB_STORE } from '../util/browser/idb';
 import { isCurrentTabMaster } from '../util/establishMultitabRole';
 import { buildCollectionByKey } from '../util/iteratees';
 import { isLocalMessageId } from '../util/keys/messageKey';
+import {
+  readAccountData, removeAccountData, updateAccountData, writeAccountData,
+} from './accountStore';
 import { getIsFeatureOn } from './features';
 import {
   findWipedChats, forgetKeptChat, getIsChatKept, keepWipedChat, removeFromCopy, returnKeptMessages,
@@ -119,7 +121,7 @@ function keepSingleMessages(messages: ApiMessage[]) {
 }
 
 export function loadKeptMessages() {
-  keptPromise ||= MAIN_IDB_STORE.get<ApiMessage[]>(FULL_STORE_KEY).then((messages) => {
+  keptPromise ||= readAccountData<ApiMessage[]>(FULL_STORE_KEY).then((messages) => {
     messages?.forEach((message) => {
       if (isMessageUnsupported(message)) return;
       const key = getKey(message.chatId, message.id);
@@ -238,7 +240,7 @@ function save(described: DeletedMessage[]) {
   if (described.length) void store(described);
   if (!described.length && !keptPromise) return;
   void loadKeptMessages().then(() => (
-    MAIN_IDB_STORE.set(FULL_STORE_KEY, Array.from(keptByKey.values()).slice(-MAX_FULL))
+    writeAccountData(FULL_STORE_KEY, Array.from(keptByKey.values()).slice(-MAX_FULL))
   )).catch(() => undefined);
 }
 
@@ -270,7 +272,7 @@ export function describeMessage(global: GlobalState, message: ApiMessage): Delet
 }
 
 async function store(messages: DeletedMessage[]) {
-  await MAIN_IDB_STORE.update<DeletedMessage[]>(STORE_KEY, (previous) => (
+  await updateAccountData<DeletedMessage[]>(STORE_KEY, (previous) => (
     [...messages, ...(previous || [])].slice(0, MAX_STORED)
   ));
 }
@@ -301,11 +303,12 @@ export function getDeletedQuote(global: GlobalState, chatId: string, replyToId?:
 }
 
 export async function loadDeletedMessages() {
-  return await MAIN_IDB_STORE.get<DeletedMessage[]>(STORE_KEY) || [];
+  return await readAccountData<DeletedMessage[]>(STORE_KEY) || [];
 }
 
-export function clearDeletedMessages() {
+export async function clearDeletedMessages(userId = getGlobal().currentUserId) {
   keptByKey.clear();
-  void MAIN_IDB_STORE.del(FULL_STORE_KEY);
-  return MAIN_IDB_STORE.del(STORE_KEY);
+  messagesBeforeReset = {};
+  if (!userId) return;
+  await Promise.all([removeAccountData(FULL_STORE_KEY, userId), removeAccountData(STORE_KEY, userId)]);
 }

@@ -3,8 +3,8 @@ import type { GlobalState } from '../global/types';
 
 import { SERVICE_NOTIFICATIONS_USER_ID } from '../config';
 import { selectChat, selectChatMessage } from '../global/selectors';
-import { MAIN_IDB_STORE } from '../util/browser/idb';
 import { isCurrentTabMaster } from '../util/establishMultitabRole';
+import { readAccountData, removeAccountData, writeAccountData } from './accountStore';
 import { getIsFeatureOn } from './features';
 
 // Old texts of edited messages stay on this device. The ones edited while the site was closed are found by comparing
@@ -25,7 +25,7 @@ function getKey(chatId: string, id: number) {
 }
 
 export function loadEdits() {
-  loadPromise ||= MAIN_IDB_STORE.get<[string, EditHistory][]>(STORE_KEY).then((entries) => {
+  loadPromise ||= readAccountData<[string, EditHistory][]>(STORE_KEY).then((entries) => {
     // What has come during the loading is newer
     histories = new Map([...(entries || []), ...histories]);
   }).catch(() => undefined);
@@ -35,7 +35,7 @@ export function loadEdits() {
 function save() {
   if (!isCurrentTabMaster()) return;
   void loadEdits().then(() => (
-    MAIN_IDB_STORE.set(STORE_KEY, Array.from(histories.entries()).slice(-MAX_MESSAGES))
+    writeAccountData(STORE_KEY, Array.from(histories.entries()).slice(-MAX_MESSAGES))
   )).catch(() => undefined);
 }
 
@@ -85,4 +85,9 @@ export function addEditHistories(entries: [string, EditHistory][]) {
 export function clearEdits() {
   histories.clear();
   save();
+}
+
+export function forgetAccountEdits(userId: string) {
+  histories.clear();
+  return removeAccountData(STORE_KEY, userId);
 }

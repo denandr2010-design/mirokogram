@@ -3,13 +3,11 @@ import {
 } from '../../../lib/teact/teact';
 import { getActions, getGlobal } from '../../../global';
 
-import type { PluginTlObject } from '../../../api/types';
-
 import { getUserFullName } from '../../../global/helpers';
 import { selectUser } from '../../../global/selectors';
 import buildClassName from '../../../util/buildClassName';
 import { formatDateTime } from '../../../util/localization/dateFormat';
-import { invokeRawRequest } from '../../../plugins/pluginHost';
+import { fetchRecentCalls, getCachedCalls, type RecentCall } from './recentCallsCache';
 
 import useHistoryBack from '../../../hooks/useHistoryBack';
 import useLang from '../../../hooks/useLang';
@@ -25,23 +23,11 @@ type OwnProps = {
   onReset: () => void;
 };
 
-type RecentCall = {
-  id: number;
-  userId: string;
-  date: number;
-  isOutgoing: boolean;
-  isMissed: boolean;
-  isVideo: boolean;
-  duration: number;
-};
-
-const CALLS_LIMIT = 60;
-
 const RecentCalls = ({ isActive, onReset }: OwnProps) => {
   const { openChat, requestMasterAndRequestCall } = getActions();
 
   const lang = useLang();
-  const [calls, setCalls] = useState<RecentCall[]>();
+  const [calls, setCalls] = useState<RecentCall[] | undefined>(getCachedCalls);
   const [error, setError] = useState<string>();
   const [isMissedOnly, setIsMissedOnly] = useState(false);
 
@@ -116,32 +102,6 @@ function buildSubtitle({ isMissed, isOutgoing, duration }: RecentCall) {
   if (isMissed) return isOutgoing ? 'Отменённый' : 'Пропущенный';
   const time = duration >= 60 ? `${Math.floor(duration / 60)} мин` : `${duration} сек`;
   return `${isOutgoing ? 'Исходящий' : 'Входящий'} (${time})`;
-}
-
-async function fetchRecentCalls(): Promise<RecentCall[]> {
-  const response = await invokeRawRequest({
-    _: 'TL_messages_search',
-    peer: { _: 'TL_inputPeerEmpty' },
-    q: '',
-    filter: { _: 'TL_inputMessagesFilterPhoneCalls' },
-    limit: CALLS_LIMIT,
-  });
-
-  return (response.messages as PluginTlObject[]).flatMap((message) => {
-    const action = message.action as PluginTlObject | undefined;
-    const { user_id: userId } = message.peer_id as { user_id?: number };
-    if (action?._ !== 'TL_messageActionPhoneCall' || !userId) return [];
-    const reason = (action.reason as PluginTlObject | undefined)?._;
-    return [{
-      id: message.id as number,
-      userId: String(userId),
-      date: message.date as number,
-      isOutgoing: Boolean(message.out),
-      isMissed: reason === 'TL_phoneCallDiscardReasonMissed' || (!action.duration && !message.out),
-      isVideo: Boolean(action.video),
-      duration: Number(action.duration || 0),
-    }];
-  });
 }
 
 export default memo(RecentCalls);

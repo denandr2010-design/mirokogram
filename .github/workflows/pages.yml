@@ -40,6 +40,9 @@ jobs:
           npm install -g npm@12
           npm install --no-audit --no-fund
 
+      - name: Check types
+        run: npx tsc -p tsconfig.app.json && npx tsc -p tsconfig.node.json
+
       - name: Build
         env:
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}

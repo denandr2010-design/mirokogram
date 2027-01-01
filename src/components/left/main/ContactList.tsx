@@ -131,4 +131,5 @@ export default memo(withGlobal<OwnProps>(
       contactIds,
     };
   },
+  (global, { isActive }) => isActive,
 )(ContactList));

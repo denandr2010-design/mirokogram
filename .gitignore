@@ -1,4 +1,4 @@
-dist/build-stats.json
+dist/
 node_modules
 .cache
 .env
@@ -11,4 +11,7 @@ dev/perf/screenshot*
 .DS_store
 .github/workflows/*
 !.github/workflows/package-and-publish.yml
+!.github/workflows/android.yml
+!.github/workflows/checks.yml
+!.github/workflows/pages.yml
 public/pysdk/bundle.json

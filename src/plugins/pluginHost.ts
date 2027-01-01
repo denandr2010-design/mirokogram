@@ -231,6 +231,12 @@ const HINTS_TTL = 10000;
 const HINTS_TIMEOUT = 1500;
 const BLOB_URL_TTL = 60000;
 
+// The first argument of these is the id of a chat or a user
+const PEER_METHODS = new Set([
+  'sendMessage', 'editMessage', 'sendFile', 'openChat', 'getUser', 'getChat', 'getHistory', 'fetchHistory',
+  'getDeleted', 'clearDeleted',
+]);
+
 let plugins: PluginInfo[] = readPlugins();
 const runtime = new Map<string, PluginRuntimeState>();
 const listeners = new Set<NoneToVoidFunction>();
@@ -1142,8 +1148,10 @@ export function takeOpenedPluginId() {
   return id;
 }
 
-function callHostMethod(method: string, args: unknown[]): unknown {
+function callHostMethod(method: string, rawArgs: unknown[]): unknown {
   const global = getGlobal();
+  // A number finds the same chat as a string does, but passes by the checks of the id
+  const args = PEER_METHODS.has(method) ? [String(rawArgs[0]), ...rawArgs.slice(1)] : rawArgs;
 
   switch (method) {
     case 'sendMessage': {

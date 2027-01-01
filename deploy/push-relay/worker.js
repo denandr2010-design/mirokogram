@@ -6,6 +6,8 @@
 //
 // Needs a KV namespace bound as KEYS. The key pair is made on the first request and never leaves it, the public half is
 // given out at /key.
+//
+// Limits live in the memory of one machine of Cloudflare, so they stop a flood rather than count exactly.
 
 const STORE_KEY = 'vapid';
 const APP_URL = 'https://denandr2010-design.github.io/mirokogram/';
@@ -16,6 +18,11 @@ const MAX_BODY_SIZE = 8192;
 const MAX_TEST_DELAY = 20;
 const DEFAULT_TTL = '2419200';
 const TOKEN_PERIOD = 6 * 60 * 60;
+const LIMIT_PERIOD = 60 * 1000;
+// A busy phone gets a few messages a second at most
+const MAX_MESSAGES = 240;
+const MAX_TESTS = 6;
+const MAX_COUNTERS = 5000;
 const CORS_HEADERS = { 'Access-Control-Allow-Origin': '*' };
 
 let keysPromise;
@@ -31,6 +38,11 @@ export default {
     const body = await request.arrayBuffer();
     if (body.byteLength > MAX_BODY_SIZE) return reply(413, 'Too large');
 
+    // Telegram sends for everyone from a few addresses, so only tests are counted by the address
+    const isLimited = body.byteLength ? getIsLimited(endpoint.href, MAX_MESSAGES)
+      : getIsLimited(`test ${request.headers.get('CF-Connecting-IP')}`, MAX_TESTS);
+    if (isLimited) return reply(429, 'Too many requests');
+
     // An empty message is a test: it comes late, so that there is time to leave the app
     const delay = Math.min(Number(searchParams.get('delay')) || 0, MAX_TEST_DELAY);
     if (delay && !body.byteLength) {
@@ -45,6 +57,19 @@ export default {
     return reply(response.status, response.ok ? 'Sent' : await response.text());
   },
 };
+
+const counters = new Map();
+
+function getIsLimited(key, max) {
+  const now = Date.now();
+  let counter = counters.get(key);
+  if (!counter || now - counter.startedAt > LIMIT_PERIOD) {
+    if (counters.size >= MAX_COUNTERS) counters.clear();
+    counter = { startedAt: now, count: 0 };
+    counters.set(key, counter);
+  }
+  return ++counter.count > max;
+}
 
 async function send(endpoint, original, body, env) {
   const headers = {
