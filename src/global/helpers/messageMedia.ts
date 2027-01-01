@@ -203,12 +203,12 @@ export function getMediaThumbUri(media: MediaWithThumbs) {
   return media.thumbnail?.dataUri;
 }
 
-export function getMessageIsSpoiler(message: MediaContainer) {
+export function getMessageIsSpoiler(message: MediaContainer, areSpoilersShown?: boolean) {
   const media = getMessagePhoto(message)
     || getMessageVideo(message);
 
   const invoiceMedia = getMessageInvoice(message)?.extendedMedia;
-  return Boolean(invoiceMedia || media?.isSpoiler);
+  return Boolean(invoiceMedia || (media?.isSpoiler && !areSpoilersShown));
 }
 
 export function buildStaticMapHash(

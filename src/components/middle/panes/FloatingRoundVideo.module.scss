@@ -111,6 +111,25 @@
   background: #000;
 }
 
+.withCanvas {
+  box-shadow: none;
+
+  .surface {
+    opacity: 0;
+  }
+}
+
+.canvas {
+  pointer-events: none;
+
+  position: absolute;
+  top: 0;
+  left: 0;
+
+  width: 100%;
+  height: 100%;
+}
+
 .video {
   position: absolute;
   top: 0;

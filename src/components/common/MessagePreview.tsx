@@ -15,6 +15,7 @@ import {
 } from '../../global/selectors';
 import { selectIsMediaNsfw } from '../../global/selectors/media';
 import buildClassName from '../../util/buildClassName';
+import { getIsSpoilerHidden } from '../../plugins/spoilers';
 import { REM } from './helpers/mediaDimensions';
 import { renderTextWithEntities } from './helpers/renderTextWithEntities';
 
@@ -106,7 +107,7 @@ function MessagePreview({
           media={item.media}
           size={THUMB_SIZE}
           isRound={item.isRound}
-          isSpoiler={item.isSpoiler || isMediaNsfw}
+          isSpoiler={getIsSpoilerHidden(item) || isMediaNsfw}
           isStatic
           isAction={isActionPhoto}
           observeIntersectionForLoading={observeIntersectionForLoading}

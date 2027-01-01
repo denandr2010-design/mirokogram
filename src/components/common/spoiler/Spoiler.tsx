@@ -10,6 +10,7 @@ import { getGpuCanvas } from '../../../lib/gpuCanvas/gpuCanvas';
 import { selectCanAnimateInterface } from '../../../global/selectors';
 import buildClassName from '../../../util/buildClassName';
 import stopEvent from '../../../util/stopEvent';
+import { getAreSpoilersShown } from '../../../plugins/spoilers';
 import { drawSpoilerGlyphs, findGpuSharedCanvas, measureSpoilers } from './measureSpoilers';
 
 import { useSharedCanvas } from '../../../hooks/useCoordsInSharedCanvas';
@@ -45,7 +46,7 @@ const Spoiler = ({
   const withGpuCanvas = useSharedCanvas()?.isGpu;
   const contentRef = useRef<HTMLDivElement>();
 
-  const [isRevealed, setIsRevealed] = useState(false);
+  const [isRevealed, setIsRevealed] = useState(getAreSpoilersShown);
   const [morphStyle, setMorphStyle] = useState<string>();
   const morphedCanvasesRef = useRef<FoundGpuCanvas[]>();
 

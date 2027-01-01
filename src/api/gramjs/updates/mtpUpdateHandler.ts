@@ -487,6 +487,13 @@ export function updater(update: Update) {
       '@type': 'deleteMessages',
       ids: update.messages,
     });
+  } else if (update instanceof GramJs.UpdateDeleteMessagesUpTo) {
+    sendApiUpdate({
+      '@type': 'deleteMessagesUpTo',
+      chatId: getApiChatIdFromMtpPeer(update.peer),
+      threadId: update.topMsgId,
+      maxId: update.maxId,
+    });
   } else if (update instanceof GramJs.UpdateDeleteScheduledMessages) {
     sendApiUpdate({
       '@type': 'deleteScheduledMessages',

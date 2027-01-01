@@ -28,6 +28,7 @@ import { formatCalendarDate, secondsToDate } from '../../../util/localization/da
 import { formatStarsAsIcon, formatTonAsIcon } from '../../../util/localization/format';
 import { normalizeRichQuote } from '../../../util/text/richQuote';
 import sliceFormattedText from '../../../util/text/sliceFormattedText';
+import { getIsSpoilerHidden } from '../../../plugins/spoilers';
 import renderText from '../helpers/renderText';
 import { renderTextWithEntities } from '../helpers/renderTextWithEntities';
 
@@ -140,7 +141,7 @@ const EmbeddedMessage = ({
   ), [containedMedia, replyWebPage, webPage]);
   const hasPictogram = Boolean(previewMedia);
 
-  const isSpoiler = previewMedia?.isSpoiler || isMediaNsfw;
+  const isSpoiler = getIsSpoilerHidden(previewMedia) || isMediaNsfw;
   const isQuote = Boolean(replyInfo?.type === 'message' && replyInfo.isQuote);
   const replyForwardInfo = replyInfo?.type === 'message' ? replyInfo.replyFrom : undefined;
   const isMultiline = isQuote || Boolean(replyForwardInfo);

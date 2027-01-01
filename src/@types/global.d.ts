@@ -205,6 +205,10 @@ interface Navigator {
   readonly keyboard?: {
     getLayoutMap(): Promise<ReadonlyMap<string, string>>;
   };
+  // Audio Session https://w3c.github.io/audio-session/
+  readonly audioSession?: {
+    type: 'auto' | 'playback' | 'transient' | 'transient-solo' | 'ambient' | 'play-and-record';
+  };
 }
 
 interface HTMLElement {

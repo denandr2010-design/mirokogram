@@ -218,7 +218,7 @@ const MiddleHeader = ({
       return;
     }
 
-    openPreviousChat();
+    openPreviousChat(undefined, { forceOnHeavyAnimation: true });
     setBackButtonActive();
   });
 
@@ -362,12 +362,11 @@ const MiddleHeader = ({
 
   function renderBackButton(asClose = false, withUnreadCounter = false) {
     return (
-      <div className="back-button">
+      <div className="back-button" onClick={handleBackClick}>
         <Button
           round
           size="smaller"
           color="translucent"
-          onClick={handleBackClick}
           onFileHoverOpen={navigateBack}
           testId="chat-back"
           ariaLabel={lang(asClose ? 'Close' : 'Back')}

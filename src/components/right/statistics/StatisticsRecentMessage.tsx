@@ -9,6 +9,7 @@ import { selectWebPageFromMessage } from '../../../global/selectors';
 import { selectIsMediaNsfw } from '../../../global/selectors/media';
 import buildClassName from '../../../util/buildClassName';
 import { formatDateTime, secondsToDate } from '../../../util/localization/dateFormat';
+import { getIsSpoilerHidden } from '../../../plugins/spoilers';
 import { REM } from '../../common/helpers/mediaDimensions';
 
 import useSelector from '../../../hooks/data/useSelector';
@@ -60,7 +61,7 @@ const StatisticsRecentMessage = ({ postStatistic, message }: OwnProps) => {
             media={previewMedia.media}
             size={IMAGE_SIZE}
             isRound={previewMedia.isRound}
-            isSpoiler={previewMedia.isSpoiler || isMediaNsfw}
+            isSpoiler={getIsSpoilerHidden(previewMedia) || isMediaNsfw}
             isStatic
           />
           {previewMedia.hasPlay && <Icon name="play" className={styles.play} />}

@@ -1,5 +1,5 @@
 import {
-  memo, useEffect, useLayoutEffect, useRef,
+  memo, useEffect, useLayoutEffect, useMemo, useRef,
 } from '../../../lib/teact/teact';
 import { addExtraClass, removeExtraClass, setExtraStyles } from '../../../lib/teact/teact-dom';
 import { getActions, getGlobal, withGlobal } from '../../../global';
@@ -26,6 +26,7 @@ import captureKeyboardListeners from '../../../util/captureKeyboardListeners';
 import { formatMediaDuration } from '../../../util/dates/duration';
 import { disableDirectTextInput, enableDirectTextInput } from '../../../util/directInputManager';
 import { getIsKeyboardShortcut } from '../../../util/keyboardShortcuts';
+import { getRingPath, getRingPathPoint } from '../../../util/roundVideo/shapes';
 import stopEvent from '../../../util/stopEvent';
 import { focusNextWithin } from '../../../util/trapFocus';
 
@@ -42,6 +43,7 @@ import useRoundVideoContainer from '../hooks/useRoundVideoContainer';
 import useRoundVideoFloatPosition from '../hooks/useRoundVideoFloatPosition';
 import useRoundVideoSeek, { getRingPoint } from '../hooks/useRoundVideoSeek';
 
+import RoundVideoCanvas from '../../common/RoundVideoCanvas';
 import Button from '../../ui/Button';
 
 import styles from './FloatingRoundVideo.module.scss';
@@ -59,6 +61,7 @@ type StateProps = {
 
 const PROGRESS_CENTER = 50;
 const PROGRESS_RADIUS = 48;
+const CANVAS_SIZE = 720;
 const PROGRESS_CIRCUMFERENCE = PROGRESS_RADIUS * 2 * Math.PI;
 const DOUBLE_TAP_DELAY = 300;
 const CLOSE_ANIMATION_DURATION = 200;
@@ -72,6 +75,7 @@ function FloatingRoundVideo({
   const ref = useRef<HTMLDivElement>();
   const surfaceRef = useRef<HTMLDivElement>();
   const progressRef = useRef<SVGCircleElement>();
+  const ringRef = useRef<SVGPathElement>();
   const seekRef = useRef<HTMLDivElement>();
   const thumbRef = useRef<SVGCircleElement>();
   const tapTimeoutRef = useRef<number>();
@@ -108,6 +112,10 @@ function FloatingRoundVideo({
   const isFloating = Boolean(videoElement
     && (isDetached || isZoomingBack || (isVisibilityResolved && !inlineContainer)));
   const isExpanded = isFloating && isLarge;
+
+  const roundEvents = message?.content.video?.roundEvents;
+  const ringPath = useMemo(() => getRingPath(roundEvents, PROGRESS_CENTER, PROGRESS_RADIUS * 2), [roundEvents]);
+  const getVideo = useLastCallback(() => videoElement);
 
   const duration = message?.content.video?.duration || 0;
   const { isPlaying, playPause, previewProgress } = useAudioPlayback({
@@ -212,13 +220,15 @@ function FloatingRoundVideo({
   }, [videoElement, inlineContainer, isVisibilityResolved, isDetached, isZoomingBack]);
 
   useLayoutEffect(() => {
-    if (!trackKey || !progressRef.current) return;
+    const ringEl = progressRef.current || ringRef.current;
+    if (!trackKey || !ringEl) return;
 
     const progress = getProgress();
-    progressRef.current.setAttribute('stroke-dashoffset', String(PROGRESS_CIRCUMFERENCE * (1 - progress)));
+    ringEl.setAttribute('stroke-dashoffset', String(PROGRESS_CIRCUMFERENCE * (1 - progress)));
     const thumb = thumbRef.current;
     if (thumb) {
-      const { x, y } = getRingPoint(progress, PROGRESS_CENTER, PROGRESS_RADIUS);
+      const { x, y } = ringRef.current ? getRingPathPoint(ringRef.current, progress)
+        : getRingPoint(progress, PROGRESS_CENTER, PROGRESS_RADIUS);
       thumb.setAttribute('cx', String(x));
       thumb.setAttribute('cy', String(y));
     }
@@ -349,6 +359,7 @@ function FloatingRoundVideo({
           isFloating && styles.shown,
           isLarge && styles.large,
           isClosing && styles.closing,
+          roundEvents && styles.withCanvas,
         )}
         aria-hidden={!isFloating}
         tabIndex={isExpanded ? -1 : undefined}
@@ -361,6 +372,16 @@ function FloatingRoundVideo({
         onContextMenu={stopEvent}
       >
         <div ref={surfaceRef} className={styles.surface} />
+        {roundEvents && isFloating && trackKey && (
+          <RoundVideoCanvas
+            events={roundEvents}
+            src={videoElement?.getAttribute('src') || undefined}
+            sourceKey={trackKey}
+            size={CANVAS_SIZE}
+            className={styles.canvas}
+            getVideo={getVideo}
+          />
+        )}
         <div
           ref={seekRef}
           className={styles.progress}
@@ -380,16 +401,27 @@ function FloatingRoundVideo({
           onClick={stopEvent}
         >
           <svg viewBox="0 0 100 100" className={styles.ring}>
-            <circle
-              ref={progressRef}
-              className={styles.progressCircle}
-              cx={PROGRESS_CENTER}
-              cy={PROGRESS_CENTER}
-              r={PROGRESS_RADIUS}
-              transform={`rotate(-90, ${PROGRESS_CENTER}, ${PROGRESS_CENTER})`}
-              stroke-dasharray={PROGRESS_CIRCUMFERENCE}
-              stroke-dashoffset={PROGRESS_CIRCUMFERENCE}
-            />
+            {ringPath ? (
+              <path
+                ref={ringRef}
+                className={styles.progressCircle}
+                d={ringPath}
+                pathLength={PROGRESS_CIRCUMFERENCE}
+                stroke-dasharray={PROGRESS_CIRCUMFERENCE}
+                stroke-dashoffset={PROGRESS_CIRCUMFERENCE}
+              />
+            ) : (
+              <circle
+                ref={progressRef}
+                className={styles.progressCircle}
+                cx={PROGRESS_CENTER}
+                cy={PROGRESS_CENTER}
+                r={PROGRESS_RADIUS}
+                transform={`rotate(-90, ${PROGRESS_CENTER}, ${PROGRESS_CENTER})`}
+                stroke-dasharray={PROGRESS_CIRCUMFERENCE}
+                stroke-dashoffset={PROGRESS_CIRCUMFERENCE}
+              />
+            )}
             {canSeek && (
               <>
                 <circle className={styles.hitArea} cx={PROGRESS_CENTER} cy={PROGRESS_CENTER} r={PROGRESS_RADIUS} />

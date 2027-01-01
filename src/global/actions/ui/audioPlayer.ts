@@ -90,9 +90,11 @@ addActionHandler('handleAudioPlaybackEnded', (global, actions, payload): ActionR
 
   if (withAutoAdvance) {
     actions.playNextTrack({ isAuto: true, tabId });
-  } else if (selectPlaybackMessage(global, selectPlaybackItem(global, tabId))?.content.video?.isRound) {
-    finishPlayback(global, actions, tabId);
+    return;
   }
+
+  const message = selectPlaybackMessage(global, selectPlaybackItem(global, tabId));
+  if (!message || !hasMessageTtl(message)) finishPlayback(global, actions, tabId);
 });
 
 addActionHandler('playNextTrack', (global, actions, payload): ActionReturnType => {
@@ -324,7 +326,7 @@ function finishOrRestart<T extends GlobalState>(global: T, actions: RequiredGlob
 function finishPlayback<T extends GlobalState>(global: T, actions: RequiredGlobalActions, tabId: number) {
   const source = selectPlaybackSource(global, tabId);
   const message = selectPlaybackMessage(global, selectPlaybackItem(global, tabId));
-  if (message?.content.video?.isRound
+  if (message?.content.video?.isRound || playbackController.getState().mediaType === 'voice'
     || ((source?.type === 'chat' || source?.type === 'globalSearch') && source.mediaType === 'voice')) {
     actions.closeAudioPlayer({ tabId });
     return;
@@ -341,6 +343,9 @@ function requestPendingStep<T extends GlobalState>(
   tabId: number,
 ) {
   const isForward = direction === 'next';
+  // iOS may freeze a page in the background before the answer comes
+  if (isAuto && playbackController.getState().mediaType === 'voice') playbackController.releaseSystemPlayer();
+
   if (selectIsStepEdgeLoaded(global, isForward, tabId)) {
     loadPlaylistWrapTarget(global, actions, isForward, tabId);
   } else {

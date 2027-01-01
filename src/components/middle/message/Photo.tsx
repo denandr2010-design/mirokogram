@@ -12,6 +12,7 @@ import {
 } from '../../../global/helpers';
 import buildClassName from '../../../util/buildClassName';
 import buildStyle from '../../../util/buildStyle';
+import { getIsSpoilerHidden } from '../../../plugins/spoilers';
 import getCustomAppendixBg from './helpers/getCustomAppendixBg';
 
 import useFlag from '../../../hooks/useFlag';
@@ -114,7 +115,7 @@ const Photo = <T,>({
   const [shouldRenderNsfwModal, markRenderNsfwModal, unmarkRenderNsfwModal] = useFlag();
   const [shouldAlwaysShowNsfw, setShouldAlwaysShowNsfw] = useState(false);
 
-  const shouldShowSpoiler = isPaidPreview || photo.isSpoiler || isMediaNsfw;
+  const shouldShowSpoiler = isPaidPreview || getIsSpoilerHidden(photo) || isMediaNsfw;
   const [isSpoilerShown, showSpoiler, hideSpoiler] = useFlag(shouldShowSpoiler);
 
   useEffect(() => {
