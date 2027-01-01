@@ -370,6 +370,17 @@ html.ios-gap {
       }
     }
 
+    // Lies over the list of chats, whose text needs more blur than other glass has
+    &:not(.mg-menuSolid) .main-menu .bubble {
+      background: color-mix(in srgb, var(--color-background-compact-menu) 35%, var(--ios-glass-fill)) !important;
+      backdrop-filter: blur(1.25rem) saturate(160%) !important;
+      box-shadow: var(--ios-glass-rim), var(--ios-glass-shadow) !important;
+    }
+
+    &.no-glass-effect:not(.mg-menuSolid) .main-menu .bubble {
+      background: color-mix(in srgb, var(--color-background) 60%, transparent) !important;
+    }
+
     .MessageContextMenu {
       .bubble {
         min-width: 11rem;
