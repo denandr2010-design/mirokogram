@@ -21,7 +21,7 @@ import safePlay from '../safePlay';
 import { fastRaf } from '../schedulers';
 import { createSignal } from '../signals';
 import {
-  acquire, ensureVideo, peek, pin, reassignKey, release,
+  acquire, ensureVideo, peek, pin, reassignKey, release, unloadSilent,
 } from './mediaPool';
 
 const SEEK_OFFSET = 10;
@@ -212,7 +212,10 @@ export function resume() {
 
 export function stop() {
   const { trackKey } = state;
-  if (!trackKey) return;
+  if (!trackKey) {
+    if (!isSystemPlayerReleased) clearMediaSession();
+    return;
+  }
 
   resetElement(trackKey);
   unloadElement(trackKey);
@@ -230,10 +233,12 @@ export function stop() {
 /** Takes the finished track out of the system player until it plays again */
 export function releaseSystemPlayer() {
   isSystemPlayerReleased = true;
-  clearMediaSession();
+  // iOS keeps its player for any track that has played and is still loaded. Finished music can be resumed.
+  unloadSilent(state.mediaType === 'audio' ? state.trackKey : undefined);
 
   const { phoneCall, groupCalls } = getGlobal();
-  if (!phoneCall && !groupCalls.activeGroupCallId) releaseAudioSession();
+  const canReleaseSession = !phoneCall && !groupCalls.activeGroupCallId && releaseAudioSession();
+  clearMediaSession(canReleaseSession);
 }
 
 export function finish() {

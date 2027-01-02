@@ -45,7 +45,6 @@ import {
 import { IS_IOS, IS_TOUCH_ENV } from '../../../util/browser/windowEnvironment';
 import buildClassName from '../../../util/buildClassName';
 import * as mediaLoader from '../../../util/mediaLoader';
-import { clearMediaSession } from '../../../util/mediaSession';
 import { getIsFeatureOn } from '../../../plugins/features';
 import { isExternalAudio } from '../../../plugins/music/externalMedia';
 import { REM } from '../../common/helpers/mediaDimensions';
@@ -334,7 +333,6 @@ const AudioPlayer = ({
   useEffectWithPrevDeps(([prevIsPlayerOpen]) => {
     if (prevIsPlayerOpen && !isPlayerOpen) {
       stopPlayback();
-      clearMediaSession();
     }
   }, [isPlayerOpen]);
 
