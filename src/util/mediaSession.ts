@@ -26,7 +26,6 @@ interface MediaMetadataParameters {
 const AUDIO_SESSION_RELEASE_MS = 300;
 
 let audioSessionTimeout: number | undefined;
-let isMicrophoneWatched = false;
 
 const DEFAULT_HANDLERS = {
   play: undefined,
@@ -96,33 +95,9 @@ export function releaseAudioSession() {
   audioSessionTimeout = window.setTimeout(restoreAudioSession, AUDIO_SESSION_RELEASE_MS);
 }
 
-/** Sounds as a part of the page, so iOS shows no player. The price is that the silent mode mutes it */
-export function hideFromSystemPlayer() {
-  const { audioSession } = window.navigator;
-  if (!audioSession) return;
-
-  watchMicrophone();
-  window.clearTimeout(audioSessionTimeout);
-  audioSessionTimeout = undefined;
-  audioSession.type = 'ambient';
-}
-
-// Calls and recordings ask for the microphone in many places, and with `ambient` they would get silence
-function watchMicrophone() {
-  const { mediaDevices } = window.navigator;
-  if (isMicrophoneWatched || !mediaDevices?.getUserMedia) return;
-  isMicrophoneWatched = true;
-
-  const getUserMedia = mediaDevices.getUserMedia.bind(mediaDevices);
-  mediaDevices.getUserMedia = (constraints) => {
-    restoreAudioSession();
-    return getUserMedia(constraints);
-  };
-}
-
 export function restoreAudioSession() {
   const { audioSession } = window.navigator;
-  if (audioSession?.type !== 'ambient') return;
+  if (!audioSession || audioSessionTimeout === undefined) return;
 
   window.clearTimeout(audioSessionTimeout);
   audioSessionTimeout = undefined;
