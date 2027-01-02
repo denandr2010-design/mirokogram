@@ -937,7 +937,13 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
       key: 'ghostRead',
       type: 'switch',
       title: 'Не отмечать прочитанным',
-      description: 'Чаты останутся непрочитанными и у тебя',
+      description: 'Собеседник не увидит, что ты прочитал',
+    },
+    {
+      key: 'ghostReadLocal',
+      type: 'switch',
+      title: 'Убирать метку непрочитанного у себя',
+      description: 'Посмотрел чат, и счётчик пропал, но только на этом устройстве',
     },
     { key: 'ghostTyping', type: 'switch', title: 'Не показывать «печатает»' },
     { key: 'ghostStories', type: 'switch', title: 'Смотреть истории незаметно' },
@@ -1180,7 +1186,7 @@ const DEFAULT_VALUES: Record<string, FeatureValue> = {
   bannersUsers: true, bannersGroups: true, bannersChannels: true, bannersBots: true, bannersBlur: true,
   bannersVibration: true, silentWhileOpen: true, liveWallpaper: true,
   bannerInList: true, othersLooks: true, othersMedia: true, looksGuard: true, mgBadges: true,
-  ghostOffline: true, ghostRead: true, ghostTyping: true, ghostStories: true,
+  ghostOffline: true, ghostRead: true, ghostReadLocal: true, ghostTyping: true, ghostStories: true,
   keepChats: true, saveEdits: true, quoteDeleted: true, messageFilters: true, menuHideSender: true,
 };
 

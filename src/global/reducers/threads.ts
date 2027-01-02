@@ -6,6 +6,7 @@ import { MAIN_THREAD_ID } from '../../api/types';
 import { areDeepEqual } from '../../util/areDeepEqual';
 import { getCurrentTabId } from '../../util/establishMultitabRole';
 import { omit, pick } from '../../util/iteratees';
+import { applyLocalRead } from '../../plugins/localReads';
 import { selectChatMessage, selectTabState } from '../selectors';
 import { selectThread, selectThreadIdFromMessage, selectThreadInfo, selectThreadReadState } from '../selectors/threads';
 import { updateMessageStore } from './messages';
@@ -92,7 +93,7 @@ export function updateThreadReadState<T extends GlobalState>(
 
   const updated: ThreadReadState = {
     ...currentThread.readState,
-    ...threadUpdate,
+    ...applyLocalRead(global.currentUserId, chatId, threadId, threadUpdate),
   };
 
   return updateMessageStore(global, chatId, {
