@@ -1,19 +1,30 @@
-import type { ApiRoundVideoEvent } from '../../api/types';
-import type { RoundVideoShapeChange } from './timeline';
+import type { ApiRoundVideoEvent, ApiRoundVideoShape } from '../../api/types';
 
-// The server may drop the shape of a round video, so it is also cut out of the picture. Its changes are noted at the
-// end of the file, in a box that players skip.
+// The server may drop the shape of a round video, so its changes are also noted at the end of the file, in a box that
+// players skip. Other apps show a circle then.
 
 const BOX_TYPE = 'free';
 const BOX_HEADER_SIZE = 8;
-const MARK = 'mirokogram-shapes:';
+const MARK = 'mirokogram-round:';
+// Some files have the shape cut out of the picture too
+const CUT_MARK = 'mirokogram-shapes:';
 const MAX_NOTE_SIZE = 16 * 1024;
 /** Times in the note are in milliseconds */
-export const CUT_SHAPES_TIMESCALE = 1000;
+export const SHAPE_NOTE_TIMESCALE = 1000;
 
-const requestByUrl = new Map<string, Promise<ApiRoundVideoEvent[] | undefined>>();
+export type RoundVideoShapeChange = {
+  shape: ApiRoundVideoShape;
+  elapsedMs: number;
+};
 
-export function addCutShapes(blob: Blob, changes: RoundVideoShapeChange[]) {
+export type RoundVideoShapeNote = {
+  events: ApiRoundVideoEvent[];
+  areShapesCut?: boolean;
+};
+
+const requestByUrl = new Map<string, Promise<RoundVideoShapeNote | undefined>>();
+
+export function addShapeNote(blob: Blob, changes: RoundVideoShapeChange[]) {
   const note = new TextEncoder().encode(
     MARK + JSON.stringify(changes.map(({ shape, elapsedMs }) => [shape, Math.round(elapsedMs)])),
   );
@@ -25,10 +36,10 @@ export function addCutShapes(blob: Blob, changes: RoundVideoShapeChange[]) {
   return new Blob([blob, header, note], { type: blob.type });
 }
 
-export function fetchCutShapes(url: string, size?: number) {
+export function fetchShapeNote(url: string, size?: number) {
   let request = requestByUrl.get(url);
   if (!request) {
-    request = fetchTail(url, size).then(parseCutShapes).catch(() => {
+    request = fetchTail(url, size).then(parseShapeNote).catch(() => {
       requestByUrl.delete(url);
       return undefined;
     });
@@ -50,11 +61,11 @@ async function fetchTail(url: string, size?: number) {
 }
 
 /** The file may come from anyone */
-export function parseCutShapes(tail: string): ApiRoundVideoEvent[] | undefined {
-  const start = tail.lastIndexOf(MARK);
-  if (start < 0) return undefined;
+export function parseShapeNote(tail: string): RoundVideoShapeNote | undefined {
+  const mark = [MARK, CUT_MARK].find((option) => tail.includes(option));
+  if (!mark) return undefined;
 
-  const changes = JSON.parse(tail.slice(start + MARK.length)) as unknown;
+  const changes = JSON.parse(tail.slice(tail.lastIndexOf(mark) + mark.length)) as unknown;
   if (!Array.isArray(changes)) return undefined;
 
   const events = changes.map((change): ApiRoundVideoEvent | undefined => {
@@ -66,5 +77,5 @@ export function parseCutShapes(tail: string): ApiRoundVideoEvent[] | undefined {
     };
   }).filter(Boolean);
 
-  return events.length ? events : undefined;
+  return events.length ? { events, areShapesCut: mark === CUT_MARK } : undefined;
 }

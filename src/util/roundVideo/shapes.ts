@@ -20,8 +20,8 @@ const HEART_CURVES: [number, number][][] = [
   [[0.24, 0.98], [0.13, 1.05], [0.07, 1.06], [0, 1.06]],
 ];
 
-// What is around a cut shape must not show at the edge in apps that cut it once more
-export const CUT_MARGIN = 1.015;
+// Only for files with the shape cut out of the picture, which the recorder doesn't make
+const CUT_MARGIN = 1.015;
 // Other apps cut the edge of the circle off, and a shape has to stay away from it
 const CUT_INSET = 0.08;
 const CUT_INSET_REACH = 0.05;

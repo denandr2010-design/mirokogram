@@ -4,7 +4,7 @@ import type { ApiRoundVideoEvent } from '../../api/types';
 
 import buildClassName from '../../util/buildClassName';
 import requestVideoFrame from '../../util/requestVideoFrame';
-import { CUT_SHAPES_TIMESCALE } from '../../util/roundVideo/cutShapes';
+import { SHAPE_NOTE_TIMESCALE } from '../../util/roundVideo/shapeNote';
 import { forEachOutlinePoint, getCutShapeScale, getShapeReach } from '../../util/roundVideo/shapes';
 import {
   buildRoundVideoTimeline, getIsTimelineStatic, getRoundVideoLayers, type RoundVideoTimeline,
@@ -19,6 +19,8 @@ type OwnProps = {
   // The element changes together with it
   sourceKey: string;
   size: number;
+  // The events are from the file, and not from the message
+  areShapesNoted?: boolean;
   // The picture has the shapes too, and nothing around them
   areShapesCut?: boolean;
   className?: string;
@@ -37,6 +39,7 @@ const RoundVideoCanvas = ({
   src,
   sourceKey,
   size,
+  areShapesNoted,
   areShapesCut,
   className,
   getVideo,
@@ -45,7 +48,7 @@ const RoundVideoCanvas = ({
   const [timescale, setTimescale] = useState<number | undefined>();
 
   useEffect(() => {
-    if (!src || areShapesCut || getIsTimelineStatic(events)) return undefined;
+    if (!src || areShapesNoted || getIsTimelineStatic(events)) return undefined;
 
     let isCancelled = false;
     void fetchVideoTimescale(src).then((newTimescale) => {
@@ -55,7 +58,7 @@ const RoundVideoCanvas = ({
     return () => {
       isCancelled = true;
     };
-  }, [areShapesCut, events, src]);
+  }, [areShapesNoted, events, src]);
 
   useEffect(() => {
     const video = getVideo();
@@ -69,7 +72,7 @@ const RoundVideoCanvas = ({
       if (!videoWidth || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
 
       timeline ||= buildRoundVideoTimeline(
-        events, videoWidth, videoHeight, areShapesCut ? CUT_SHAPES_TIMESCALE : timescale,
+        events, videoWidth, videoHeight, areShapesNoted ? SHAPE_NOTE_TIMESCALE : timescale,
       );
       drawLayers(ref.current!, video, timeline, areShapesCut);
     };
@@ -86,7 +89,7 @@ const RoundVideoCanvas = ({
       cancelFrame?.();
       REDRAW_EVENTS.forEach((name) => video.removeEventListener(name, draw));
     };
-  }, [areShapesCut, events, getVideo, sourceKey, src, timescale]);
+  }, [areShapesCut, areShapesNoted, events, getVideo, sourceKey, src, timescale]);
 
   const fullSize = Math.round(size * CANVAS_REACH);
 

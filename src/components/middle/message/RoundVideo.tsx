@@ -212,7 +212,7 @@ const RoundVideo = ({
   const isPlayedHere = isCurrent && !isDetached;
   const getShownPlayer = useLastCallback(() => (isPlayedHere ? getPlayer() : playerRef.current));
 
-  const { roundEvents, areShapesCut } = useRoundVideoShapes(video, fullMediaData);
+  const { roundEvents, areShapesNoted, areShapesCut } = useRoundVideoShapes(video, fullMediaData);
   const ringPath = useMemo(
     () => getRingPath(roundEvents, PROGRESS_CENTER, (PROGRESS_CENTER - PROGRESS_MARGIN) * 2), [roundEvents],
   );
@@ -517,6 +517,7 @@ const RoundVideo = ({
           src={fullMediaData}
           sourceKey={isPlayedHere ? 'player' : 'preview'}
           size={CANVAS_SIZE}
+          areShapesNoted={areShapesNoted}
           areShapesCut={areShapesCut}
           getVideo={getShownPlayer}
         />
