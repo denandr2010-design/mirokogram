@@ -56,6 +56,7 @@ import { initPluginHost } from '../../plugins/pluginHost';
 import { initPresence } from '../../plugins/presence';
 import { initProfileLook } from '../../plugins/profileLook';
 import { initQuickOpen } from '../../plugins/quickOpen';
+import { initQuickPress } from '../../plugins/quickPress';
 import { initRestartLog } from '../../plugins/restartLog';
 import { followSystemLanguage } from '../../plugins/systemLanguage';
 import { REM } from '../common/helpers/mediaDimensions';
@@ -187,6 +188,7 @@ type StateProps = {
 const APP_OUTDATED_TIMEOUT_MS = 5 * 60 * 1000; // 5 min
 const EXTRA_BUNDLE_LOADING_DELAY_MS = 2000;
 const CALL_BUNDLE_LOADING_DELAY_MS = 5000; // 5 sec
+const OTHER_BUNDLES_LOADING_DELAY_MS = 8000;
 // Early enough to be ready before the first chat opens: parsing it during the slide makes the slide stutter
 const EDITOR_BUNDLE_LOADING_DELAY_MS = 1500;
 // The own profile opens from the settings without a slide of the middle column
@@ -336,6 +338,7 @@ const Main = ({
     initSharedLooks();
     initTypingEffects();
     initQuickOpen();
+    initQuickPress();
     initWave();
     handleNativeMain();
     followSystemLanguage();
@@ -352,6 +355,14 @@ const Main = ({
   useTimeout(() => {
     void loadBundle(Bundles.Calls);
   }, CALL_BUNDLE_LOADING_DELAY_MS);
+
+  // Without them the first opening of a window waits for its code
+  useTimeout(() => {
+    onFullyIdle(() => {
+      void loadBundle(Bundles.Stars);
+      void loadBundle(Bundles.Stories);
+    });
+  }, OTHER_BUNDLES_LOADING_DELAY_MS);
 
   useTimeout(() => {
     onFullyIdle(() => {
@@ -609,7 +620,8 @@ const Main = ({
       };
       // Frames don't come in a hidden tab
       holdTimeoutRef.current = window.setTimeout(release, IOS_HOLD_TIMEOUT_MS);
-      requestAnimationFrame(() => requestAnimationFrame(release));
+      // The list is already built when the user comes back to it
+      requestAnimationFrame(isLeftColumnOpen ? release : () => requestAnimationFrame(release));
     }
 
     const endHeavyAnimation = beginHeavyAnimation();

@@ -66,31 +66,31 @@ body.mg-motion:not(.no-page-transitions) {
 
   .Menu .bubble.open,
   .MessageContextMenu .bubble.open {
-    transition: opacity 0.16s ease-out, transform 0.32s $spring !important;
+    transition: opacity 0.08s ease-out, transform 0.22s $spring !important;
   }
 
   .Menu .bubble.open .MenuItem {
-    animation: mg-rise 0.3s $settle backwards;
+    animation: mg-rise 0.18s $settle backwards;
 
     @for $i from 1 through $row-count {
       &:nth-child(#{$i}) {
-        animation-delay: #{$i * 0.018}s;
+        animation-delay: #{$i * 0.005}s;
       }
     }
   }
 
   .ReactionSelector__reactions > * {
-    animation: mg-pop 0.35s $spring backwards;
+    animation: mg-pop 0.22s $spring backwards;
 
     @for $i from 1 through 8 {
       &:nth-child(#{$i}) {
-        animation-delay: #{0.04 + $i * 0.025}s;
+        animation-delay: #{$i * 0.01}s;
       }
     }
   }
 
   .Modal.open .modal-dialog {
-    animation: mg-dialog 0.38s $spring;
+    animation: mg-dialog 0.24s $spring;
   }
 
   .Notification-container {
@@ -112,11 +112,11 @@ body.mg-motion:not(.no-page-transitions) {
   // Settings come in one after another
 
   .settings-content > * {
-    animation: mg-rise 0.4s $settle backwards;
+    animation: mg-rise 0.2s $settle backwards;
 
     @for $i from 1 through 8 {
       &:nth-child(#{$i}) {
-        animation-delay: #{$i * 0.025}s;
+        animation-delay: #{$i * 0.008}s;
       }
     }
   }
