@@ -20,6 +20,9 @@ const HEART_CURVES: [number, number][][] = [
   [[0.24, 0.98], [0.13, 1.05], [0.07, 1.06], [0, 1.06]],
 ];
 
+// What is around a cut shape must not show at the edge in apps that cut it once more
+export const CUT_MARGIN = 1.015;
+
 /** No shape reaches further from the center than this, 1 is the circle */
 export const MAX_SHAPE_REACH = 1.1;
 
@@ -70,6 +73,11 @@ export function getShapeReach(radii: ShapeRadii) {
     const angle = i / SAMPLES * FULL_TURN;
     return radius * Math.max(Math.abs(Math.cos(angle)), Math.abs(Math.sin(angle)));
   }));
+}
+
+/** The size of a shape that is cut out of the picture itself and has to stay inside the circle */
+export function getCutShapeScale(radii: ShapeRadii) {
+  return 1 / Math.max(1, ...radii.map((radius) => radius * CUT_MARGIN));
 }
 
 /** A line under the shape that repeats its bottom, from left to right */

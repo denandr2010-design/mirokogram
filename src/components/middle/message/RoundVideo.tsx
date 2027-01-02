@@ -32,6 +32,7 @@ import stopEvent from '../../../util/stopEvent';
 import { ROUND_VIDEO_DIMENSIONS_PX } from '../../common/helpers/mediaDimensions';
 
 import useSelector from '../../../hooks/data/useSelector';
+import useRoundVideoShapes from '../../../hooks/media/useRoundVideoShapes';
 import useThumbnail from '../../../hooks/media/useThumbnail';
 import { useThrottledSignal } from '../../../hooks/useAsyncResolvers';
 import useAudioPlayback from '../../../hooks/useAudioPlayback';
@@ -211,7 +212,7 @@ const RoundVideo = ({
   const isPlayedHere = isCurrent && !isDetached;
   const getShownPlayer = useLastCallback(() => (isPlayedHere ? getPlayer() : playerRef.current));
 
-  const { roundEvents } = video;
+  const { roundEvents, areShapesCut } = useRoundVideoShapes(video, fullMediaData);
   const ringPath = useMemo(
     () => getRingPath(roundEvents, PROGRESS_CENTER, (PROGRESS_CENTER - PROGRESS_MARGIN) * 2), [roundEvents],
   );
@@ -516,6 +517,7 @@ const RoundVideo = ({
           src={fullMediaData}
           sourceKey={isPlayedHere ? 'player' : 'preview'}
           size={CANVAS_SIZE}
+          areShapesCut={areShapesCut}
           getVideo={getShownPlayer}
         />
       )}

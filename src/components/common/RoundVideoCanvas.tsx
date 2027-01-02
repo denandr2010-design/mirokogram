@@ -4,7 +4,8 @@ import type { ApiRoundVideoEvent } from '../../api/types';
 
 import buildClassName from '../../util/buildClassName';
 import requestVideoFrame from '../../util/requestVideoFrame';
-import { forEachOutlinePoint, getShapeReach } from '../../util/roundVideo/shapes';
+import { CUT_SHAPES_TIMESCALE } from '../../util/roundVideo/cutShapes';
+import { forEachOutlinePoint, getCutShapeScale, getShapeReach } from '../../util/roundVideo/shapes';
 import {
   buildRoundVideoTimeline, getIsTimelineStatic, getRoundVideoLayers, type RoundVideoTimeline,
 } from '../../util/roundVideo/timeline';
@@ -18,6 +19,8 @@ type OwnProps = {
   // The element changes together with it
   sourceKey: string;
   size: number;
+  // The picture has the shapes too, and nothing around them
+  areShapesCut?: boolean;
   className?: string;
   getVideo: () => HTMLVideoElement | undefined;
 };
@@ -34,6 +37,7 @@ const RoundVideoCanvas = ({
   src,
   sourceKey,
   size,
+  areShapesCut,
   className,
   getVideo,
 }: OwnProps) => {
@@ -41,7 +45,7 @@ const RoundVideoCanvas = ({
   const [timescale, setTimescale] = useState<number | undefined>();
 
   useEffect(() => {
-    if (!src || getIsTimelineStatic(events)) return undefined;
+    if (!src || areShapesCut || getIsTimelineStatic(events)) return undefined;
 
     let isCancelled = false;
     void fetchVideoTimescale(src).then((newTimescale) => {
@@ -51,7 +55,7 @@ const RoundVideoCanvas = ({
     return () => {
       isCancelled = true;
     };
-  }, [events, src]);
+  }, [areShapesCut, events, src]);
 
   useEffect(() => {
     const video = getVideo();
@@ -64,8 +68,10 @@ const RoundVideoCanvas = ({
       const { videoWidth, videoHeight } = video;
       if (!videoWidth || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
 
-      timeline ||= buildRoundVideoTimeline(events, videoWidth, videoHeight, timescale);
-      drawLayers(ref.current!, video, timeline);
+      timeline ||= buildRoundVideoTimeline(
+        events, videoWidth, videoHeight, areShapesCut ? CUT_SHAPES_TIMESCALE : timescale,
+      );
+      drawLayers(ref.current!, video, timeline, areShapesCut);
     };
 
     const drawNext = () => {
@@ -80,14 +86,16 @@ const RoundVideoCanvas = ({
       cancelFrame?.();
       REDRAW_EVENTS.forEach((name) => video.removeEventListener(name, draw));
     };
-  }, [events, getVideo, sourceKey, src, timescale]);
+  }, [areShapesCut, events, getVideo, sourceKey, src, timescale]);
 
   const fullSize = Math.round(size * CANVAS_REACH);
 
   return <canvas ref={ref} className={buildClassName(styles.root, className)} width={fullSize} height={fullSize} />;
 };
 
-function drawLayers(canvas: HTMLCanvasElement, video: HTMLVideoElement, timeline: RoundVideoTimeline) {
+function drawLayers(
+  canvas: HTMLCanvasElement, video: HTMLVideoElement, timeline: RoundVideoTimeline, areShapesCut?: boolean,
+) {
   const ctx = canvas.getContext('2d')!;
   const side = canvas.width / CANVAS_REACH;
   const offset = (canvas.width - side) / 2;
@@ -99,7 +107,7 @@ function drawLayers(canvas: HTMLCanvasElement, video: HTMLVideoElement, timeline
     const size = place.size * side;
     const centerX = offset + place.x * side;
     const centerY = offset + place.y * side;
-    const pictureSize = size * getShapeReach(radii);
+    const pictureSize = areShapesCut ? size / getCutShapeScale(radii) : size * getShapeReach(radii);
 
     ctx.save();
     ctx.beginPath();

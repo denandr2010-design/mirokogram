@@ -1127,9 +1127,9 @@ const Composer = ({
     changeVideoShape,
     toggleVideoLight,
     flipVideoCamera,
-    isVideoDual,
-    videoWindowPicture,
-    toggleVideoDual,
+    videoZoom,
+    videoPictureZoom,
+    changeVideoZoom,
     isVideoRecordingStarting,
     isVideoRecordingReady,
     isVideoRecordingPaused,
@@ -3916,10 +3916,10 @@ const Composer = ({
               getProgress={getProgress}
               getPlaybackEl={renderedVideoRecording?.getPlaybackEl}
               onShapeChange={changeVideoShape}
-              isDual={isVideoDual}
-              windowPicture={videoWindowPicture}
+              zoom={videoZoom}
+              pictureZoom={videoPictureZoom}
+              onZoomChange={changeVideoZoom}
               onFlip={flipVideoCamera}
-              onDualToggle={toggleVideoDual}
               onLightToggle={toggleVideoLight}
               onPause={pauseRecordingVideo}
             />
