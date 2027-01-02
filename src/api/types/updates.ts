@@ -623,6 +623,10 @@ export type ApiUpdateMessageImage = {
   dataUri: string;
 };
 
+export type ApiUpdateRoundVideoShapeLost = {
+  '@type': 'updateRoundVideoShapeLost';
+};
+
 export type ApiUpdateError = {
   '@type': 'error';
   error: ApiError;
@@ -1154,6 +1158,7 @@ export type ApiUpdate = (
   | ApiUpdateUserAlreadyAuthorized |
   ApiUpdateAvatar | ApiUpdateMessageImage | ApiUpdateDraftMessage | ApiUpdateAiChatStyle |
   ApiUpdateScheduledMessageSendFailed |
+  ApiUpdateRoundVideoShapeLost |
   ApiUpdateError | ApiUpdateResetContacts | ApiUpdateStartEmojiInteraction | ApiUpdateThreadReadState |
   ApiUpdateFavoriteStickers | ApiUpdateStickerSet | ApiUpdateStickerSets | ApiUpdateStickerSetsOrder |
   ApiUpdateRecentStickers | ApiUpdateSavedGifs | ApiUpdateNewScheduledMessage | ApiUpdateMoveStickerSetToTop |

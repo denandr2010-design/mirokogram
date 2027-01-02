@@ -6,6 +6,11 @@ export type RoundVideoCamera = {
   hasTorch: boolean;
 };
 
+export type FlippedCamera = {
+  stream: MediaStream;
+  windowPicture?: HTMLCanvasElement;
+};
+
 export type Result = {
   blob: Blob;
   duration: number;
@@ -31,8 +36,9 @@ export type ActiveVideoRecording = {
   setShape: (shape: ApiRoundVideoShape) => void;
   setTorch: (isOn: boolean) => void;
   getCamera: () => Promise<RoundVideoCamera>;
-  // Gives the stream of the other camera
-  flipCamera: () => Promise<MediaStream | undefined>;
+  // With a window the last frame of the camera stays in it. Browsers of phones don't run two cameras at once.
+  flipCamera: (withWindow?: boolean) => Promise<FlippedCamera | undefined>;
+  hideWindow: () => void;
 };
 
 export type VideoRecorderEngine = {

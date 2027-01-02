@@ -10,7 +10,7 @@ import type {
   ApiVideo,
 } from '../../types';
 
-import { pick } from '../../../util/iteratees';
+import { compact, pick } from '../../../util/iteratees';
 import localDb from '../localDb';
 
 export function buildInputDocument(media: ApiAudio | ApiSticker | ApiVideo | ApiDocument) {
@@ -45,14 +45,37 @@ export function buildInputPhoto(photo: ApiPhoto) {
 
 export function buildVideoDisplayMetadata(events: ApiRoundVideoEvent[]) {
   return new GramJs.VideoMessageDisplayMetadata({
-    events: events.filter((event) => event.type === 'shape').map(({ pts, isInstant, shape }) => (
-      new GramJs.VideoMessageTrackEvent({
-        pts: BigInt(pts),
-        instant: isInstant || undefined,
-        data: new GramJs.VideoMessageTrackEventDataShape({ shape: buildVideoShape(shape) }),
-      })
-    )),
+    events: compact(events.map((event) => {
+      const data = buildVideoTrackEventData(event);
+      return data && new GramJs.VideoMessageTrackEvent({
+        pts: BigInt(event.pts),
+        instant: event.isInstant || undefined,
+        data,
+      });
+    })),
   });
+}
+
+/** Only for the events that the recorder makes */
+function buildVideoTrackEventData(event: ApiRoundVideoEvent) {
+  if (event.type === 'shape') {
+    return new GramJs.VideoMessageTrackEventDataShape({ shape: buildVideoShape(event.shape) });
+  }
+
+  if (event.type === 'tracks') {
+    const {
+      x, y, width: w, height: h,
+    } = event.primary;
+    return new GramJs.VideoMessageTrackEventDataTrackMap({
+      primary: new GramJs.VideoMessageMappedTrack({
+        rect: new GramJs.Rect({
+          x, y, w, h,
+        }),
+      }),
+    });
+  }
+
+  return undefined;
 }
 
 function buildVideoShape(shape: ApiRoundVideoShape) {

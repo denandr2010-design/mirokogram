@@ -30,6 +30,8 @@ const useVideoRecording = () => {
   const [videoShape, setVideoShape] = useState<ApiRoundVideoShape>(lastShape);
   const [videoCamera, setVideoCamera] = useState<RoundVideoCamera | undefined>();
   const [isVideoLightOn, setIsVideoLightOn] = useState(false);
+  const [isVideoDual, setIsVideoDual] = useState(false);
+  const [videoWindowPicture, setVideoWindowPicture] = useState<HTMLCanvasElement | undefined>();
 
   const activeRecordingRef = useRef<videoRecording.ActiveVideoRecording>();
   const resultPromiseRef = useRef<Promise<videoRecording.Result>>();
@@ -48,6 +50,8 @@ const useVideoRecording = () => {
     setIsRecordingFinished(false);
     setVideoCamera(undefined);
     setIsVideoLightOn(false);
+    setIsVideoDual(false);
+    setVideoWindowPicture(undefined);
   });
 
   const finishRecordingVideo = useLastCallback(() => {
@@ -143,15 +147,16 @@ const useVideoRecording = () => {
     setIsVideoLightOn(!isVideoLightOn);
   });
 
-  const flipVideoCamera = useLastCallback(async () => {
+  const turnCamera = useLastCallback(async (withWindow: boolean) => {
     const recording = activeRecordingRef.current;
     if (!recording || !isVideoRecordingReady || resultPromiseRef.current) return;
 
     try {
-      const stream = await recording.flipCamera();
-      if (!stream || activeRecordingRef.current !== recording) return;
+      const flipped = await recording.flipCamera(withWindow);
+      if (!flipped || activeRecordingRef.current !== recording) return;
 
-      setPreviewStream(stream);
+      setPreviewStream(flipped.stream);
+      setVideoWindowPicture(flipped.windowPicture);
       setIsVideoLightOn(false);
       await updateCamera(recording);
     } catch (err) {
@@ -160,6 +165,21 @@ const useVideoRecording = () => {
       // eslint-disable-next-line no-console
       console.error(err);
     }
+  });
+
+  const flipVideoCamera = useLastCallback(() => turnCamera(isVideoDual));
+
+  const toggleVideoDual = useLastCallback(() => {
+    if (!isVideoRecordingReady) return;
+
+    setIsVideoDual(!isVideoDual);
+    if (!isVideoDual) {
+      void turnCamera(true);
+      return;
+    }
+
+    activeRecordingRef.current?.hideWindow();
+    setVideoWindowPicture(undefined);
   });
 
   const pauseRecordingVideo = useLastCallback(async () => {
@@ -248,6 +268,9 @@ const useVideoRecording = () => {
     changeVideoShape,
     toggleVideoLight,
     flipVideoCamera,
+    isVideoDual,
+    videoWindowPicture,
+    toggleVideoDual,
     isVideoRecordingStarting,
     isVideoRecordingReady,
     isVideoRecordingPaused,

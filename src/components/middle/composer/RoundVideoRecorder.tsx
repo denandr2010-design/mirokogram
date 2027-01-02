@@ -1,6 +1,6 @@
 import type { ElementRef } from '../../../lib/teact/teact';
 import {
-  memo, useEffect, useMemo, useRef, useState,
+  memo, useEffect, useLayoutEffect, useMemo, useRef, useState,
 } from '../../../lib/teact/teact';
 
 import type { ApiRoundVideoShape } from '../../../api/types';
@@ -35,7 +35,10 @@ type OwnProps = {
   getProgress: () => number;
   getPlaybackEl?: () => HTMLVideoElement | undefined;
   onShapeChange: (shape: ApiRoundVideoShape) => void;
+  isDual?: boolean;
+  windowPicture?: HTMLCanvasElement;
   onFlip: NoneToVoidFunction;
+  onDualToggle: NoneToVoidFunction;
   onLightToggle: NoneToVoidFunction;
   onPause: NoneToVoidFunction;
 };
@@ -53,11 +56,12 @@ const POSTER_CAPTURE_PROGRESS = MAX_ROUND_VIDEO_RECORDING_DURATION > POSTER_CAPT
 
 const RoundVideoRecorder = ({
   ref, previewStream, isReady, isPaused, isFrozen, shape, camera, isLightOn, getProgress, getPlaybackEl,
-  onShapeChange, onFlip, onLightToggle, onPause,
+  isDual, windowPicture, onShapeChange, onFlip, onDualToggle, onLightToggle, onPause,
 }: OwnProps) => {
   const videoRef = useRef<HTMLVideoElement>();
   const posterRef = useRef<HTMLCanvasElement>();
   const arcRef = useRef<SVGPathElement>();
+  const windowRef = useRef<HTMLCanvasElement>();
   const playbackLayerRef = useRef<HTMLDivElement>();
   const appendedPlaybackElRef = useRef<HTMLVideoElement>();
   const hasPosterRef = useRef(false);
@@ -69,6 +73,19 @@ const RoundVideoRecorder = ({
     setFlipTimeout(FLIP_LIMIT_MS);
     onFlip();
   });
+  const handleDualToggle = useLastCallback(() => {
+    if (!isDual) setFlipTimeout(FLIP_LIMIT_MS);
+    onDualToggle();
+  });
+
+  useLayoutEffect(() => {
+    const canvas = windowRef.current;
+    if (!canvas || !windowPicture) return;
+
+    canvas.width = windowPicture.width;
+    canvas.height = windowPicture.height;
+    canvas.getContext('2d')!.drawImage(windowPicture, 0, 0);
+  }, [windowPicture]);
 
   useEffect(() => {
     const videoEl = videoRef.current;
@@ -185,6 +202,7 @@ const RoundVideoRecorder = ({
               <Skeleton variant="round" animation="wave" className={styles.waitingSkeleton} />
             </div>
           </div>
+          {windowPicture && !isPaused && !isFrozen && <canvas ref={windowRef} className={styles.window} />}
           <svg className={styles.lines} viewBox={`0 0 ${FULL_SIZE} ${FULL_SIZE}`}>
             <defs>
               <linearGradient id="round-recorder-outline" x1="0" y1="0" x2="1" y2="1">
@@ -211,7 +229,9 @@ const RoundVideoRecorder = ({
           camera={camera}
           isLightOn={isLightOn}
           onShapeChange={onShapeChange}
+          isDual={isDual}
           onFlip={handleFlip}
+          onDualToggle={handleDualToggle}
           onLightToggle={onLightToggle}
           onPause={onPause}
         />
