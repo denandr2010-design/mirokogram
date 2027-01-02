@@ -17,7 +17,9 @@ type OwnProps = {
   camera?: RoundVideoCamera;
   isLightOn?: boolean;
   onShapeChange: (shape: ApiRoundVideoShape) => void;
+  isDual?: boolean;
   onFlip: NoneToVoidFunction;
+  onDualToggle: NoneToVoidFunction;
   onLightToggle: NoneToVoidFunction;
   onPause: NoneToVoidFunction;
 };
@@ -34,7 +36,7 @@ const SHAPES: { shape: ApiRoundVideoShape; title: string; path: string }[] = [
 
 // Everything reacts to the press itself: with another finger on the main button there are no clicks
 const RoundVideoControls = ({
-  isShown, shape, camera, isLightOn, onShapeChange, onFlip, onLightToggle, onPause,
+  isShown, shape, camera, isLightOn, isDual, onShapeChange, onFlip, onDualToggle, onLightToggle, onPause,
 }: OwnProps) => {
   const [areShapesOpen, setAreShapesOpen] = useState(false);
   const [closeDelay, setCloseDelay] = useState<number | undefined>();
@@ -66,7 +68,9 @@ const RoundVideoControls = ({
       {camera && (camera.isFront || camera.hasTorch) && (
         <button
           type="button"
-          className={buildClassName(styles.control, isLightOn && styles.lightOn)}
+          className={buildClassName(
+            styles.control, isLightOn && styles.lightOn, areShapesOpen && styles.controlHidden,
+          )}
           aria-label="Свет"
           aria-pressed={isLightOn}
           onPointerDown={onLightToggle}
@@ -85,6 +89,20 @@ const RoundVideoControls = ({
           >
             <path d="M5 11.5a7 7 0 0 1 12.6-3.7M19 12.5a7 7 0 0 1-12.6 3.7" />
             <path className={styles.filled} d="M2.8 10.6h4.4L5 13.6zM21.2 13.4h-4.4L19 10.4z" />
+          </svg>
+        </button>
+      )}
+      {camera?.canFlip && (
+        <button
+          type="button"
+          className={buildClassName(styles.control, isDual && styles.dualOn)}
+          aria-label="Две камеры"
+          aria-pressed={isDual}
+          onPointerDown={onDualToggle}
+        >
+          <svg viewBox={`0 0 ${ICON_SIZE} ${ICON_SIZE}`} className={styles.controlIcon}>
+            <path d="M12.6 5.1a7.6 7.6 0 1 0 7 7" />
+            <circle cx="17.3" cy="6.9" r="3.1" />
           </svg>
         </button>
       )}

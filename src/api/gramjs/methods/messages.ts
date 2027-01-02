@@ -3056,6 +3056,18 @@ function handleMultipleLocalMessagesUpdate(
   handleGramJsUpdate(update);
 }
 
+/** The server may send a round video back without its shape, and then other apps don't get it either */
+function getIsShapeLost(updates: GramJs.TypeUpdate[]) {
+  return updates.some((update) => {
+    const message = 'message' in update && update.message;
+    const media = message instanceof GramJs.Message && message.media;
+    const document = media instanceof GramJs.MessageMediaDocument && media.document;
+    return document instanceof GramJs.Document && document.attributes.some((attribute) => (
+      attribute instanceof GramJs.DocumentAttributeVideo && attribute.roundMessage && !attribute.displayMetadata
+    ));
+  });
+}
+
 export function handleLocalMessageUpdate(
   localMessage: ApiMessage,
   update: GramJs.TypeUpdates | GramJs.UpdateMessageID,
@@ -3069,6 +3081,10 @@ export function handleLocalMessageUpdate(
     scheduledMessageUpdate = update.updates.find((u): u is GramJs.UpdateNewScheduledMessage => (
       u instanceof GramJs.UpdateNewScheduledMessage
     ));
+  }
+
+  if (localMessage.content.video?.roundEvents && 'updates' in update && getIsShapeLost(update.updates)) {
+    sendApiUpdate({ '@type': 'updateRoundVideoShapeLost' });
   }
 
   if (!messageUpdate) {

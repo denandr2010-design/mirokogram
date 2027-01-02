@@ -26,6 +26,17 @@ const EXPOSURE_SETTLE_MAX_DELTA = 1;
 const EXPOSURE_SETTLE_FRAMES = 4;
 const EXPOSURE_SETTLE_TIMEOUT_MS = 1500;
 const VISIBLE_FRAME_TIMEOUT_MS = 1500;
+// The window of the other camera, in parts of the side. It is a part of the picture, so every app shows it, and has to
+// stay inside every shape. The preview repeats it in `RoundVideoRecorder.module.scss`.
+const WINDOW_X = 0.733;
+const WINDOW_Y = 0.267;
+const WINDOW_RADIUS = 0.155;
+const WINDOW_SHOW_MS = 260;
+const WINDOW_BORDER = 0.006;
+const WINDOW_SHADOW_BLUR = 0.05;
+// Rects of tracks are in tenths of a pixel
+const RECT_SCALE = 10;
+
 const PEAK_TAP_BUFFER_SIZE = 2048;
 const PLAYBACK_DURATION_TIMEOUT_MS = 2000;
 
@@ -41,6 +52,8 @@ export async function start(
 
   let isFront = true;
   let isFlipping = false;
+  let windowPicture: HTMLCanvasElement | undefined;
+  let windowShownAt = 0;
   let shape = initialShape;
   const shapeChanges = [{ shape, elapsedMs: 0 }];
   let rafId: number | undefined;
@@ -146,9 +159,52 @@ export async function start(
     }
   }
 
-  function mirror() {
-    ctx.translate(ROUND_VIDEO_RECORDING_SIZE, 0);
-    ctx.scale(-1, 1);
+  function drawCamera(target: CanvasRenderingContext2D, offsetX: number, offsetY: number, side: number) {
+    target.save();
+    if (isFront) {
+      target.translate(ROUND_VIDEO_RECORDING_SIZE, 0);
+      target.scale(-1, 1);
+    }
+    target.drawImage(
+      videoEl, offsetX, offsetY, side, side, 0, 0, ROUND_VIDEO_RECORDING_SIZE, ROUND_VIDEO_RECORDING_SIZE,
+    );
+    target.restore();
+  }
+
+  function takePicture() {
+    const { videoWidth, videoHeight } = videoEl;
+    if (!videoWidth || !videoHeight) return undefined;
+
+    const picture = document.createElement('canvas');
+    picture.width = ROUND_VIDEO_RECORDING_SIZE;
+    picture.height = ROUND_VIDEO_RECORDING_SIZE;
+    const side = Math.min(videoWidth, videoHeight);
+    drawCamera(picture.getContext('2d')!, (videoWidth - side) / 2, (videoHeight - side) / 2, side);
+    return picture;
+  }
+
+  function drawWindow(picture: HTMLCanvasElement) {
+    const progress = Math.min((performance.now() - windowShownAt) / WINDOW_SHOW_MS, 1);
+    const radius = WINDOW_RADIUS * ROUND_VIDEO_RECORDING_SIZE * (1 - (1 - progress) ** 3);
+    if (radius <= 0) return;
+
+    const x = WINDOW_X * ROUND_VIDEO_RECORDING_SIZE;
+    const y = WINDOW_Y * ROUND_VIDEO_RECORDING_SIZE;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+    ctx.shadowBlur = WINDOW_SHADOW_BLUR * ROUND_VIDEO_RECORDING_SIZE;
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.save();
+    ctx.clip();
+    ctx.drawImage(picture, x - radius, y - radius, radius * 2, radius * 2);
+    ctx.restore();
+    ctx.lineWidth = WINDOW_BORDER * ROUND_VIDEO_RECORDING_SIZE;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+    ctx.stroke();
+    ctx.restore();
   }
 
   async function openCamera(shouldBeFront: boolean) {
@@ -185,12 +241,8 @@ export async function start(
 
       // The camera frames are recorded MIRRORED, exactly as the selfie preview shows them — so the recipient
       // sees the same picture the sender saw. The whole square is recorded, and the viewer cuts the shape out.
-      ctx.save();
-      if (isFront) mirror();
-      ctx.drawImage(
-        videoEl, offsetX, offsetY, side, side, 0, 0, ROUND_VIDEO_RECORDING_SIZE, ROUND_VIDEO_RECORDING_SIZE,
-      );
-      ctx.restore();
+      drawCamera(ctx, offsetX, offsetY, side);
+      if (windowPicture) drawWindow(windowPicture);
     }
 
     const elapsedMs = timekeeper!.getElapsedMs();
@@ -345,21 +397,27 @@ export async function start(
         hasTorch: Boolean(capabilities?.torch),
       };
     },
-    flipCamera: async () => {
+    hideWindow: () => {
+      windowPicture = undefined;
+    },
+    flipCamera: async (withWindow) => {
       if (isStopped || isFlipping) return undefined;
       isFlipping = true;
 
       const wasFront = isFront;
+      const picture = withWindow ? takePicture() : undefined;
       // Phones don't give the other camera while this one is taken
       previewStream.getVideoTracks().forEach((track) => track.stop());
       try {
         await openCamera(!wasFront);
+        windowPicture = picture;
+        windowShownAt = performance.now();
       } catch (err) {
         await openCamera(wasFront);
       } finally {
         isFlipping = false;
       }
-      return isStopped ? undefined : previewStream;
+      return isStopped ? undefined : { stream: previewStream, windowPicture };
     },
   };
 }
@@ -371,12 +429,25 @@ async function buildRoundEvents(
 
   const timescale = shapeChanges.some(({ elapsedMs }) => elapsedMs > 0)
     ? readVideoTimescale(await blob.arrayBuffer()) : undefined;
-  return shapeChanges.filter(({ elapsedMs }) => !elapsedMs || timescale).map(({ shape, elapsedMs }) => ({
-    type: 'shape',
-    shape,
-    pts: Math.round(elapsedMs / 1000 * (timescale || 0)),
-    isInstant: !elapsedMs || undefined,
-  }));
+  const side = ROUND_VIDEO_RECORDING_SIZE * RECT_SCALE;
+  const events: ApiRoundVideoEvent[] = [{
+    // Mobile apps always have it before the shape
+    type: 'tracks',
+    primary: {
+      x: 0, y: 0, width: side, height: side,
+    },
+    pts: 0,
+    isInstant: true,
+  }];
+  shapeChanges.filter(({ elapsedMs }) => !elapsedMs || timescale).forEach(({ shape, elapsedMs }) => {
+    events.push({
+      type: 'shape',
+      shape,
+      pts: Math.round(elapsedMs / 1000 * (timescale || 0)),
+      isInstant: !elapsedMs || undefined,
+    });
+  });
+  return events;
 }
 
 async function resolveMediaDuration(media: HTMLVideoElement) {

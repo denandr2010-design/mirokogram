@@ -734,6 +734,14 @@ addActionHandler('apiUpdate', (global, actions, update): ActionReturnType => {
       break;
     }
 
+    case 'updateRoundVideoShapeLost': {
+      actions.showNotification({
+        message: 'Телеграм не сохранил форму кружка: в других приложениях он будет круглым',
+        tabId: getCurrentTabId(),
+      });
+      break;
+    }
+
     case 'updateVideoProcessingPending': {
       const {
         chatId, localId, newScheduledMessageId,
