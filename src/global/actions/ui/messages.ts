@@ -20,6 +20,7 @@ import { getCurrentTabId } from '../../../util/establishMultitabRole';
 import { compact } from '../../../util/iteratees';
 import { clearMediaSession } from '../../../util/mediaSession';
 import { Bundles, loadBundle } from '../../../util/moduleLoader';
+import { getIsPresenceHidden } from '../../../plugins/presence';
 import {
   getMediaFilename,
   getMediaFormat,
@@ -632,7 +633,9 @@ addActionHandler('scrollMessageListToBottom', (global, actions, payload): Action
       global = getGlobal();
       if (!getIsBottomFocused(global, chatId, tabId)) return;
       global = updateFocusedMessage(global, undefined, tabId);
-      global = updateThreadReadState(global, chatId, threadId, { unreadCount: 0 });
+      if (!getIsPresenceHidden('noRead')) {
+        global = updateThreadReadState(global, chatId, threadId, { unreadCount: 0 });
+      }
       setGlobal(global);
     }, delay);
   };

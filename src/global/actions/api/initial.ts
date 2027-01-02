@@ -47,6 +47,7 @@ import {
 } from '../../../api/gramjs';
 import { clearDeletedMessages } from '../../../plugins/deletedMessages';
 import { clearChatCopies } from '../../../plugins/keptChats';
+import { forgetLocalReads } from '../../../plugins/localReads';
 import { forgetAccountEdits } from '../../../plugins/messageEdits';
 import { removeGlobalFromCache, removeSharedStateFromCache } from '../../cache';
 import {
@@ -276,6 +277,7 @@ addActionHandler('reset', async (global, actions): Promise<void> => {
     void clearChatCopies(global.currentUserId).catch(() => undefined);
     void clearDeletedMessages(global.currentUserId).catch(() => undefined);
     void forgetAccountEdits(global.currentUserId).catch(() => undefined);
+    forgetLocalReads(global.currentUserId);
   }
   cancelAllStoryUploads();
   global = { ...global, messageWidgetStorage: {}, botProfileWidgetStorage: {} };

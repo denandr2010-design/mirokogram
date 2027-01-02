@@ -75,6 +75,7 @@ import { parseTranslationCacheKey } from '../../../util/keys/translationKey';
 import { getTranslationFn, type RegularLangFnParameters } from '../../../util/localization';
 import { formatStarsAsText } from '../../../util/localization/format';
 import * as mediaLoader from '../../../util/mediaLoader';
+import { closeMessageNotifications } from '../../../util/notifications';
 import { debounce, onTickEnd, rafPromise } from '../../../util/schedulers';
 import { getServerTime } from '../../../util/serverTime';
 import { decodeSpeechAudio } from '../../../util/speech/speechAudio';
@@ -86,6 +87,7 @@ import {
 } from '../../../plugins/deletedMessages';
 import { getIsFeatureOn } from '../../../plugins/features';
 import { markOwnChatDeletion } from '../../../plugins/keptChats';
+import { getIsReadLocally, saveLocalRead } from '../../../plugins/localReads';
 import { applyOutgoingFeatures, prependQuote } from '../../../plugins/messageFeatures';
 import { processOutgoingMessage } from '../../../plugins/pluginHost';
 import { getIsAlwaysSilent } from '../../../plugins/pluginRules';
@@ -1799,14 +1801,17 @@ addActionHandler('markMessageListRead', (global, actions, payload): ActionReturn
     return undefined;
   }
 
+  const isHidden = chatId !== SERVICE_NOTIFICATIONS_USER_ID && getIsPresenceHidden('noRead');
   // The chat stays unread here too, as it does on other devices
-  if (chatId !== SERVICE_NOTIFICATIONS_USER_ID && getIsPresenceHidden('noRead')) return undefined;
+  if (isHidden && !getIsReadLocally()) return undefined;
 
-  runDebouncedForMarkRead(() => {
-    void callApi('markMessageListRead', {
-      chat, threadId, maxId,
+  if (!isHidden) {
+    runDebouncedForMarkRead(() => {
+      void callApi('markMessageListRead', {
+        chat, threadId, maxId,
+      });
     });
-  });
+  }
 
   if (chatId === SERVICE_NOTIFICATIONS_USER_ID) {
     global = {
@@ -1827,9 +1832,20 @@ addActionHandler('markMessageListRead', (global, actions, payload): ActionReturn
     return global;
   }
 
-  const readCount = countSortedIds(viewportIds, minId, maxId);
+  // No counter comes from the server to correct this one, and the viewport may not have all of the messages
+  const lastMessageId = threadId === MAIN_THREAD_ID
+    ? selectChatLastMessageId(global, chatId) : selectThreadInfo(global, chatId, threadId)?.lastMessageId;
+  const isAllReadLocally = isHidden && lastMessageId !== undefined && maxId >= lastMessageId;
+  const readCount = isAllReadLocally ? threadReadState.unreadCount : countSortedIds(viewportIds, minId, maxId);
   if (!readCount) {
     return global;
+  }
+
+  if (isHidden) {
+    saveLocalRead(
+      global.currentUserId!, chatId, threadId, maxId, Math.min(readCount, threadReadState.unreadCount), threadReadState,
+    );
+    closeMessageNotifications({ chatId, lastReadInboxMessageId: maxId });
   }
 
   const newUnreadCount = Math.max(0, (threadReadState.unreadCount || 0) - readCount);
