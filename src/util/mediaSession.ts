@@ -22,11 +22,10 @@ interface MediaMetadataParameters {
   artwork?: MediaImage[];
 }
 
-// Long enough for iOS to take the page out of its player
-const AUDIO_SESSION_RELEASE_MS = 300;
+// Long enough for iOS to take the page out of its player and not to bring it back
+const AUDIO_SESSION_RELEASE_MS = 8000;
 
 let audioSessionTimeout: number | undefined;
-let isMicrophoneWatched = false;
 
 const DEFAULT_HANDLERS = {
   play: undefined,
@@ -93,40 +92,23 @@ export function releaseAudioSession() {
 
   window.clearTimeout(audioSessionTimeout);
   audioSession.type = 'ambient';
+  // Media with sound is heard in the silent mode only with `auto`
+  document.addEventListener('play', handlePlay, true);
   audioSessionTimeout = window.setTimeout(restoreAudioSession, AUDIO_SESSION_RELEASE_MS);
-}
-
-/** Sounds as a part of the page, so iOS shows no player. The price is that the silent mode mutes it */
-export function hideFromSystemPlayer() {
-  const { audioSession } = window.navigator;
-  if (!audioSession) return;
-
-  watchMicrophone();
-  window.clearTimeout(audioSessionTimeout);
-  audioSessionTimeout = undefined;
-  audioSession.type = 'ambient';
-}
-
-// Calls and recordings ask for the microphone in many places, and with `ambient` they would get silence
-function watchMicrophone() {
-  const { mediaDevices } = window.navigator;
-  if (isMicrophoneWatched || !mediaDevices?.getUserMedia) return;
-  isMicrophoneWatched = true;
-
-  const getUserMedia = mediaDevices.getUserMedia.bind(mediaDevices);
-  mediaDevices.getUserMedia = (constraints) => {
-    restoreAudioSession();
-    return getUserMedia(constraints);
-  };
 }
 
 export function restoreAudioSession() {
   const { audioSession } = window.navigator;
-  if (audioSession?.type !== 'ambient') return;
+  if (!audioSession || audioSessionTimeout === undefined) return;
 
   window.clearTimeout(audioSessionTimeout);
   audioSessionTimeout = undefined;
   audioSession.type = 'auto';
+  document.removeEventListener('play', handlePlay, true);
+}
+
+function handlePlay({ target }: Event) {
+  if (target instanceof HTMLMediaElement && !target.muted) restoreAudioSession();
 }
 
 export function setPlaybackState(state: 'none' | 'paused' | 'playing' = 'none') {

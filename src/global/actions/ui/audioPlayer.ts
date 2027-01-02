@@ -1,4 +1,5 @@
 import type { PlaybackItemRef, PlaylistKey } from '../../../types';
+import type { TrackKey } from '../../../util/audioPlayback/mediaPool';
 import type { RequiredGlobalActions } from '../../index';
 import type { ActionReturnType, GlobalState } from '../../types';
 import { MAIN_THREAD_ID } from '../../../api/types';
@@ -19,7 +20,7 @@ import { focusDocumentPictureInPicture } from '../../../util/documentPictureInPi
 import { getCurrentTabId } from '../../../util/establishMultitabRole';
 import { isSearchResultKey, parseSearchResultKey } from '../../../util/keys/searchResultKey';
 import { hasMessageTtl } from '../../helpers/messages';
-import { addActionHandler } from '../../index';
+import { addActionHandler, getGlobal } from '../../index';
 import {
   appendShufflePlaylist,
   clearShuffleStateInAllTabs,
@@ -55,6 +56,10 @@ import {
   selectShuffleState,
 } from '../../selectors/audioPlayer';
 import { selectTabState } from '../../selectors/tabs';
+
+const MAX_STEP_TIME = 1000;
+
+let closingTrackKey: TrackKey | undefined;
 
 addActionHandler('setAudioPlaybackSource', (global, actions, payload): ActionReturnType => {
   const { source, tabId = getCurrentTabId() } = payload;
@@ -95,6 +100,14 @@ addActionHandler('handleAudioPlaybackEnded', (global, actions, payload): ActionR
 
   const message = selectPlaybackMessage(global, selectPlaybackItem(global, tabId));
   if (!message || !hasMessageTtl(message)) finishPlayback(global, actions, tabId);
+});
+
+// The player closes right at the end of the last voice message only when it is already known to be the last
+addActionHandler('preloadNextTrack', (global, actions, payload): ActionReturnType => {
+  const { tabId = getCurrentTabId() } = payload || {};
+  if (selectNextTrackKey(global, tabId) !== undefined || selectIsStepEdgeLoaded(global, true, tabId)) return;
+
+  loadPlaylistEdge(global, actions, true, tabId);
 });
 
 addActionHandler('playNextTrack', (global, actions, payload): ActionReturnType => {
@@ -344,7 +357,8 @@ function requestPendingStep<T extends GlobalState>(
 ) {
   const isForward = direction === 'next';
   // iOS may freeze a page in the background before the answer comes
-  if (isAuto && playbackController.getState().mediaType === 'voice') playbackController.releaseSystemPlayer();
+  const isVoiceEnded = isAuto && playbackController.getState().mediaType === 'voice';
+  if (isVoiceEnded) playbackController.releaseSystemPlayer();
 
   if (selectIsStepEdgeLoaded(global, isForward, tabId)) {
     loadPlaylistWrapTarget(global, actions, isForward, tabId);
@@ -352,9 +366,25 @@ function requestPendingStep<T extends GlobalState>(
     loadPlaylistEdge(global, actions, isForward, tabId);
   }
 
+  const pendingStep = { direction, isAuto };
+  if (isVoiceEnded) closeOnLongStep(actions, playbackController.getState().trackKey, tabId);
+
   return updateTabState(global, {
-    audioPlayer: { ...selectTabState(global, tabId).audioPlayer, pendingStep: { direction, isAuto } },
+    audioPlayer: { ...selectTabState(global, tabId).audioPlayer, pendingStep },
   }, tabId);
+}
+
+// One step may take several requests, and the time is counted from the first one
+function closeOnLongStep(actions: RequiredGlobalActions, trackKey: TrackKey | undefined, tabId: number) {
+  if (closingTrackKey === trackKey) return;
+  closingTrackKey = trackKey;
+
+  window.setTimeout(() => {
+    closingTrackKey = undefined;
+    const { pendingStep } = selectTabState(getGlobal(), tabId)?.audioPlayer || {};
+    if (!pendingStep?.isAuto || playbackController.getState().trackKey !== trackKey) return;
+    actions.settlePendingPlaylistStep({ shouldContinue: false, tabId });
+  }, MAX_STEP_TIME);
 }
 
 function loadPlaylistEdge<T extends GlobalState>(
