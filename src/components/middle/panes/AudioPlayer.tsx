@@ -191,6 +191,7 @@ const AudioPlayer = ({
     openAudioPlaylistModal,
     searchChatMediaMessages,
     settlePendingPlaylistStep,
+    preloadNextTrack,
   } = getActions();
 
   const lang = useLang();
@@ -321,7 +322,8 @@ const AudioPlayer = ({
       mediaType: source.mediaType,
       currentMediaMessageId: message.id,
     });
-  }, [noUi, isSynced, hasPlaylistWindow, message, playbackSource, searchChatMediaMessages]);
+    if (source.mediaType === 'voice') preloadNextTrack();
+  }, [noUi, isSynced, hasPlaylistWindow, message, playbackSource, searchChatMediaMessages, preloadNextTrack]);
 
   useEffect(() => {
     if (timestamp) {

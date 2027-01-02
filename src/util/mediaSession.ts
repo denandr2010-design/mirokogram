@@ -22,8 +22,8 @@ interface MediaMetadataParameters {
   artwork?: MediaImage[];
 }
 
-// Long enough for iOS to take the page out of its player
-const AUDIO_SESSION_RELEASE_MS = 300;
+// Long enough for iOS to take the page out of its player and not to bring it back
+const AUDIO_SESSION_RELEASE_MS = 8000;
 
 let audioSessionTimeout: number | undefined;
 
@@ -92,6 +92,8 @@ export function releaseAudioSession() {
 
   window.clearTimeout(audioSessionTimeout);
   audioSession.type = 'ambient';
+  // Media with sound is heard in the silent mode only with `auto`
+  document.addEventListener('play', handlePlay, true);
   audioSessionTimeout = window.setTimeout(restoreAudioSession, AUDIO_SESSION_RELEASE_MS);
 }
 
@@ -102,6 +104,11 @@ export function restoreAudioSession() {
   window.clearTimeout(audioSessionTimeout);
   audioSessionTimeout = undefined;
   audioSession.type = 'auto';
+  document.removeEventListener('play', handlePlay, true);
+}
+
+function handlePlay({ target }: Event) {
+  if (target instanceof HTMLMediaElement && !target.muted) restoreAudioSession();
 }
 
 export function setPlaybackState(state: 'none' | 'paused' | 'playing' = 'none') {

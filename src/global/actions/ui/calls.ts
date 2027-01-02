@@ -11,6 +11,7 @@ import { copyTextToClipboard } from '../../../util/clipboard';
 import { isUserId } from '../../../util/entities/ids';
 import { getCurrentTabId } from '../../../util/establishMultitabRole';
 import { omit } from '../../../util/iteratees';
+import { restoreAudioSession } from '../../../util/mediaSession';
 import { Bundles, loadBundle } from '../../../util/moduleLoader';
 import requestActionTimeout from '../../../util/requestActionTimeout';
 import safePlay from '../../../util/safePlay';
@@ -72,6 +73,8 @@ export function initializeSoundsForSafari() {
 }
 
 export function initializeSounds() {
+  // A track may have just ended
+  restoreAudioSession();
   if (sounds) {
     return;
   }
@@ -510,6 +513,7 @@ function createAudioElement() {
 
 // Safari lets an element play later only if `play()` was first called on it from a user gesture
 function wakePhoneCallAudioElement() {
+  restoreAudioSession();
   safePlay(getPhoneCallAudioElement());
 }
 

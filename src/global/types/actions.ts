@@ -2511,6 +2511,7 @@ export interface ActionPayloads {
     timestamp?: number;
   } & WithTabId;
   closeAudioPlayer: WithTabId | undefined;
+  preloadNextTrack: WithTabId | undefined;
   handleAudioPlaybackEnded: {
     withAutoAdvance?: boolean;
   } & WithTabId;
