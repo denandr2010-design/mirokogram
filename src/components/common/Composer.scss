@@ -178,6 +178,20 @@
       transition: box-shadow 0.1s;
     }
 
+    &.video-recording {
+      z-index: 4;
+      transform: scale(1.4);
+
+      color: #fff !important;
+
+      background-color: var(--color-primary) !important;
+      box-shadow:
+        0 0 0 0.25rem color-mix(in srgb, var(--color-primary) 40%, transparent),
+        0 0 0 0.5rem color-mix(in srgb, var(--color-primary) 20%, transparent) !important;
+
+      transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s;
+    }
+
     &.held {
       z-index: 4;
       transform: scale(1.5);
@@ -269,15 +283,42 @@
     width: 100vw;
     height: calc(100vh + 6rem);
 
-    background: rgba(0, 0, 0, 0.35);
-    backdrop-filter: blur(1.5rem);
+    overflow: hidden;
 
-    transition: background-color 0.2s ease;
+    background: rgba(18, 18, 20, 0.6);
+    backdrop-filter: blur(3rem) saturate(1.5);
 
     animation: 0.25s ease-out show-record-backdrop;
 
-    &.lit {
-      background: rgba(255, 255, 255, 0.95);
+    // The light spreads from the video, which stays on a darker spot to be seen well
+    &::after {
+      content: "";
+
+      position: absolute;
+      top: 40vh;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0);
+
+      width: 280vmax;
+      height: 280vmax;
+
+      opacity: 0;
+      background:
+        radial-gradient(
+          closest-side,
+          rgba(190, 182, 180, 0.8) 14%,
+          #fff6ea 26%,
+          #fff6ea 88%,
+          transparent 100%
+        );
+
+      transition: transform 0.45s ease-in, opacity 0.45s ease-in;
+    }
+
+    &.lit::after {
+      transform: translate(-50%, -50%) scale(1);
+      opacity: 1;
+      transition: transform 0.6s ease-out, opacity 0.1s;
     }
   }
 

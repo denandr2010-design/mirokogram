@@ -27,7 +27,7 @@ const MAX_TOTAL_LENGTH = 400000;
 const CONFIRM_DELAY = 1200;
 const CONFIRM_TIME = 20;
 const ROOT = 'body, #MiddleColumn, #MiddleColumn .Composer';
-const OWN_CONTENT = '.Message.own:not(.custom-shape) > .message-content-wrapper > .message-content';
+const OWN_CONTENT = '.Message.own > .message-content-wrapper > .message-content:not(.custom-shape)';
 
 const COLOR_VARIABLES: Partial<Record<PluginColorKey, string[]>> = {
   background: ['--color-background', '--color-island', '--color-background-compact-menu'],

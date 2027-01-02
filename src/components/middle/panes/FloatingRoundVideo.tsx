@@ -378,7 +378,6 @@ function FloatingRoundVideo({
             src={videoElement?.getAttribute('src') || undefined}
             sourceKey={trackKey}
             size={CANVAS_SIZE}
-            className={styles.canvas}
             getVideo={getVideo}
           />
         )}

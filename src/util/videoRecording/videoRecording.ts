@@ -2,8 +2,7 @@ import type { ApiRoundVideoEvent, ApiRoundVideoShape } from '../../api/types';
 import type { ActiveVideoRecording, Result, VideoRecorderEngine } from './types';
 
 import { ROUND_VIDEO_RECORDING_SIZE } from '../../config';
-import { IS_CANVAS_FILTER_SUPPORTED, IS_VIDEO_RECORDED_BY_FRAMES } from '../browser/windowEnvironment';
-import { forEachOutlinePoint, getShapeRadii } from '../roundVideo/shapes';
+import { IS_VIDEO_RECORDED_BY_FRAMES } from '../browser/windowEnvironment';
 import { readVideoTimescale } from '../roundVideo/timescale';
 import { createTimekeeper } from '../voiceRecording';
 import WaveformAnalyser from '../voiceRecording/waveformAnalyser';
@@ -27,31 +26,8 @@ const EXPOSURE_SETTLE_MAX_DELTA = 1;
 const EXPOSURE_SETTLE_FRAMES = 4;
 const EXPOSURE_SETTLE_TIMEOUT_MS = 1500;
 const VISIBLE_FRAME_TIMEOUT_MS = 1500;
-const CANVAS_RADIUS = ROUND_VIDEO_RECORDING_SIZE / 2;
-const CIRCLE_RADIUS = CANVAS_RADIUS + 1;
-// Enlarged, a tiny copy of the frame looks blurred
-const BLUR_SIZE = 20;
-const BACKGROUND_BLUR_PX = 14;
-const BACKGROUND_OVERSCAN = 24;
-const BACKGROUND_DIM_ALPHA = 0.1;
-// A shape has more around it than the circle, and has to stand out
-const SHAPE_BACKGROUND_DIM_ALPHA = 0.45;
-
 const PEAK_TAP_BUFFER_SIZE = 2048;
 const PLAYBACK_DURATION_TIMEOUT_MS = 2000;
-
-const WATERMARK_TEXT = 'TELEGRAM';
-const WATERMARK_ALPHA = 0.9;
-const WATERMARK_FONT_PX = 12;
-const WATERMARK_LETTER_SPACING = 4;
-const WATERMARK_TEXT_ARC_RADIUS = CANVAS_RADIUS + 20;
-const WATERMARK_TEXT_CENTER_ANGLE = (45 * Math.PI) / 180;
-// eslint-disable-next-line @stylistic/max-len
-const WATERMARK_PLANE_PATH = 'M4.219 14.363s10.066-4.358 13.425-5.746c6.393-2.643 7.72-3.102 8.586-3.117.19-.003.616.044.892.266.233.188.297.442.327.62s.07.583.039.9c-.347 3.617-1.846 12.395-2.608 16.447-.323 1.714-.958 2.289-1.573 2.345-1.337.122-2.352-.878-3.647-1.721-2.026-1.32-3.17-2.142-5.138-3.43-2.272-1.488-.799-2.306.496-3.643.34-.35 6.23-5.674 6.343-6.157.015-.06.028-.285-.107-.404-.134-.119-.333-.078-.476-.046-.305.069-9.71 6.378-9.71 6.378s-1.379.94-2.497.916c-.822-.017-2.403-.462-3.578-.841-1.442-.466-2.588-.712-2.488-1.503.078-.618 1.713-1.264 1.713-1.264';
-const WATERMARK_PLANE_VIEWBOX = 32;
-const WATERMARK_PLANE_SIZE = 28;
-const WATERMARK_PLANE_CENTER_X = ROUND_VIDEO_RECORDING_SIZE * 0.1;
-const WATERMARK_PLANE_CENTER_Y = ROUND_VIDEO_RECORDING_SIZE * 0.9;
 
 export async function start(
   onTick: (elapsedMs: number) => void,
@@ -81,13 +57,7 @@ export async function start(
   canvas.width = ROUND_VIDEO_RECORDING_SIZE;
   canvas.height = ROUND_VIDEO_RECORDING_SIZE;
   const ctx = canvas.getContext('2d')!;
-  const blurCanvas = document.createElement('canvas');
-  blurCanvas.width = BLUR_SIZE;
-  blurCanvas.height = BLUR_SIZE;
-  const blurCtx = blurCanvas.getContext('2d')!;
   const canvasStream = IS_VIDEO_RECORDED_BY_FRAMES ? undefined : canvas.captureStream(FPS);
-
-  const watermarkCanvas = await createWatermarkCanvas();
 
   const release = () => {
     isStopped = true;
@@ -214,41 +184,8 @@ export async function start(
       const offsetY = (sourceHeight - side) / 2;
 
       // The camera frames are recorded MIRRORED, exactly as the selfie preview shows them — so the recipient
-      // sees the same picture the sender saw. The watermark is drawn outside the mirrored transform.
-      ctx.clearRect(0, 0, ROUND_VIDEO_RECORDING_SIZE, ROUND_VIDEO_RECORDING_SIZE);
+      // sees the same picture the sender saw. The whole square is recorded, and the viewer cuts the shape out.
       ctx.save();
-      if (isFront) mirror();
-      if (IS_CANVAS_FILTER_SUPPORTED) {
-        ctx.filter = `blur(${BACKGROUND_BLUR_PX}px)`;
-      } else {
-        blurCtx.drawImage(videoEl, offsetX, offsetY, side, side, 0, 0, BLUR_SIZE, BLUR_SIZE);
-      }
-      ctx.drawImage(
-        IS_CANVAS_FILTER_SUPPORTED ? videoEl : blurCanvas,
-        IS_CANVAS_FILTER_SUPPORTED ? offsetX : 0, IS_CANVAS_FILTER_SUPPORTED ? offsetY : 0,
-        IS_CANVAS_FILTER_SUPPORTED ? side : BLUR_SIZE, IS_CANVAS_FILTER_SUPPORTED ? side : BLUR_SIZE,
-        -BACKGROUND_OVERSCAN, -BACKGROUND_OVERSCAN,
-        ROUND_VIDEO_RECORDING_SIZE + 2 * BACKGROUND_OVERSCAN,
-        ROUND_VIDEO_RECORDING_SIZE + 2 * BACKGROUND_OVERSCAN,
-      );
-      ctx.filter = 'none';
-      ctx.restore();
-
-      ctx.fillStyle = `rgba(0, 0, 0, ${shape === 'circle' ? BACKGROUND_DIM_ALPHA : SHAPE_BACKGROUND_DIM_ALPHA})`;
-      ctx.fillRect(0, 0, ROUND_VIDEO_RECORDING_SIZE, ROUND_VIDEO_RECORDING_SIZE);
-      ctx.drawImage(watermarkCanvas, 0, 0);
-
-      ctx.save();
-      ctx.beginPath();
-      if (shape === 'circle') {
-        ctx.arc(CANVAS_RADIUS, CANVAS_RADIUS, CIRCLE_RADIUS, 0, Math.PI * 2);
-      } else {
-        forEachOutlinePoint(
-          getShapeRadii(shape), CANVAS_RADIUS, CANVAS_RADIUS, ROUND_VIDEO_RECORDING_SIZE, (x, y) => ctx.lineTo(x, y),
-        );
-        ctx.closePath();
-      }
-      ctx.clip();
       if (isFront) mirror();
       ctx.drawImage(
         videoEl, offsetX, offsetY, side, side, 0, 0, ROUND_VIDEO_RECORDING_SIZE, ROUND_VIDEO_RECORDING_SIZE,
@@ -438,7 +375,7 @@ async function buildRoundEvents(
     type: 'shape',
     shape,
     pts: Math.round(elapsedMs / 1000 * (timescale || 0)),
-    isInstant: true,
+    isInstant: !elapsedMs || undefined,
   }));
 }
 
@@ -466,48 +403,6 @@ async function resolveMediaDuration(media: HTMLVideoElement) {
     media.addEventListener('durationchange', handleDurationChange);
     media.currentTime = Number.MAX_SAFE_INTEGER;
   });
-}
-
-async function createWatermarkCanvas() {
-  const canvas = document.createElement('canvas');
-  canvas.width = ROUND_VIDEO_RECORDING_SIZE;
-  canvas.height = ROUND_VIDEO_RECORDING_SIZE;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.fillStyle = `rgba(255, 255, 255, ${WATERMARK_ALPHA})`;
-  const planeScale = WATERMARK_PLANE_SIZE / WATERMARK_PLANE_VIEWBOX;
-  ctx.save();
-  ctx.translate(WATERMARK_PLANE_CENTER_X, WATERMARK_PLANE_CENTER_Y);
-  ctx.scale(planeScale, planeScale);
-  ctx.translate(-WATERMARK_PLANE_VIEWBOX / 2, -WATERMARK_PLANE_VIEWBOX / 2);
-  ctx.fill(new Path2D(WATERMARK_PLANE_PATH));
-  ctx.restore();
-
-  const arcRadius = WATERMARK_TEXT_ARC_RADIUS;
-  const startOffset = arcRadius * (Math.PI - WATERMARK_TEXT_CENTER_ANGLE);
-  const arcPath = `M ${CANVAS_RADIUS - arcRadius} ${CANVAS_RADIUS}`
-    + ` A ${arcRadius} ${arcRadius} 0 0 0 ${CANVAS_RADIUS + arcRadius} ${CANVAS_RADIUS}`;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg"`
-    + ` width="${ROUND_VIDEO_RECORDING_SIZE}" height="${ROUND_VIDEO_RECORDING_SIZE}">`
-    + `<path id="arc" fill="none" d="${arcPath}"/>`
-    + `<text fill="rgba(255,255,255,${WATERMARK_ALPHA})" font-family="Roboto, Arial, sans-serif"`
-    + ` font-size="${WATERMARK_FONT_PX}" font-weight="600" letter-spacing="${WATERMARK_LETTER_SPACING}"`
-    + ` text-anchor="middle"><textPath href="#arc" startOffset="${startOffset}">${WATERMARK_TEXT}</textPath>`
-    + '</text></svg>';
-
-  try {
-    const img = new Image();
-    await new Promise<void>((resolve, reject) => {
-      img.onload = () => resolve();
-      img.onerror = () => reject(new Error('Failed to rasterize watermark text'));
-      img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-    });
-    ctx.drawImage(img, 0, 0);
-  } catch (err) {
-    // No curved text if the SVG fails to rasterize — the plane glyph alone is enough
-  }
-
-  return canvas;
 }
 
 async function waitForVisibleFrame(videoEl: HTMLVideoElement) {

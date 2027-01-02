@@ -1,0 +1,11 @@
+// Larger than the video by `CANVAS_REACH`
+.root {
+  pointer-events: none;
+
+  position: absolute;
+  top: -12%;
+  left: -12%;
+
+  width: 124%;
+  height: 124%;
+}

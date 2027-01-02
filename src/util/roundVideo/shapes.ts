@@ -3,12 +3,25 @@ import type { ApiRoundVideoEvent, ApiRoundVideoShape } from '../../api/types';
 const SAMPLES = 180;
 const FULL_TURN = Math.PI * 2;
 const TOP_SAMPLE = SAMPLES * 3 / 4;
-const HEART_STEPS = 4000;
-const HEART_INFLATION = 0.48;
-const HEART_SIZE = 0.96;
-const HEART_ROUNDING = 6;
-const HEXAGON_ROUNDING = 6;
-const SQUIRCLE_POWER = 3.5;
+const BOTTOM_SAMPLE = SAMPLES / 4;
+const OUTLINE_STEPS = 2000;
+const ARC_REACH = 9;
+const ARC_DISTANCE = 1.12;
+const SQUIRCLE_RADIUS = 0.93;
+const SQUIRCLE_POWER = 3.6;
+// Rounded corners: a smaller shape with a circle drawn along its outline
+const HEXAGON_RADIUS = 0.79;
+const HEXAGON_ROUNDING = 0.27;
+// The right half from the notch to the tip, as Bezier curves
+const HEART_CURVES: [number, number][][] = [
+  [[0, -0.75], [0.1, -0.75], [0.17, -0.84], [0.4, -0.84]],
+  [[0.4, -0.84], [0.76, -0.84], [1.05, -0.56], [1.05, -0.12]],
+  [[1.05, -0.12], [1.05, 0.42], [0.55, 0.78], [0.24, 0.98]],
+  [[0.24, 0.98], [0.13, 1.05], [0.07, 1.06], [0, 1.06]],
+];
+
+/** No shape reaches further from the center than this, 1 is the circle */
+export const MAX_SHAPE_REACH = 1.1;
 
 /** Distances to the outline for evenly spaced rays from the center, clockwise from the right, 1 is the circle */
 export type ShapeRadii = readonly number[];
@@ -51,10 +64,37 @@ export function getShapePath(shape: ApiRoundVideoShape, center: number, size: nu
   return buildOutlinePath(getShapeRadii(shape), center, size);
 }
 
-/** All shapes have the same number of points, so a transition between them is smooth */
+/** How much the picture has to be enlarged to fill the shape */
+export function getShapeReach(radii: ShapeRadii) {
+  return Math.max(1, ...radii.map((radius, i) => {
+    const angle = i / SAMPLES * FULL_TURN;
+    return radius * Math.max(Math.abs(Math.cos(angle)), Math.abs(Math.sin(angle)));
+  }));
+}
+
+/** A line under the shape that repeats its bottom, from left to right */
+export function getShapeArcPath(shape: ApiRoundVideoShape, center: number, size: number) {
+  const radii = getShapeRadii(shape);
+  const points: string[] = [];
+  for (let sample = BOTTOM_SAMPLE + ARC_REACH; sample >= BOTTOM_SAMPLE - ARC_REACH; sample--) {
+    const angle = sample / SAMPLES * FULL_TURN;
+    const distance = radii[sample] * ARC_DISTANCE * size / 2;
+    const x = center + Math.cos(angle) * distance;
+    const y = center + Math.sin(angle) * distance;
+    points.push(`${x.toFixed(2)} ${y.toFixed(2)}`);
+  }
+  return `M${points.join('L')}`;
+}
+
+/**
+ * All shapes have the same number of points, so a transition between them is smooth.
+ * The element is larger than the circle by `MAX_SHAPE_REACH`.
+ */
 export function getShapeClipPath(shape: ApiRoundVideoShape) {
   const points: string[] = [];
-  forEachOutlinePoint(getShapeRadii(shape), 50, 50, 100, (x, y) => points.push(`${x.toFixed(2)}% ${y.toFixed(2)}%`));
+  forEachOutlinePoint(getShapeRadii(shape), 50, 50, 100 / MAX_SHAPE_REACH, (x, y) => {
+    points.push(`${x.toFixed(2)}% ${y.toFixed(2)}%`);
+  });
   return `polygon(${points.join(',')})`;
 }
 
@@ -72,13 +112,11 @@ export function getRingPathPoint(path: SVGPathElement, progress: number) {
 function buildShapeRadii(shape: ApiRoundVideoShape) {
   switch (shape) {
     case 'heart':
-      return fitRadii(smoothRadii(
-        buildHeartRadii().map((radius) => HEART_INFLATION + (1 - HEART_INFLATION) * radius), HEART_ROUNDING,
-      ), HEART_SIZE);
+      return readOutlineRadii(getHeartPoint);
     case 'hexagon':
-      return fitRadii(smoothRadii(sampleRadii(getHexagonRadius), HEXAGON_ROUNDING));
+      return readOutlineRadii(getHexagonPoint);
     case 'squircle':
-      return fitRadii(sampleRadii(getSquircleRadius));
+      return sampleRadii(getSquircleRadius);
     default:
       return sampleRadii(() => 1);
   }
@@ -88,59 +126,49 @@ function sampleRadii(getRadius: (angle: number) => number) {
   return Array.from({ length: SAMPLES }, (_, i) => getRadius(i / SAMPLES * FULL_TURN));
 }
 
-function getHexagonRadius(angle: number) {
-  const side = FULL_TURN / 6;
-  // Flat sides are on the left and on the right, a corner is at the top
-  const fromSideMiddle = ((angle + side / 2) % side) - side / 2;
-  return 1 / Math.cos(fromSideMiddle);
-}
-
 function getSquircleRadius(angle: number) {
-  return (Math.abs(Math.cos(angle)) ** SQUIRCLE_POWER + Math.abs(Math.sin(angle)) ** SQUIRCLE_POWER)
+  return SQUIRCLE_RADIUS * (Math.abs(Math.cos(angle)) ** SQUIRCLE_POWER + Math.abs(Math.sin(angle)) ** SQUIRCLE_POWER)
     ** (-1 / SQUIRCLE_POWER);
 }
 
-function buildHeartRadii() {
-  const points = Array.from({ length: HEART_STEPS }, (_, i) => {
-    const t = i / HEART_STEPS * FULL_TURN;
-    return {
-      x: 16 * Math.sin(t) ** 3,
-      y: -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)),
-    };
-  });
-  const centerY = getCenterY(points);
-  const radii = new Array<number>(SAMPLES).fill(0);
-  points.forEach(({ x, y }) => {
-    const angle = Math.atan2(y - centerY, x);
-    const sample = (Math.round(angle / FULL_TURN * SAMPLES) + SAMPLES) % SAMPLES;
-    radii[sample] = Math.max(radii[sample], Math.hypot(x, y - centerY));
-  });
-  return fitRadii(radii);
-}
+/** Every getter goes around the outline clockwise from the top, `progress` is from 0 to 1 */
+function readOutlineRadii(getPoint: (progress: number) => [number, number]) {
+  const points = Array.from({ length: OUTLINE_STEPS }, (_, i) => {
+    const [x, y] = getPoint(i / OUTLINE_STEPS);
+    return { turn: (Math.atan2(y, x) / FULL_TURN + 1) % 1, radius: Math.hypot(x, y) };
+  }).sort((a, b) => a.turn - b.turn);
 
-function getCenterY(points: { x: number; y: number }[]) {
-  let area = 0;
-  let moment = 0;
-  points.forEach((point, i) => {
-    const next = points[(i + 1) % points.length];
-    const cross = point.x * next.y - next.x * point.y;
-    area += cross;
-    moment += (point.y + next.y) * cross;
-  });
-  return moment / (3 * area);
-}
-
-function smoothRadii(radii: number[], reach: number) {
-  return radii.map((_, i) => {
-    let sum = 0;
-    for (let offset = -reach; offset <= reach; offset++) {
-      sum += radii[(i + offset + SAMPLES) % SAMPLES];
-    }
-    return sum / (reach * 2 + 1);
+  return Array.from({ length: SAMPLES }, (_, i) => {
+    const next = points.findIndex(({ turn }) => turn >= i / SAMPLES);
+    return points[Math.max(next, 0)].radius;
   });
 }
 
-function fitRadii(radii: number[], size = 1) {
-  const max = Math.max(...radii);
-  return radii.map((radius) => radius / max * size);
+function getHeartPoint(progress: number): [number, number] {
+  const isLeft = progress >= 0.5;
+  const position = (isLeft ? 1 - progress : progress) * 2 * HEART_CURVES.length;
+  const index = Math.min(Math.floor(position), HEART_CURVES.length - 1);
+  const t = position - index;
+  const weights = [(1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t ** 2 * (1 - t), t ** 3];
+  const [x, y] = [0, 1].map((axis) => (
+    HEART_CURVES[index].reduce((sum, point, i) => sum + point[axis] * weights[i], 0)
+  ));
+  return [isLeft ? -x : x, y];
+}
+
+function getHexagonPoint(progress: number): [number, number] {
+  // Every corner and the side after it take a sixth: a half for the arc of the corner and a half for the side
+  const position = progress * 6;
+  const corner = Math.floor(position);
+  const part = (position - corner) * 2;
+  const turn = FULL_TURN / 6;
+  const cornerAngle = corner * turn - FULL_TURN / 4;
+  const normal = cornerAngle + (Math.min(part, 1) - 0.5) * turn;
+  const side = Math.max(part - 1, 0);
+  const nextAngle = cornerAngle + turn;
+  const along = (getAxis: (angle: number) => number) => (
+    HEXAGON_RADIUS * ((1 - side) * getAxis(cornerAngle) + side * getAxis(nextAngle))
+    + HEXAGON_ROUNDING * getAxis(normal)
+  );
+  return [along(Math.cos), along(Math.sin)];
 }
