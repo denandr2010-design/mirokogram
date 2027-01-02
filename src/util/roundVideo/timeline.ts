@@ -1,4 +1,4 @@
-import type { ApiRoundVideoEvent, ApiRoundVideoRect } from '../../api/types';
+import type { ApiRoundVideoEvent, ApiRoundVideoRect, ApiRoundVideoShape } from '../../api/types';
 
 import { clamp, lerp } from '../math';
 import { getShapeRadii, mixRadii, type ShapeRadii } from './shapes';
@@ -62,6 +62,21 @@ type Step = {
 };
 
 export type RoundVideoTimeline = Step[];
+
+export type RoundVideoShapeChange = {
+  shape: ApiRoundVideoShape;
+  elapsedMs: number;
+};
+
+/** The same transition as the one in a timeline of these changes */
+export function getChangedRadii(changes: RoundVideoShapeChange[], elapsedMs: number) {
+  const index = Math.max(changes.findLastIndex((change) => change.elapsedMs <= elapsedMs), 0);
+  const radii = getShapeRadii(changes[index].shape);
+  if (!index) return radii;
+
+  const progress = clamp((elapsedMs - changes[index].elapsedMs) / 1000 / TRANSITION_DURATION, 0, 1);
+  return mixRadii(getShapeRadii(changes[index - 1].shape), radii, ease(progress));
+}
 
 export function getIsTimelineStatic(events: ApiRoundVideoEvent[]) {
   return events.every(({ pts }) => pts <= 0);

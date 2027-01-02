@@ -30,6 +30,7 @@ import { getRingPath, getRingPathPoint } from '../../../util/roundVideo/shapes';
 import stopEvent from '../../../util/stopEvent';
 import { focusNextWithin } from '../../../util/trapFocus';
 
+import useRoundVideoShapes from '../../../hooks/media/useRoundVideoShapes';
 import useAudioPlayback from '../../../hooks/useAudioPlayback';
 import useDerivedState from '../../../hooks/useDerivedState';
 import useFlag from '../../../hooks/useFlag';
@@ -113,7 +114,9 @@ function FloatingRoundVideo({
     && (isDetached || isZoomingBack || (isVisibilityResolved && !inlineContainer)));
   const isExpanded = isFloating && isLarge;
 
-  const roundEvents = message?.content.video?.roundEvents;
+  const { roundEvents, areShapesCut } = useRoundVideoShapes(
+    message?.content.video, videoElement?.getAttribute('src') || undefined,
+  );
   const ringPath = useMemo(() => getRingPath(roundEvents, PROGRESS_CENTER, PROGRESS_RADIUS * 2), [roundEvents]);
   const getVideo = useLastCallback(() => videoElement);
 
@@ -378,6 +381,7 @@ function FloatingRoundVideo({
             src={videoElement?.getAttribute('src') || undefined}
             sourceKey={trackKey}
             size={CANVAS_SIZE}
+            areShapesCut={areShapesCut}
             getVideo={getVideo}
           />
         )}

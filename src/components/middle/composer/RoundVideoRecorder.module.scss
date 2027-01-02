@@ -83,6 +83,10 @@
   object-fit: cover;
 }
 
+.video {
+  transform: scale(calc(var(--_picture-scale) * var(--_zoom)));
+}
+
 .flipping .video {
   filter: blur(1.25rem);
 }
@@ -106,28 +110,6 @@
 
 .lines {
   overflow: visible;
-}
-
-// In the recorded picture it is a part of the frame, see `videoRecording.ts`
-.window {
-  position: absolute;
-  top: calc(50% - 23.3% / 1.1);
-  left: calc(50% + 23.3% / 1.1);
-  translate: -50% -50%;
-
-  width: calc(31% / 1.1);
-  height: calc(31% / 1.1);
-  border-radius: 50%;
-
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6), 0 0.125rem 1rem rgba(0, 0, 0, 0.5);
-
-  animation: show-window 300ms var(--_spring);
-}
-
-@keyframes show-window {
-  from {
-    scale: 0;
-  }
 }
 
 .outline,
@@ -196,6 +178,54 @@
   transition: opacity 200ms ease, transform 200ms ease, visibility 0s 200ms;
 }
 
+.zoom {
+  position: absolute;
+  bottom: calc(100% + 0.75rem);
+  left: 50%;
+  transform: translateX(-50%);
+
+  display: flex;
+
+  border-radius: 1.5rem;
+
+  background-color: rgba(125, 118, 124, 0.4);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+.zoomLevel {
+  touch-action: manipulation;
+  cursor: var(--custom-cursor, pointer);
+  user-select: none;
+
+  width: 3rem;
+  height: 2.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 1.25rem;
+
+  font-size: 1rem;
+  font-weight: var(--font-weight-medium);
+  color: inherit;
+
+  background: none;
+
+  transition: background-color 200ms ease, transform 250ms var(--_spring);
+
+  &:active {
+    transform: scale(1.12);
+  }
+
+  @media (hover: hover) {
+    &:hover:not(.zoomChosen) {
+      background-color: rgba(255, 255, 255, 0.15);
+    }
+  }
+}
+
+.zoomChosen {
+  background-color: var(--color-primary);
+}
+
 .controlsShown {
   transform: translate(-50%, 0);
   visibility: visible;
@@ -227,8 +257,7 @@
   border-radius: calc(var(--_button) / 2);
   background-color: rgba(255, 255, 255, 0.14);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
-  /* stylelint-disable-next-line plugin/no-low-performance-animation-properties -- Two small buttons */
-  transition: background-color 200ms ease, transform 250ms var(--_spring), width 250ms ease, opacity 150ms ease;
+  transition: background-color 200ms ease, transform 250ms var(--_spring);
 
   &:active {
     transform: scale(1.14);
@@ -253,18 +282,6 @@
 
 .controlsLit .lightOn {
   background-color: #ecd02b;
-}
-
-// The row has no place for everything together with the open shapes
-.controlHidden {
-  pointer-events: none;
-  width: 0;
-  margin-inline-end: -0.5rem;
-  opacity: 0;
-}
-
-.dualOn {
-  background-color: var(--color-primary) !important;
 }
 
 .shapes {
