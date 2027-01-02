@@ -37,6 +37,12 @@
     opacity: 0;
   }
 
+  // Some shapes are larger than the circle, and must not be cut off by the message or the edge of the screen
+  &.with-canvas {
+    overflow: visible;
+    margin-inline: 0.5rem;
+  }
+
   .round-video-host {
     position: absolute;
     top: 0;

@@ -22,6 +22,9 @@ const HEART_CURVES: [number, number][][] = [
 
 // What is around a cut shape must not show at the edge in apps that cut it once more
 export const CUT_MARGIN = 1.015;
+// Other apps cut the edge of the circle off, and a shape has to stay away from it
+const CUT_INSET = 0.08;
+const CUT_INSET_REACH = 0.05;
 
 /** No shape reaches further from the center than this, 1 is the circle */
 export const MAX_SHAPE_REACH = 1.1;
@@ -77,7 +80,9 @@ export function getShapeReach(radii: ShapeRadii) {
 
 /** The size of a shape that is cut out of the picture itself and has to stay inside the circle */
 export function getCutShapeScale(radii: ShapeRadii) {
-  return 1 / Math.max(1, ...radii.map((radius) => radius * CUT_MARGIN));
+  const reach = Math.max(1, ...radii);
+  // The circle has nothing around it to cut, and the inset comes gradually with another shape
+  return 1 / (reach * (1 + CUT_INSET * Math.min((reach - 1) / CUT_INSET_REACH, 1)));
 }
 
 /** A line under the shape that repeats its bottom, from left to right */
