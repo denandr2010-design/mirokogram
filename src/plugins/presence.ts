@@ -1,6 +1,7 @@
 import { getActions, getGlobal } from '../global';
 
 import { getIsFeatureOn, subscribeToFeatures } from './features';
+import { getIsHiddenByException } from './ghostExceptions';
 
 // What the ghost mode and plugins tell others about the user. The wishes of plugins outlive the page, or the app would
 // be online until they have started
@@ -44,7 +45,10 @@ export function getForcedStatus(): PluginPresence['status'] {
   return statuses.find((status) => status === 'offline') || statuses.find(Boolean);
 }
 
-export function getIsPresenceHidden(key: 'noRead' | 'noTyping' | 'noStoryViews') {
+export function getIsPresenceHidden(key: 'noRead' | 'noTyping' | 'noStoryViews', chatId?: string) {
+  const isHiddenByException = chatId && key !== 'noStoryViews'
+    ? getIsHiddenByException(chatId, key === 'noRead' ? 'read' : 'typing') : undefined;
+  if (typeof isHiddenByException === 'boolean') return isHiddenByException;
   return getIsGhost(GHOST_FEATURES[key]) || Object.values(presences).some((presence) => presence[key]);
 }
 
@@ -86,6 +90,11 @@ function updateStatus() {
   window.clearInterval(repeatTimer);
   repeatTimer = status ? window.setInterval(sendStatus, REPEAT_INTERVAL) : undefined;
   sendStatus();
+}
+
+/** Telegram brings the user online after a message, a reaction and the like */
+export function leaveOnline() {
+  if (getForcedStatus() === 'offline') sendStatus();
 }
 
 function sendStatus() {

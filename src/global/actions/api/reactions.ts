@@ -18,6 +18,7 @@ import { getMessageKey } from '../../../util/keys/messageKey';
 import * as mediaLoader from '../../../util/mediaLoader';
 import requestActionTimeout from '../../../util/requestActionTimeout';
 import { callApi } from '../../../api/gramjs';
+import { noteOwnAction } from '../../../plugins/ownActions';
 import {
   addPaidReaction,
   getDocumentMediaHash,
@@ -59,7 +60,7 @@ import {
   selectPerformanceSettingsValue,
   selectTabState,
 } from '../../selectors';
-import { selectThreadReadState } from '../../selectors/threads';
+import { selectThreadIdFromMessage, selectThreadReadState } from '../../selectors/threads';
 
 const INTERACTION_RANDOM_OFFSET = 40;
 const PRELOADED_REACTIONS_ON_MOBILE = 8;
@@ -268,6 +269,7 @@ addActionHandler('toggleReaction', async (global, actions, payload): Promise<voi
       reactions: trimmedRegularReactions,
       shouldAddToRecent,
     });
+    noteOwnAction(chatId, chat.isForum ? selectThreadIdFromMessage(global, message) : MAIN_THREAD_ID);
 
     if (isInSaved) {
       actions.loadSavedReactionTags();

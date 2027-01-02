@@ -1,7 +1,7 @@
 import {
   memo, useEffect, useMemo, useState,
 } from '../../lib/teact/teact';
-import { getActions, withGlobal } from '../../global';
+import { getActions, getGlobal, withGlobal } from '../../global';
 
 import type {
   ApiBotCommand, ApiChat, ApiDisallowedGifts,
@@ -25,6 +25,7 @@ import {
   isUserRightBanned,
 } from '../../global/helpers';
 import { getIsChatMuted } from '../../global/helpers/notifications';
+import { getPeerTitle } from '../../global/helpers/peers';
 import {
   selectBot,
   selectCanGift,
@@ -43,6 +44,7 @@ import {
   selectIsRightColumnShown,
   selectNotifyDefaults,
   selectNotifyException,
+  selectPeer,
   selectTabState,
   selectTopic,
   selectUser,
@@ -52,6 +54,7 @@ import { isUserId } from '../../util/entities/ids';
 import { disableScrolling } from '../../util/scrollLock';
 import { openStoryMediaPicker } from '../../util/storyPosting';
 import { getIsFeatureOn } from '../../plugins/features';
+import { editGhostException } from '../../plugins/ghostExceptions';
 import { getIsTester } from '../../plugins/looks/sharedLooks';
 import { getCanMakeTester, toggleTester } from '../../plugins/looks/testers';
 import { showDeletedInChat } from '../../plugins/messageTools';
@@ -980,6 +983,17 @@ const HeaderMenuContainer = ({
               onClick={isBlocked ? handleUnblock : handleBlock}
             >
               {isBlocked ? lang('Unblock') : lang('NewContactBlock')}
+            </MenuItem>
+          )}
+          {!isChatWithSelf && (
+            <MenuItem
+              icon="eye-crossed-outline"
+              onClick={() => {
+                void editGhostException(chatId, getPeerTitle(lang, selectPeer(getGlobal(), chatId)!) || '');
+                closeMenu();
+              }}
+            >
+              Призрак в этом чате
             </MenuItem>
           )}
           {getIsFeatureOn('keepDeleted') && (
