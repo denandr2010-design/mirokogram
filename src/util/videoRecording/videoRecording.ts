@@ -4,7 +4,9 @@ import type { ActiveVideoRecording, Result, VideoRecorderEngine } from './types'
 import { ROUND_VIDEO_RECORDING_SIZE } from '../../config';
 import { IS_VIDEO_RECORDED_BY_FRAMES } from '../browser/windowEnvironment';
 import { addCutShapes } from '../roundVideo/cutShapes';
-import { CUT_MARGIN, forEachOutlinePoint, getCutShapeScale, getShapeRadii } from '../roundVideo/shapes';
+import {
+  CUT_MARGIN, forEachOutlinePoint, getCutShapeScale, getShapeRadii, getShapeReach, type ShapeRadii,
+} from '../roundVideo/shapes';
 import { getChangedRadii, type RoundVideoShapeChange } from '../roundVideo/timeline';
 import { readVideoTimescale } from '../roundVideo/timescale';
 import { createTimekeeper } from '../voiceRecording';
@@ -200,10 +202,18 @@ export async function start(
     ctx.globalAlpha = 1;
   }
 
-  function cutShape(elapsedMs: number) {
+  /** The whole width of the camera stays inside the shape, as in the preview */
+  function fitPicture(radii: ShapeRadii) {
+    const center = ROUND_VIDEO_RECORDING_SIZE / 2;
+    const scale = getCutShapeScale(radii) * getShapeReach(radii) * CUT_MARGIN;
+    ctx.translate(center, center);
+    ctx.scale(scale, scale);
+    ctx.translate(-center, -center);
+  }
+
+  function cutShape(radii: ShapeRadii) {
     if (shapeChanges.every((change) => change.shape === 'circle')) return;
 
-    const radii = getChangedRadii(shapeChanges, elapsedMs);
     const center = ROUND_VIDEO_RECORDING_SIZE / 2;
     ctx.beginPath();
     ctx.rect(0, 0, ROUND_VIDEO_RECORDING_SIZE, ROUND_VIDEO_RECORDING_SIZE);
@@ -250,9 +260,13 @@ export async function start(
     const sourceWidth = videoEl.videoWidth;
     const sourceHeight = videoEl.videoHeight;
     // The other camera has no frames yet, and the last one stays
+    const radii = getChangedRadii(shapeChanges, elapsedMs);
     if (isCameraChanging && previousPicture) {
+      ctx.save();
+      fitPicture(radii);
       ctx.drawImage(previousPicture, 0, 0);
-      cutShape(elapsedMs);
+      ctx.restore();
+      cutShape(radii);
     } else if (sourceWidth && sourceHeight && videoEl.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
       shownZoom += (pictureZoom - shownZoom) * ZOOM_EASING;
       const side = Math.min(sourceWidth, sourceHeight) / shownZoom;
@@ -261,9 +275,12 @@ export async function start(
 
       // The camera frames are recorded MIRRORED, exactly as the selfie preview shows them — so the recipient
       // sees the same picture the sender saw. The whole square is recorded, and the viewer cuts the shape out.
+      ctx.save();
+      fitPicture(radii);
       drawCamera(ctx, offsetX, offsetY, side);
       if (previousPicture) drawCameraChange(previousPicture);
-      cutShape(elapsedMs);
+      ctx.restore();
+      cutShape(radii);
     }
 
     if (!timekeeper!.getIsPaused()) engine?.addFrame?.(elapsedMs);
