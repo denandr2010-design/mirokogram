@@ -71,11 +71,11 @@ export function setMediaSessionHandlers(handlers: MediaSessionHandlers) {
   }
 }
 
-export function clearMediaSession() {
+/** Without metadata iOS shows the icon of the app until its player is gone */
+export function clearMediaSession(shouldKeepMetadata?: boolean) {
   const { mediaSession } = window.navigator;
   if (mediaSession) {
-    // eslint-disable-next-line no-null/no-null
-    mediaSession.metadata = null;
+    if (!shouldKeepMetadata) updateMetadata();
     setMediaSessionHandlers(DEFAULT_HANDLERS);
     if (mediaSession.playbackState) mediaSession.playbackState = 'none';
     mediaSession.setPositionState?.();
@@ -88,13 +88,14 @@ export function clearMediaSession() {
  */
 export function releaseAudioSession() {
   const { audioSession } = window.navigator;
-  if (!audioSession) return;
+  if (!audioSession) return false;
 
   window.clearTimeout(audioSessionTimeout);
   audioSession.type = 'ambient';
   // Media with sound is heard in the silent mode only with `auto`
   document.addEventListener('play', handlePlay, true);
   audioSessionTimeout = window.setTimeout(restoreAudioSession, AUDIO_SESSION_RELEASE_MS);
+  return true;
 }
 
 export function restoreAudioSession() {
@@ -103,6 +104,7 @@ export function restoreAudioSession() {
 
   window.clearTimeout(audioSessionTimeout);
   audioSessionTimeout = undefined;
+  updateMetadata();
   audioSession.type = 'auto';
   document.removeEventListener('play', handlePlay, true);
 }

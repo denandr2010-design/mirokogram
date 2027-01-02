@@ -57,7 +57,7 @@ import HeaderActions from './HeaderActions';
 
 import './MiddleHeader.scss';
 
-const BACK_BUTTON_INACTIVE_TIME = 450;
+const BACK_BUTTON_INACTIVE_TIME = 200;
 const EMOJI_STATUS_SIZE = 22;
 const SEARCH_LONGTAP_THRESHOLD = 500;
 

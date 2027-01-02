@@ -85,6 +85,20 @@ export function pin(key?: TrackKey) {
   }
 }
 
+/** Takes the media out of every silent element, except for the ones that are on the screen */
+export function unloadSilent(exceptKey?: TrackKey) {
+  const exceptEntry = exceptKey && pool.get(resolveKey(exceptKey));
+  pool.forEach((entry) => {
+    const { element } = entry;
+    if (entry === exceptEntry || !element.paused || !element.hasAttribute('src')) return;
+    // A finished round video leaves by itself, but only when the page is visible
+    if (element instanceof HTMLVideoElement && !document.hidden) return;
+
+    element.removeAttribute('src');
+    element.load();
+  });
+}
+
 export function reassignKey(oldKey: TrackKey, newKey: TrackKey) {
   oldKey = resolveKey(oldKey);
   if (oldKey === newKey) return;

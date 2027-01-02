@@ -18,7 +18,6 @@ import { IS_TOUCH_ENV } from '../../../util/browser/windowEnvironment';
 import { copyTextToClipboardFromPromise } from '../../../util/clipboard';
 import { getCurrentTabId } from '../../../util/establishMultitabRole';
 import { compact } from '../../../util/iteratees';
-import { clearMediaSession } from '../../../util/mediaSession';
 import { Bundles, loadBundle } from '../../../util/moduleLoader';
 import { getIsPresenceHidden } from '../../../plugins/presence';
 import {
@@ -391,7 +390,6 @@ addActionHandler('closeAudioPlayer', (global, actions, payload): ActionReturnTyp
 
   if (tabId === getCurrentTabId()) {
     stopPlayback();
-    clearMediaSession();
   }
 
   return updateTabState(global, {
@@ -1132,7 +1130,6 @@ addActionHandler('closeOneTimeMediaModal', (global, actions, payload): ActionRet
     && getPlaybackState().trackKey === makeMessageTrackKeyFrom(oneTimeMediaModal.message)
   ) {
     stopPlayback();
-    clearMediaSession();
   }
 
   global = updateTabState(global, {

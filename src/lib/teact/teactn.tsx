@@ -71,9 +71,10 @@ const containers = new Map<string, Container>();
 const runCallbacksThrottled = throttleWithTickEnd(runCallbacks);
 
 let forceOnHeavyAnimation = true;
+let forcedUntil = 0;
 
 function runCallbacks() {
-  if (forceOnHeavyAnimation) {
+  if (forceOnHeavyAnimation || performance.now() < forcedUntil) {
     forceOnHeavyAnimation = false;
   } else if (getIsHeavyAnimating()) {
     getIsHeavyAnimating.once(runCallbacksThrottled);
@@ -125,6 +126,11 @@ export function getUntypedGlobal() {
 
 export function getUntypedActions() {
   return actions;
+}
+
+/** One press may start several actions one after another, and options don't get to the nested ones */
+export function forceOnHeavyAnimationFor(duration: number) {
+  forcedUntil = performance.now() + duration;
 }
 
 export function forceOnHeavyAnimationOnce() {
