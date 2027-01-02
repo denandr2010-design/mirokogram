@@ -1,5 +1,8 @@
 import { memo, useEffect } from '../../../lib/teact/teact';
 
+import {
+  describeException, editGhostException, getGhostExceptions, subscribeToGhostExceptions,
+} from '../../../plugins/ghostExceptions';
 import { getEditedCount } from '../../../plugins/messageEdits';
 import {
   askToClearEdits, editFilter, editPerson, getHiding, type HiddenPerson, subscribeToHiding,
@@ -19,9 +22,11 @@ function describePerson({ inGroups, dialog }: HiddenPerson) {
 const HidingEditor = () => {
   const forceUpdate = useForceUpdate();
   useEffect(() => subscribeToHiding(forceUpdate), [forceUpdate]);
+  useEffect(() => subscribeToGhostExceptions(forceUpdate), [forceUpdate]);
 
   const { filters, people } = getHiding();
   const shownPeople = Object.entries(people);
+  const exceptions = Object.entries(getGhostExceptions());
   const editedCount = getEditedCount();
 
   const handleClearEdits = useLastCallback(async () => {
@@ -31,6 +36,27 @@ const HidingEditor = () => {
 
   return (
     <>
+      <IslandTitle>Призрак в отдельных чатах</IslandTitle>
+      {Boolean(exceptions.length) && (
+        <Island>
+          {exceptions.map(([id, exception]) => (
+            <Row
+              key={id}
+              before={<RowIcon name="eye-crossed" color="gray" />}
+              title={exception.name}
+              subtitle={describeException(exception)}
+              dividerInset={RowDividerInset.IconCompact}
+              onClick={() => editGhostException(id, exception.name)}
+            />
+          ))}
+        </Island>
+      )}
+      <IslandDescription>
+        {exceptions.length ? 'Нажми на чат, чтобы поменять.' : 'Пока нет.'}
+        {' '}
+        Чтобы добавить чат, открой его, нажми на три точки и выбери «Призрак в этом чате».
+      </IslandDescription>
+
       <IslandTitle>Фильтры</IslandTitle>
       <Island>
         {filters.map((pattern, index) => (

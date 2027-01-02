@@ -633,7 +633,7 @@ addActionHandler('scrollMessageListToBottom', (global, actions, payload): Action
       global = getGlobal();
       if (!getIsBottomFocused(global, chatId, tabId)) return;
       global = updateFocusedMessage(global, undefined, tabId);
-      if (!getIsPresenceHidden('noRead')) {
+      if (!getIsPresenceHidden('noRead', chatId)) {
         global = updateThreadReadState(global, chatId, threadId, { unreadCount: 0 });
       }
       setGlobal(global);

@@ -90,8 +90,9 @@ import { markOwnChatDeletion } from '../../../plugins/keptChats';
 import { getIsReadLocally, saveLocalRead } from '../../../plugins/localReads';
 import { applyOutgoingFeatures, prependQuote } from '../../../plugins/messageFeatures';
 import { processOutgoingMessage } from '../../../plugins/pluginHost';
+import { noteOwnAction } from '../../../plugins/ownActions';
 import { getIsAlwaysSilent } from '../../../plugins/pluginRules';
-import { getIsPresenceHidden } from '../../../plugins/presence';
+import { getForcedStatus, getIsPresenceHidden } from '../../../plugins/presence';
 import {
   checkRichListItem,
   getIsSavedDialog,
@@ -246,6 +247,8 @@ type SendEphemeralMessagesParams = {
   tabId?: number;
 };
 
+// A message for a nearer time is sent by the server at once
+const GHOST_DELAY = 12;
 const AUTOLOGIN_TOKEN_KEY = 'autologin_token';
 const PAID_MESSAGE_PRICE_CHANGED_LOCAL_ID = 'paidMessagePriceChanged';
 
@@ -662,6 +665,8 @@ addActionHandler('sendMessage', async (global, actions, payload): Promise<void> 
     return;
   }
 
+  noteOwnAction(chatId!, threadId);
+
   const chat = selectChat(global, chatId!)!;
   const user = selectUser(global, chatId!);
   const { forwardMessages } = selectTabState(global, tabId);
@@ -727,6 +732,14 @@ addActionHandler('sendMessage', async (global, actions, payload): Promise<void> 
     actions.resetDraftReplyInfo({ chatId: chatId!, threadId: threadId! });
     actions.clearWebPagePreview({ chatId: chatId!, threadId: threadId! });
     return;
+  }
+
+  // A scheduled message doesn't bring the user online, but a file may still be uploading at its time
+  if (type === 'thread' && !payload.scheduledAt && !isStoryReply && !confirmedStars && !shouldSendForwards
+    && !payload.attachments && !payload.attachment && !selectIsChatWithSelf(global, chatId!)
+    && getIsFeatureOn('ghostDelay') && getForcedStatus() === 'offline') {
+    payload = { ...payload, scheduledAt: getServerTime() + GHOST_DELAY };
+    actions.showNotification({ message: `Уйдёт через ${GHOST_DELAY} секунд`, tabId });
   }
 
   const messageReplyInfo = selectMessageReplyInfo(global, chatId!, threadId!, draftReplyInfo);
@@ -1762,7 +1775,7 @@ addActionHandler('stopTypingDraft', async (global, actions, payload): Promise<vo
 addActionHandler('sendMessageAction', async (global, actions, payload): Promise<void> => {
   const { action, chatId, threadId } = payload;
   if (global.connectionState !== 'connectionStateReady') return;
-  if (selectIsChatWithSelf(global, chatId) || getIsPresenceHidden('noTyping')) return;
+  if (selectIsChatWithSelf(global, chatId) || getIsPresenceHidden('noTyping', chatId)) return;
 
   const chat = selectChat(global, chatId)!;
   if (!chat || chat.isMonoforum) return;
@@ -1801,7 +1814,7 @@ addActionHandler('markMessageListRead', (global, actions, payload): ActionReturn
     return undefined;
   }
 
-  const isHidden = chatId !== SERVICE_NOTIFICATIONS_USER_ID && getIsPresenceHidden('noRead');
+  const isHidden = chatId !== SERVICE_NOTIFICATIONS_USER_ID && getIsPresenceHidden('noRead', chatId);
   // The chat stays unread here too, as it does on other devices
   if (isHidden && !getIsReadLocally()) return undefined;
 
@@ -1924,6 +1937,7 @@ addActionHandler('sendPollVote', (global, actions, payload): ActionReturnType =>
 
   if (chat) {
     void callApi('sendPollVote', { chat, messageId, options });
+    noteOwnAction(chatId);
   }
 });
 

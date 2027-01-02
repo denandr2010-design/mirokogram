@@ -77,7 +77,9 @@ export function keepDeletedMessages<T extends GlobalState>(global: T, chatId: st
       global = updateChatMessage(global, message.chatId, id, { isDeletedByOthers: true });
       return;
     }
-    if (!isOn || isOwnDeletion || !message || !getCanKeep(global, message)) {
+    // Deleted once more, it goes for good
+    const isOwnKept = isOwnDeletion && getIsFeatureOn('keepOwnDeleted') && !message?.isDeletedByOthers;
+    if (!isOn || (isOwnDeletion && !isOwnKept) || !message || !getCanKeep(global, message, isOwnKept)) {
       removedIds.push(id);
       if (messageChatId) {
         forget(messageChatId, id);

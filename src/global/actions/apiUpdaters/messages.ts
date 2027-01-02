@@ -28,6 +28,7 @@ import { callApi } from '../../../api/gramjs';
 import { keepDeletedMessages } from '../../../plugins/deletedMessages';
 import { noteEdit } from '../../../plugins/messageEdits';
 import { dispatchIncomingMessage, dispatchMessageEdit, takeOwnlessSend } from '../../../plugins/pluginHost';
+import { leaveOnline } from '../../../plugins/presence';
 import {
   addPaidReaction,
   checkIfHasUnreadReactions,
@@ -781,6 +782,7 @@ addActionHandler('apiUpdate', (global, actions, update): ActionReturnType => {
         chatId, localId, message, poll, webPages,
       } = update;
 
+      leaveOnline();
       global = updateListedAndViewportIds(global, message);
 
       const currentMessage = selectChatMessage(global, chatId, localId);
