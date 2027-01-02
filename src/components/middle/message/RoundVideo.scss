@@ -37,17 +37,6 @@
     opacity: 0;
   }
 
-  .round-video-canvas {
-    pointer-events: none;
-
-    position: absolute;
-    top: 0;
-    left: 0;
-
-    width: 100%;
-    height: 100%;
-  }
-
   .round-video-host {
     position: absolute;
     top: 0;
@@ -134,10 +123,33 @@
     background-color: rgba(0, 0, 0, 0.75);
   }
 
-  .muted-icon {
-    margin-left: 0.375rem;
+  // The corners around the circle are free, and the bottom ones are free around every shape
+  .message-media-duration {
+    top: auto;
+    bottom: 0.25rem;
+    left: 0;
+  }
+
+  .muted-badge {
+    pointer-events: none;
+
+    position: absolute;
+    bottom: 0.625rem;
+    left: 50%;
+    transform: translateX(-50%);
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 50%;
+
     font-size: 1rem;
-    vertical-align: -0.1875rem;
+    color: #fff;
+
+    background: rgba(0, 0, 0, 0.35);
   }
 
   .loading-svg {
@@ -157,8 +169,9 @@
   .transcribe-button,
   .upscale-button {
     position: absolute;
-    top: 1.6875rem;
-    left: 0.1875rem;
+    top: auto;
+    bottom: 1.75rem;
+    left: 0;
 
     width: 1.875rem;
     height: 1.3125rem;
@@ -172,10 +185,10 @@
     }
   }
 
-  // Mirrors the duration badge and touches the circle edge at its height
   .upscale-button {
     top: 0.1875rem;
     right: 1.8125rem;
+    bottom: auto;
     left: auto;
 
     width: 1.75rem;

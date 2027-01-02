@@ -130,6 +130,53 @@
   }
 }
 
+// A video is paused by a button under it, and the main button covers the end of the bar
+.filming {
+  .deleteButton,
+  .pauseButton {
+    display: none;
+  }
+
+  .waveform {
+    position: absolute;
+    visibility: hidden;
+  }
+
+  .pill {
+    position: relative;
+    background: rgba(125, 118, 124, 0.45);
+  }
+
+  .timer {
+    color: #fff;
+  }
+}
+
+.cancel {
+  cursor: var(--custom-cursor, pointer);
+
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+
+  height: 100%;
+  padding: 0 1rem;
+  border: 0;
+
+  font-size: 1rem;
+  font-weight: var(--font-weight-medium);
+  color: var(--color-primary);
+
+  background: none;
+
+  @media (hover: hover) {
+    &:hover {
+      opacity: 0.8;
+    }
+  }
+}
+
 .hint {
   --_shift: var(--record-hold-shift, 0px);
 

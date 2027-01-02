@@ -1,5 +1,7 @@
 import type { ElementRef } from '../../../lib/teact/teact';
-import { memo, useEffect, useMemo, useRef } from '../../../lib/teact/teact';
+import {
+  memo, useEffect, useMemo, useRef, useState,
+} from '../../../lib/teact/teact';
 
 import type { ApiRoundVideoShape } from '../../../api/types';
 import type { RoundVideoCamera } from '../../../util/videoRecording/types';
@@ -7,8 +9,13 @@ import type { RoundVideoCamera } from '../../../util/videoRecording/types';
 import { MAX_ROUND_VIDEO_RECORDING_DURATION } from '../../../config';
 import { requestMutation } from '../../../lib/fasterdom/fasterdom';
 import buildClassName from '../../../util/buildClassName';
-import { getShapeClipPath, getShapePath } from '../../../util/roundVideo/shapes';
+import {
+  getShapeArcPath, getShapeClipPath, getShapePath, getShapeRadii, getShapeReach, MAX_SHAPE_REACH,
+} from '../../../util/roundVideo/shapes';
 import safePlay from '../../../util/safePlay';
+
+import useTimeout from '../../../hooks/schedulers/useTimeout';
+import useLastCallback from '../../../hooks/useLastCallback';
 
 import Skeleton from '../../ui/placeholder/Skeleton';
 import Portal from '../../ui/Portal';
@@ -30,14 +37,15 @@ type OwnProps = {
   onShapeChange: (shape: ApiRoundVideoShape) => void;
   onFlip: NoneToVoidFunction;
   onLightToggle: NoneToVoidFunction;
+  onPause: NoneToVoidFunction;
 };
 
-const SIZE = 240;
-const STROKE_WIDTH = 2.5;
-const PROGRESS_MARGIN = 2;
-const CENTER = SIZE / 2;
-const RADIUS = CENTER - STROKE_WIDTH - PROGRESS_MARGIN;
-const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
+const SIZE = 280;
+const FULL_SIZE = SIZE * MAX_SHAPE_REACH;
+const CENTER = FULL_SIZE / 2;
+// The other camera needs a moment to sharpen
+const FLIP_END_DELAY_MS = 350;
+const FLIP_LIMIT_MS = 3000;
 const POSTER_CAPTURE_LEAD_MS = 2000;
 const POSTER_CAPTURE_PROGRESS = MAX_ROUND_VIDEO_RECORDING_DURATION > POSTER_CAPTURE_LEAD_MS
   ? (MAX_ROUND_VIDEO_RECORDING_DURATION - POSTER_CAPTURE_LEAD_MS) / MAX_ROUND_VIDEO_RECORDING_DURATION
@@ -45,21 +53,29 @@ const POSTER_CAPTURE_PROGRESS = MAX_ROUND_VIDEO_RECORDING_DURATION > POSTER_CAPT
 
 const RoundVideoRecorder = ({
   ref, previewStream, isReady, isPaused, isFrozen, shape, camera, isLightOn, getProgress, getPlaybackEl,
-  onShapeChange, onFlip, onLightToggle,
+  onShapeChange, onFlip, onLightToggle, onPause,
 }: OwnProps) => {
   const videoRef = useRef<HTMLVideoElement>();
   const posterRef = useRef<HTMLCanvasElement>();
-  const ringRef = useRef<SVGPathElement>();
+  const arcRef = useRef<SVGPathElement>();
   const playbackLayerRef = useRef<HTMLDivElement>();
   const appendedPlaybackElRef = useRef<HTMLVideoElement>();
   const hasPosterRef = useRef(false);
   const lastDashOffsetRef = useRef<number>();
+  const [flipTimeout, setFlipTimeout] = useState<number | undefined>();
+
+  useTimeout(() => setFlipTimeout(undefined), flipTimeout);
+  const handleFlip = useLastCallback(() => {
+    setFlipTimeout(FLIP_LIMIT_MS);
+    onFlip();
+  });
 
   useEffect(() => {
     const videoEl = videoRef.current;
     if (!videoEl || !previewStream) return undefined;
 
     hasPosterRef.current = false;
+    setFlipTimeout((current) => current && FLIP_END_DELAY_MS);
     videoEl.srcObject = previewStream;
     videoEl.muted = true;
     videoEl.playsInline = true;
@@ -116,13 +132,13 @@ const RoundVideoRecorder = ({
         });
       }
 
-      const ring = ringRef.current;
-      if (ring) {
-        const offset = CIRCUMFERENCE * (1 - progress);
+      const arc = arcRef.current;
+      if (arc) {
+        const offset = 1 - progress;
         if (offset !== lastDashOffsetRef.current) {
           lastDashOffsetRef.current = offset;
           requestMutation(() => {
-            ring.style.strokeDashoffset = String(offset);
+            arc.style.strokeDashoffset = String(offset);
           });
         }
       }
@@ -140,7 +156,9 @@ const RoundVideoRecorder = ({
   }, [getProgress, getPlaybackEl]);
 
   const clipPath = useMemo(() => getShapeClipPath(shape), [shape]);
-  const ringPath = useMemo(() => getShapePath(shape, CENTER, RADIUS * 2), [shape]);
+  const outlinePath = useMemo(() => getShapePath(shape, CENTER, SIZE), [shape]);
+  const arcPath = useMemo(() => getShapeArcPath(shape, CENTER, SIZE), [shape]);
+  const pictureScale = getShapeReach(getShapeRadii(shape)) / MAX_SHAPE_REACH;
   const isMirrored = camera?.isFront !== false;
 
   return (
@@ -149,29 +167,41 @@ const RoundVideoRecorder = ({
         <div
           ref={ref}
           className={buildClassName(styles.root, !isReady && styles.preparing)}
-          style={`clip-path: ${clipPath}`}
         >
-          <canvas
-            ref={posterRef}
-            className={buildClassName(styles.video, isMirrored && styles.mirrored, !isFrozen && styles.hidden)}
-          />
-          <video
-            ref={videoRef}
-            className={buildClassName(styles.video, isMirrored && styles.mirrored, isFrozen && styles.hidden)}
-          />
-          <div ref={playbackLayerRef} className={styles.playbackLayer} />
-          <div className={buildClassName(styles.waitingMask, isReady && styles.waitingMaskHidden)}>
-            <Skeleton variant="round" animation="wave" className={styles.waitingSkeleton} />
+          <div
+            className={buildClassName(styles.shaped, flipTimeout && styles.flipping)}
+            style={`clip-path: ${clipPath}; --_picture-scale: ${pictureScale}`}
+          >
+            <canvas
+              ref={posterRef}
+              className={buildClassName(styles.video, isMirrored && styles.mirrored, !isFrozen && styles.hidden)}
+            />
+            <video
+              ref={videoRef}
+              className={buildClassName(styles.video, isMirrored && styles.mirrored, isFrozen && styles.hidden)}
+            />
+            <div ref={playbackLayerRef} className={styles.playbackLayer} />
+            <div className={buildClassName(styles.waitingMask, isReady && styles.waitingMaskHidden)}>
+              <Skeleton variant="round" animation="wave" className={styles.waitingSkeleton} />
+            </div>
           </div>
-          <svg className={styles.progress} viewBox={`0 0 ${SIZE} ${SIZE}`}>
+          <svg className={styles.lines} viewBox={`0 0 ${FULL_SIZE} ${FULL_SIZE}`}>
+            <defs>
+              <linearGradient id="round-recorder-outline" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#fff" stop-opacity="0.7" />
+                <stop offset="0.5" stop-color="#fff" stop-opacity="0.15" />
+                <stop offset="1" stop-color="#fff" stop-opacity="0.45" />
+              </linearGradient>
+            </defs>
+            <path key={shape} d={outlinePath} className={styles.outline} stroke="url(#round-recorder-outline)" />
+            <path d={arcPath} className={styles.arcTrack} />
             <path
-              ref={ringRef}
-              d={ringPath}
-              pathLength={CIRCUMFERENCE}
-              className={styles.progressCircle}
-              stroke-width={STROKE_WIDTH}
-              stroke-dasharray={CIRCUMFERENCE}
-              stroke-dashoffset={CIRCUMFERENCE}
+              ref={arcRef}
+              d={arcPath}
+              pathLength={1}
+              className={styles.arc}
+              stroke-dasharray="1 2"
+              stroke-dashoffset={1}
             />
           </svg>
         </div>
@@ -181,8 +211,9 @@ const RoundVideoRecorder = ({
           camera={camera}
           isLightOn={isLightOn}
           onShapeChange={onShapeChange}
-          onFlip={onFlip}
+          onFlip={handleFlip}
           onLightToggle={onLightToggle}
+          onPause={onPause}
         />
       </div>
     </Portal>

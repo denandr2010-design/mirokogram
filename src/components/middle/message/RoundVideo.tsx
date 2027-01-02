@@ -516,7 +516,6 @@ const RoundVideo = ({
           src={fullMediaData}
           sourceKey={isPlayedHere ? 'player' : 'preview'}
           size={CANVAS_SIZE}
-          className="round-video-canvas"
           getVideo={getShownPlayer}
         />
       )}
@@ -606,8 +605,12 @@ const RoundVideo = ({
           )}
         >
           {isActivated ? formatMediaDuration(currentTime) : formatMediaDuration(video.duration)}
-          {(!isActivated || isPaused || isMuted) && <Icon name="muted" className="muted-icon" />}
         </MediaBadge>
+      )}
+      {!isInOneTimeModal && !shouldRenderSpoiler && (!isActivated || isPaused || isMuted) && (
+        <div className="muted-badge">
+          <Icon name="muted" />
+        </div>
       )}
       {isActivated && !hasTtl && !isDetached && (
         <Button

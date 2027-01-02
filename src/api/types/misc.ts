@@ -336,7 +336,6 @@ export type ApiStarGiftResaleAvailability = 'default' | 'visible' | 'hidden';
 
 export interface ApiAppConfig {
   hash: number;
-  areRoundVideoEffectsEnabled?: boolean;
   emojiSounds: Record<string, string>;
   seenByMaxChatMembers: number;
   seenByExpiresAt: number;

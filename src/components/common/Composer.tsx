@@ -2084,8 +2084,7 @@ const Composer = ({
           blob,
           {
             isRoundVideo: true,
-            // Without the permission the shape is only a part of the picture
-            roundEvents: getGlobal().appConfig.areRoundVideoEffectsEnabled ? roundEvents : undefined,
+            roundEvents,
             ttlSeconds,
             quick: { width: ROUND_VIDEO_RECORDING_SIZE, height: ROUND_VIDEO_RECORDING_SIZE, duration },
           },
@@ -3916,6 +3915,7 @@ const Composer = ({
               onShapeChange={changeVideoShape}
               onFlip={flipVideoCamera}
               onLightToggle={toggleVideoLight}
+              onPause={pauseRecordingVideo}
             />
           )}
           {canShowSymbolMenu && (
@@ -4008,7 +4008,8 @@ const Composer = ({
           !isReady && 'not-ready',
           activeRecording && 'recording',
           recordHold && 'held',
-          isRecordingVoiceNow && 'voice-recording',
+          (isRecordingVoiceNow || isRecordingVideoNow) && 'voice-recording',
+          isRecordingVideoNow && !recordHold && 'video-recording',
           isRecordingVideoMode && 'record-video',
           Boolean(paidMessagesStars) && 'has-paid-stars',
           isPaidSend && 'paid',
@@ -4032,9 +4033,9 @@ const Composer = ({
         />
         {IS_VOICE_RECORDING_SUPPORTED && (
           <VoiceLevelBars
-            isActive={isRecordingVoiceNow}
+            isActive={isRecordingVoiceNow || isRecordingVideoNow}
             className="main-button-state-icon main-button-voice-bars"
-            subscribeToPeaks={subscribeToRecordingPeaks}
+            subscribeToPeaks={activeVideoRecording ? subscribeToVideoRecordingPeaks : subscribeToRecordingPeaks}
           />
         )}
         <Icon name="round-video" className="main-button-state-icon" />

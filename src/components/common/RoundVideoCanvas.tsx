@@ -2,12 +2,15 @@ import { memo, useEffect, useRef, useState } from '../../lib/teact/teact';
 
 import type { ApiRoundVideoEvent } from '../../api/types';
 
+import buildClassName from '../../util/buildClassName';
 import requestVideoFrame from '../../util/requestVideoFrame';
-import { forEachOutlinePoint } from '../../util/roundVideo/shapes';
+import { forEachOutlinePoint, getShapeReach } from '../../util/roundVideo/shapes';
 import {
   buildRoundVideoTimeline, getIsTimelineStatic, getRoundVideoLayers, type RoundVideoTimeline,
 } from '../../util/roundVideo/timeline';
 import { fetchVideoTimescale } from '../../util/roundVideo/timescale';
+
+import styles from './RoundVideoCanvas.module.scss';
 
 type OwnProps = {
   events: ApiRoundVideoEvent[];
@@ -20,6 +23,11 @@ type OwnProps = {
 };
 
 const REDRAW_EVENTS = ['loadeddata', 'seeked'];
+// Passing around each other, the cameras go over the edge. The same is in the styles.
+const CANVAS_REACH = 1.24;
+const BORDER_WIDTH = 0.005;
+const SHADOW_BLUR = 0.05;
+const SHADOW_COLOR = 'rgba(0, 0, 0, 0.45)';
 
 const RoundVideoCanvas = ({
   events,
@@ -74,27 +82,54 @@ const RoundVideoCanvas = ({
     };
   }, [events, getVideo, sourceKey, src, timescale]);
 
-  return <canvas ref={ref} className={className} width={size} height={size} />;
+  const fullSize = Math.round(size * CANVAS_REACH);
+
+  return <canvas ref={ref} className={buildClassName(styles.root, className)} width={fullSize} height={fullSize} />;
 };
 
 function drawLayers(canvas: HTMLCanvasElement, video: HTMLVideoElement, timeline: RoundVideoTimeline) {
   const ctx = canvas.getContext('2d')!;
-  const side = canvas.width;
-  ctx.clearRect(0, 0, side, side);
+  const side = canvas.width / CANVAS_REACH;
+  const offset = (canvas.width - side) / 2;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  getRoundVideoLayers(timeline, video.currentTime).forEach(({ source, place, radii }) => {
+  getRoundVideoLayers(timeline, video.currentTime).forEach(({
+    source, place, radii, isWindow,
+  }) => {
     const size = place.size * side;
-    const centerX = place.x * side;
-    const centerY = place.y * side;
+    const centerX = offset + place.x * side;
+    const centerY = offset + place.y * side;
+    const pictureSize = size * getShapeReach(radii);
 
     ctx.save();
     ctx.beginPath();
     forEachOutlinePoint(radii, centerX, centerY, size, (x, y) => ctx.lineTo(x, y));
     ctx.closePath();
+    if (isWindow) {
+      ctx.shadowColor = SHADOW_COLOR;
+      ctx.shadowBlur = side * SHADOW_BLUR;
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+    }
+
+    ctx.save();
     ctx.clip();
     ctx.drawImage(
-      video, source.x, source.y, source.size, source.size, centerX - size / 2, centerY - size / 2, size, size,
+      video, source.x, source.y, source.size, source.size,
+      centerX - pictureSize / 2, centerY - pictureSize / 2, pictureSize, pictureSize,
     );
+    ctx.restore();
+
+    // The light falls from the top left
+    const border = ctx.createLinearGradient(
+      centerX - size / 2, centerY - size / 2, centerX + size / 2, centerY + size / 2,
+    );
+    border.addColorStop(0, 'rgba(255, 255, 255, 0.55)');
+    border.addColorStop(0.5, 'rgba(255, 255, 255, 0.12)');
+    border.addColorStop(1, 'rgba(255, 255, 255, 0.35)');
+    ctx.strokeStyle = border;
+    ctx.lineWidth = side * BORDER_WIDTH;
+    ctx.stroke();
     ctx.restore();
   });
 }

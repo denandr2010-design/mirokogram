@@ -44,7 +44,8 @@ export async function recordWithWebCodecs(
 
   return {
     addFrame: (elapsedMs: number) => {
-      const time = elapsedMs / 1000;
+      // Without a frame at the very start the video blinks every time it repeats
+      const time = lastFrameTime === undefined ? 0 : elapsedMs / 1000;
       const isEarly = lastFrameTime !== undefined && time - lastFrameTime < frameDuration * MIN_FRAME_SHARE;
       if (pendingFrame || isEarly || error) return;
 

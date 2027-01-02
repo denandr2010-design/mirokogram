@@ -48,6 +48,7 @@ type OwnProps = {
   subscribeToPeaks: (listener: (peak: number) => void) => NoneToVoidFunction;
 };
 
+const CANCEL_LABEL = 'Отмена';
 const CANCEL_TO_LEFT_HINT = '‹ Влево, чтобы удалить';
 const CANCEL_TO_RIGHT_HINT = 'Вправо, чтобы удалить ›';
 const ICON_SWAP_ANIMATION_MS = 400;
@@ -336,11 +337,12 @@ const VoiceRecordBar = ({
   return (
     <div
       ref={ref}
-      className={buildClassName(styles.root, isMounted && styles.mounted, hold && styles.held, 'voice-record-bar')}
+      className={buildClassName(styles.root, isMounted && styles.mounted, hold && styles.held,
+        isVideo && !isPaused && !hold && styles.filming, 'voice-record-bar')}
       data-testid="voice-record-bar"
     >
       <Button
-        className={styles.sideButton}
+        className={buildClassName(styles.sideButton, styles.deleteButton)}
         round
         color="translucent"
         ariaLabel={lang('AriaComposerCancelVoice')}
@@ -355,6 +357,9 @@ const VoiceRecordBar = ({
           <span className={buildClassName(styles.hint, hold.isCancelToLeft && styles.hintToLeft)}>
             {hold.isCancelToLeft ? CANCEL_TO_LEFT_HINT : CANCEL_TO_RIGHT_HINT}
           </span>
+        )}
+        {isVideo && !isPaused && !hold && (
+          <button type="button" className={styles.cancel} onClick={onCancel}>{CANCEL_LABEL}</button>
         )}
         <span ref={timerRef} className={styles.timer} />
       </div>
@@ -377,7 +382,7 @@ const VoiceRecordBar = ({
         </Button>
       )}
       <Button
-        className={styles.sideButton}
+        className={buildClassName(styles.sideButton, styles.pauseButton)}
         round
         color="translucent"
         ariaLabel={pauseLabel}

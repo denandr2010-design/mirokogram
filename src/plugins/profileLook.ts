@@ -269,11 +269,11 @@ function buildProfileStyles() {
   const rules: string[] = [];
   if (getIsFeatureOn('ownBubbles') && bubble) {
     const lastColor = bubble.split(/, ?/).pop();
-    rules.push(`.Message.own:not(.custom-shape) > .message-content-wrapper > .message-content,
+    rules.push(`.Message.own > .message-content-wrapper > .message-content:not(.custom-shape),
       .mg-previewOwn { --background-color: ${lastColor}; --color-text: #fff; --accent-color: #fff;
         --color-message-meta-own: rgb(255 255 255 / 75%);
         background-image: linear-gradient(160deg, ${bubble}); color: #fff; }
-      .Message.own:not(.custom-shape) .MessageOutgoingStatus { color: #fff; }`);
+      .Message.own .message-content:not(.custom-shape) .MessageOutgoingStatus { color: #fff; }`);
   }
   rules.push(`.mg-ownVideo { position: absolute; z-index: -1; inset: 0;
     width: 100%; height: 100%; object-fit: cover; }
