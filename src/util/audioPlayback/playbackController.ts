@@ -13,13 +13,14 @@ import { animate } from '../animation';
 import { IS_SAFARI } from '../browser/windowEnvironment';
 import { createCallbackManager } from '../callbacks';
 import {
-  clearMediaSession, registerMediaSession, releaseAudioSession, restoreAudioSession, setPlaybackState, setPositionState,
-  updateMetadata,
+  clearMediaSession, hideFromSystemPlayer, registerMediaSession, releaseAudioSession, restoreAudioSession,
+  setPlaybackState, setPositionState, updateMetadata,
 } from '../mediaSession';
 import { isSafariPatchInProgress, patchSafariProgressiveAudio } from '../patchSafariProgressiveAudio';
 import safePlay from '../safePlay';
 import { fastRaf } from '../schedulers';
 import { createSignal } from '../signals';
+import { getIsFeatureOn } from '../../plugins/features';
 import {
   acquire, ensureVideo, peek, pin, reassignKey, release,
 } from './mediaPool';
@@ -127,13 +128,17 @@ export function playTrack(key: TrackKey, src: string, options: {
     && getGlobal().audioPlayer.repeatMode === 'one';
   applyUserPlaybackParams(element);
 
-  restoreAudioSession();
+  prepareAudioSession();
   if (capabilities.mediaSession === 'own') {
-    isSystemPlayerReleased = false;
     mediaSessionOwner = {
       key, mediaType, capabilities, metadata,
     };
-    registerMediaSession(metadata, buildMediaSessionHandlers());
+    isSystemPlayerReleased = getIsPlayerHidden();
+    if (isSystemPlayerReleased) {
+      clearMediaSession();
+    } else {
+      registerMediaSession(metadata, buildMediaSessionHandlers());
+    }
   } else if (capabilities.mediaSession === 'clear') {
     mediaSessionOwner = undefined;
     clearMediaSession();
@@ -231,9 +236,25 @@ export function stop() {
 export function releaseSystemPlayer() {
   isSystemPlayerReleased = true;
   clearMediaSession();
+  // The finished track is still on the page, and would bring the player with it
+  if (!getIsInCall() && !(state.trackKey && getIsPlayerHidden())) releaseAudioSession();
+}
 
+function getIsPlayerHidden() {
+  return getIsFeatureOn(state.mediaType === 'voice' ? 'voiceWithoutPlayer' : 'musicWithoutPlayer');
+}
+
+function getIsInCall() {
   const { phoneCall, groupCalls } = getGlobal();
-  if (!phoneCall && !groupCalls.activeGroupCallId) releaseAudioSession();
+  return Boolean(phoneCall || groupCalls.activeGroupCallId);
+}
+
+function prepareAudioSession() {
+  if (getIsPlayerHidden() && !getIsInCall()) {
+    hideFromSystemPlayer();
+  } else {
+    restoreAudioSession();
+  }
 }
 
 export function finish() {
@@ -424,7 +445,7 @@ export function cancelPlaybackIntent(key: TrackKey) {
   if (state.trackKey !== key) return;
 
   updateState({ isPlaying: false });
-  if (mediaSessionOwner?.key === key) setPlaybackState('paused');
+  if (mediaSessionOwner?.key === key && !isSystemPlayerReleased) setPlaybackState('paused');
 }
 
 function playElement(key: TrackKey, element: HTMLMediaElement) {
@@ -468,9 +489,10 @@ function bindElement(element: HTMLMediaElement) {
     startProgressLoop();
     watchForStall(element);
     if (state.mediaType === 'voice') markCurrentMessageRead();
-    restoreAudioSession();
+    prepareAudioSession();
     if (!ownsMediaSession(element)) return;
-    isSystemPlayerReleased = false;
+    isSystemPlayerReleased = getIsPlayerHidden();
+    if (isSystemPlayerReleased) return;
     registerMediaSession(currentMetadata, buildMediaSessionHandlers());
     setPlaybackState('playing');
     syncPositionState(element);
@@ -521,7 +543,7 @@ function bindElement(element: HTMLMediaElement) {
 
   element.addEventListener('ended', () => {
     if (!isCurrent(element) || isSafariPatchInProgress(element)) return;
-    if (ownsMediaSession(element)) setPlaybackState('paused');
+    if (ownsMediaSession(element) && !isSystemPlayerReleased) setPlaybackState('paused');
     if (selectCurrentTrackKey(getGlobal()) !== elementKeys.get(element)) return;
     getActions().handleAudioPlaybackEnded({ withAutoAdvance: currentCapabilities.withAutoAdvance });
   });

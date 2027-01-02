@@ -812,6 +812,23 @@ export const FEATURE_SECTIONS: FeatureSection[] = [{
   ],
 }, {
   page: 'chats',
+  title: 'Звук',
+  features: [
+    {
+      key: 'voiceWithoutPlayer',
+      type: 'switch',
+      title: 'Голосовые и кружки без плеера в шторке',
+      description: 'На айфоне они тогда молчат в беззвучном режиме. С выключенным экраном звук может прерваться',
+    },
+    {
+      key: 'musicWithoutPlayer',
+      type: 'switch',
+      title: 'Музыка без плеера в шторке',
+      description: 'То же самое, и переключать треки с экрана блокировки не получится',
+    },
+  ],
+}, {
+  page: 'chats',
   title: 'Видеоплеер',
   features: [
     {
