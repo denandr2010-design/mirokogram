@@ -1,25 +1,21 @@
 import { useEffect, useState } from '../../lib/teact/teact';
 
-import type { ApiRoundVideoEvent, ApiVideo } from '../../api/types';
+import type { ApiVideo } from '../../api/types';
+import type { RoundVideoShapeNote } from '../../util/roundVideo/shapeNote';
 
-import { fetchCutShapes } from '../../util/roundVideo/cutShapes';
-
-type CutShapes = {
-  src: string;
-  events?: ApiRoundVideoEvent[];
-};
+import { fetchShapeNote } from '../../util/roundVideo/shapeNote';
 
 /** The shapes of a round video from its file, or else from its message */
 export default function useRoundVideoShapes(video?: ApiVideo, src?: string) {
-  const [cutShapes, setCutShapes] = useState<CutShapes | undefined>();
+  const [loaded, setLoaded] = useState<{ src: string; note?: RoundVideoShapeNote } | undefined>();
   const shouldRead = Boolean(video?.isRound);
 
   useEffect(() => {
     if (!shouldRead || !src) return undefined;
 
     let isCancelled = false;
-    void fetchCutShapes(src, video?.size).then((events) => {
-      if (!isCancelled) setCutShapes({ src, events });
+    void fetchShapeNote(src, video?.size).then((note) => {
+      if (!isCancelled) setLoaded({ src, note });
     });
 
     return () => {
@@ -27,6 +23,10 @@ export default function useRoundVideoShapes(video?: ApiVideo, src?: string) {
     };
   }, [shouldRead, src, video?.size]);
 
-  const cutEvents = shouldRead && cutShapes?.src === src ? cutShapes?.events : undefined;
-  return { roundEvents: cutEvents || video?.roundEvents, areShapesCut: Boolean(cutEvents) };
+  const note = shouldRead && loaded?.src === src ? loaded?.note : undefined;
+  return {
+    roundEvents: note?.events || video?.roundEvents,
+    areShapesNoted: Boolean(note),
+    areShapesCut: note?.areShapesCut,
+  };
 }

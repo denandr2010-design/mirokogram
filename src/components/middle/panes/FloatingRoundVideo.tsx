@@ -114,7 +114,7 @@ function FloatingRoundVideo({
     && (isDetached || isZoomingBack || (isVisibilityResolved && !inlineContainer)));
   const isExpanded = isFloating && isLarge;
 
-  const { roundEvents, areShapesCut } = useRoundVideoShapes(
+  const { roundEvents, areShapesNoted, areShapesCut } = useRoundVideoShapes(
     message?.content.video, videoElement?.getAttribute('src') || undefined,
   );
   const ringPath = useMemo(() => getRingPath(roundEvents, PROGRESS_CENTER, PROGRESS_RADIUS * 2), [roundEvents]);
@@ -381,6 +381,7 @@ function FloatingRoundVideo({
             src={videoElement?.getAttribute('src') || undefined}
             sourceKey={trackKey}
             size={CANVAS_SIZE}
+            areShapesNoted={areShapesNoted}
             areShapesCut={areShapesCut}
             getVideo={getVideo}
           />

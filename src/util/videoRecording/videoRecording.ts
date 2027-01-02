@@ -3,11 +3,7 @@ import type { ActiveVideoRecording, Result, VideoRecorderEngine } from './types'
 
 import { ROUND_VIDEO_RECORDING_SIZE } from '../../config';
 import { IS_VIDEO_RECORDED_BY_FRAMES } from '../browser/windowEnvironment';
-import { addCutShapes } from '../roundVideo/cutShapes';
-import {
-  CUT_MARGIN, forEachOutlinePoint, getCutShapeScale, getShapeRadii, getShapeReach, type ShapeRadii,
-} from '../roundVideo/shapes';
-import { getChangedRadii, type RoundVideoShapeChange } from '../roundVideo/timeline';
+import { addShapeNote, type RoundVideoShapeChange } from '../roundVideo/shapeNote';
 import { readVideoTimescale } from '../roundVideo/timescale';
 import { createTimekeeper } from '../voiceRecording';
 import WaveformAnalyser from '../voiceRecording/waveformAnalyser';
@@ -202,33 +198,6 @@ export async function start(
     ctx.globalAlpha = 1;
   }
 
-  /** The whole width of the camera stays inside the shape, as in the preview */
-  function fitPicture(radii: ShapeRadii) {
-    const center = ROUND_VIDEO_RECORDING_SIZE / 2;
-    const scale = getCutShapeScale(radii) * getShapeReach(radii) * CUT_MARGIN;
-    ctx.translate(center, center);
-    ctx.scale(scale, scale);
-    ctx.translate(-center, -center);
-  }
-
-  function cutShape(radii: ShapeRadii) {
-    if (shapeChanges.every((change) => change.shape === 'circle')) return;
-
-    const center = ROUND_VIDEO_RECORDING_SIZE / 2;
-    ctx.beginPath();
-    ctx.rect(0, 0, ROUND_VIDEO_RECORDING_SIZE, ROUND_VIDEO_RECORDING_SIZE);
-    let isStarted = false;
-    const size = ROUND_VIDEO_RECORDING_SIZE * CUT_MARGIN * getCutShapeScale(radii);
-    forEachOutlinePoint(radii, center, center, size, (x, y) => {
-      if (isStarted) ctx.lineTo(x, y);
-      else ctx.moveTo(x, y);
-      isStarted = true;
-    });
-    ctx.closePath();
-    ctx.fillStyle = '#000';
-    ctx.fill('evenodd');
-  }
-
   async function openCamera(shouldBeFront: boolean) {
     const stream = await navigator.mediaDevices.getUserMedia({
       video: { ...VIDEO_CONSTRAINTS, facingMode: shouldBeFront ? 'user' : 'environment' },
@@ -260,13 +229,8 @@ export async function start(
     const sourceWidth = videoEl.videoWidth;
     const sourceHeight = videoEl.videoHeight;
     // The other camera has no frames yet, and the last one stays
-    const radii = getChangedRadii(shapeChanges, elapsedMs);
     if (isCameraChanging && previousPicture) {
-      ctx.save();
-      fitPicture(radii);
       ctx.drawImage(previousPicture, 0, 0);
-      ctx.restore();
-      cutShape(radii);
     } else if (sourceWidth && sourceHeight && videoEl.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
       shownZoom += (pictureZoom - shownZoom) * ZOOM_EASING;
       const side = Math.min(sourceWidth, sourceHeight) / shownZoom;
@@ -275,12 +239,8 @@ export async function start(
 
       // The camera frames are recorded MIRRORED, exactly as the selfie preview shows them — so the recipient
       // sees the same picture the sender saw. The whole square is recorded, and the viewer cuts the shape out.
-      ctx.save();
-      fitPicture(radii);
       drawCamera(ctx, offsetX, offsetY, side);
       if (previousPicture) drawCameraChange(previousPicture);
-      ctx.restore();
-      cutShape(radii);
     }
 
     if (!timekeeper!.getIsPaused()) engine?.addFrame?.(elapsedMs);
@@ -374,7 +334,7 @@ export async function start(
           const blob = await engine.finalize();
           const hasShapes = shapeChanges.some((change) => change.shape !== 'circle');
           return {
-            blob: hasShapes ? addCutShapes(blob, shapeChanges) : blob,
+            blob: hasShapes ? addShapeNote(blob, shapeChanges) : blob,
             roundEvents: await buildRoundEvents(blob, shapeChanges),
             duration: Math.round(durationMs / 1000),
             durationMs,
@@ -481,22 +441,22 @@ async function buildRoundEvents(
 
   const timescale = shapeChanges.some(({ elapsedMs }) => elapsedMs > 0)
     ? readVideoTimescale(await blob.arrayBuffer()) : undefined;
-  const events: ApiRoundVideoEvent[] = [];
+  const side = ROUND_VIDEO_RECORDING_SIZE * RECT_SCALE;
+  const events: ApiRoundVideoEvent[] = [{
+    // Mobile apps always have it before the shape
+    type: 'tracks',
+    primary: {
+      x: 0, y: 0, width: side, height: side,
+    },
+    pts: 0,
+    isInstant: true,
+  }];
   shapeChanges.filter(({ elapsedMs }) => !elapsedMs || timescale).forEach(({ shape, elapsedMs }) => {
-    const pts = Math.round(elapsedMs / 1000 * (timescale || 0));
-    const isInstant = !elapsedMs || undefined;
-    const side = Math.round(ROUND_VIDEO_RECORDING_SIZE * RECT_SCALE * getCutShapeScale(getShapeRadii(shape)));
-    const offset = Math.round((ROUND_VIDEO_RECORDING_SIZE * RECT_SCALE - side) / 2);
     events.push({
-      // The part of the picture that the cut shape takes, for apps that cut it once more
-      type: 'tracks',
-      primary: {
-        x: offset, y: offset, width: side, height: side,
-      },
-      pts,
-      isInstant,
-    }, {
-      type: 'shape', shape, pts, isInstant,
+      type: 'shape',
+      shape,
+      pts: Math.round(elapsedMs / 1000 * (timescale || 0)),
+      isInstant: !elapsedMs || undefined,
     });
   });
   return events;
